@@ -1,0 +1,192 @@
+<?php
+/**
+ * WP-CLI commands: wp tes-mailer <command>
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class CLI {
+
+	/**
+	 * Run one queue tick. The server crontab calls this every 5 minutes.
+	 *
+	 * ## EXAMPLES
+	 *     wp tes-mailer tick
+	 */
+	public function tick() {
+		update_option( 'tes_mailer_last_cli_tick', time(), false );
+		$res = Queue::tick( array( 'cli' => true ) );
+		if ( false === $res ) {
+			\WP_CLI::log( 'Another tick is running.' );
+			return;
+		}
+		\WP_CLI::log( wp_json_encode( $res ) );
+	}
+
+	/**
+	 * Build a newsletter draft now.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--period=<YYYY-MM>]
+	 * : Month the newsletter is for. Default: next month.
+	 *
+	 * [--force]
+	 * : Rebuild the draft even if one exists.
+	 */
+	public function generate( $args, $assoc ) {
+		$period = $assoc['period'] ?? Generator::next_period();
+		$res    = Generator::generate( $period, isset( $assoc['force'] ) );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( $res->get_error_message() );
+		}
+		$c = Campaigns::get( $res );
+		\WP_CLI::success( sprintf( 'Campaign %d (%s): %s', $res, $c->status, $c->subject ) );
+		foreach ( $c->d['videos'] ?? array() as $i => $v ) {
+			\WP_CLI::log( sprintf( '#%d %s | %s views | deck: %s | guide: %s', $i + 1, $v['title'], number_format( $v['views'] ), $v['deck'] ?: '-', $v['guide_id'] ? get_the_title( $v['guide_id'] ) : '-' ) );
+		}
+	}
+
+	/**
+	 * Import a Mailchimp export CSV.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <file>
+	 * : Path to the CSV.
+	 *
+	 * [--status=<status>]
+	 * : subscribed, unsubscribed, cleaned, or nonsubscribed. Default: guessed from the file name.
+	 */
+	public function import( $args, $assoc ) {
+		$status = $assoc['status'] ?? Importer::status_from_filename( $args[0] );
+		if ( ! $status ) {
+			\WP_CLI::error( 'Pass --status, the file name does not say.' );
+		}
+		$res = Importer::import( $args[0], $status );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( $res->get_error_message() );
+		}
+		\WP_CLI::success( sprintf( '%s: %d added, %d updated, %d skipped.', $status, $res['added'], $res['updated'], $res['skipped'] ) );
+	}
+
+	/**
+	 * Send a test email.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <what>
+	 * : A campaign ID, or welcome, abandoned, post_purchase, wc.
+	 *
+	 * [--to=<email>]
+	 * : Recipient. Default: the test address in settings.
+	 *
+	 * [--order=<id>]
+	 * : Order to use for post_purchase and wc tests.
+	 *
+	 * [--save=<file>]
+	 * : Write the HTML to a file instead of sending.
+	 */
+	public function test( $args, $assoc ) {
+		$to   = $assoc['to'] ?? Settings::get( 'test_email' );
+		$what = $args[0];
+		$sub  = Subscribers::get_by_email( $to ) ?: (object) array( 'id' => 0, 'email' => $to, 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ), 'coupon_code' => '' );
+
+		if ( is_numeric( $what ) ) {
+			$c = Campaigns::get( (int) $what );
+			if ( ! $c ) {
+				\WP_CLI::error( 'No campaign with that ID.' );
+			}
+			$subject = '[TEST] ' . Templates::personalize_text( $c->subject, $sub );
+			$html    = Templates::personalize( Campaigns::render( $c ), $sub );
+		} elseif ( 'welcome' === $what ) {
+			$subject = '[TEST] ' . Settings::get( 'welcome_subject' );
+			$html    = Templates::personalize( Templates::welcome( $sub, 'STORM-TEST01' ), $sub );
+		} elseif ( 'abandoned' === $what ) {
+			$items = array();
+			foreach ( Products::best_sellers( Settings::get( 'guides_category' ), 2 ) as $pid ) {
+				$items[] = array( 'product_id' => $pid, 'variation_id' => 0, 'quantity' => 1, 'variation' => array() );
+			}
+			$cart    = (object) array( 'items' => wp_json_encode( $items ), 'token' => str_repeat( '0', 32 ) );
+			$subject = '[TEST] ' . Settings::get( 'abandoned_subject1' );
+			$html    = Templates::personalize( Templates::abandoned( $cart, 1 ), $sub );
+		} elseif ( 'post_purchase' === $what || 'wc' === $what ) {
+			$order = wc_get_order( (int) ( $assoc['order'] ?? 0 ) );
+			if ( ! $order ) {
+				$ids   = wc_get_orders( array( 'limit' => 1, 'status' => array( 'completed' ), 'return' => 'ids' ) );
+				$order = $ids ? wc_get_order( $ids[0] ) : null;
+			}
+			if ( ! $order ) {
+				\WP_CLI::error( 'No order found.' );
+			}
+			if ( 'wc' === $what ) {
+				if ( ! has_filter( 'woocommerce_email_styles', array( WC_Emails::class, 'styles' ) ) ) {
+					WC_Emails::hooks(); // Preview the TES design even while it is switched off.
+				}
+				$email                  = WC()->mailer()->emails['WC_Email_Customer_Completed_Order'];
+				$email->object          = $order;
+				$email->recipient       = $to;
+				$email->placeholders['{order_number}'] = $order->get_order_number();
+				$email->placeholders['{order_date}']   = wc_format_datetime( $order->get_date_created() );
+				$subject                = '[TEST] ' . $email->get_subject();
+				$html                   = $email->style_inline( $email->get_content_html() );
+			} else {
+				$items   = array_map( static fn( $i ) => (int) $i->get_product_id(), array_values( $order->get_items() ) );
+				$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub );
+				$html    = Templates::personalize( Templates::post_purchase( $order, array_unique( $items ) ), $sub );
+			}
+		} else {
+			\WP_CLI::error( 'Unknown test type.' );
+		}
+
+		if ( isset( $assoc['save'] ) ) {
+			file_put_contents( $assoc['save'], $html ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			\WP_CLI::success( 'Saved ' . strlen( $html ) . ' bytes to ' . $assoc['save'] );
+			return;
+		}
+		$res = Mailer::send( $to, $subject, $html, array( 'one_click_url' => Subscribers::one_click_url( $sub ) ) );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( $res->get_error_message() );
+		}
+		\WP_CLI::success( 'Sent to ' . $to );
+	}
+
+	/**
+	 * Print the raw signed message (headers and body) for a test, without sending.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--to=<email>]
+	 * : Recipient address in the headers.
+	 *
+	 * [--force-dkim]
+	 * : Sign even before the DNS record is live (for testing the signature).
+	 */
+	public function raw( $args, $assoc ) {
+		$m = Mailer::build( $assoc['to'] ?? Settings::get( 'test_email' ), 'DKIM check', '<p>DKIM check</p>', array( 'one_click_url' => home_url( '/' ) ) );
+		if ( isset( $assoc['force-dkim'] ) ) {
+			Dkim::sign( $m, true );
+		}
+		$m->preSend();
+		echo $m->getSentMIMEMessage(); // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+
+	/** Show counts, queue status, and DNS checks. */
+	public function status() {
+		\WP_CLI::log( 'Subscribers: ' . wp_json_encode( Subscribers::counts() ) );
+		\WP_CLI::log( 'Queued: ' . Queue::pending_count() . ' | Sent last hour: ' . Queue::sent_last_hour() . ' / ' . Settings::get( 'per_hour' ) );
+		foreach ( Dkim::report() as $k => $r ) {
+			\WP_CLI::log( strtoupper( $k ) . ': ' . ( $r['ok'] ? 'OK' : 'NEEDS FIX' ) . ' | ' . $r['name'] );
+		}
+	}
+
+	/** Print the DNS records to add in Cloudflare. */
+	public function dns() {
+		foreach ( Dkim::report() as $k => $r ) {
+			\WP_CLI::log( strtoupper( $k ) . ' (TXT) ' . $r['name'] );
+			\WP_CLI::log( '  ' . $r['suggest'] );
+		}
+	}
+}

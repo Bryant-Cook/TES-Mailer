@@ -1,0 +1,558 @@
+<?php
+/**
+ * Email HTML.
+ *
+ * Email clients ignore class-based CSS in many cases (Gmail strips most of
+ * <head>, Outlook uses Word to render), so email markup uses inline styles
+ * and tables. This is the one place in the project where inline styles are
+ * required. The website itself never uses them.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Templates {
+
+	// Palette, from the theme's _variables.scss (dark-theme values for text on dark).
+	const BG      = '#0b0b0b';
+	const PANEL   = '#141414';
+	const CARD    = '#1c1c1c';
+	const LINE    = '#2a2a2a';
+	const TEXT    = '#e8e8e8';
+	const MUTED   = '#a3a3a3';
+	const RED     = '#EB0400';
+	const RED_TXT = '#f34022';
+	const BLUE    = '#3d86c2';
+	const GOLD    = '#f6b83f';
+
+	const F_HEAD  = "'Alfa Slab One', Georgia, 'Times New Roman', serif";
+	const F_LABEL = "'Bebas Neue', 'Arial Narrow', Impact, sans-serif";
+	const F_BODY  = "Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif";
+
+	/* ------------------------------------------------------------------
+	 * Personalization
+	 * ------------------------------------------------------------------ */
+
+	public static function personalize( $html, $sub ) {
+		$first = trim( (string) ( $sub->first_name ?? '' ) );
+		return strtr(
+			$html,
+			array(
+				'{{first_name}}' => esc_html( $first ? $first : 'there' ),
+				'{{prefs_url}}'  => esc_url( Subscribers::prefs_url( $sub ) ),
+				'{{unsub_url}}'  => esc_url( Subscribers::prefs_url( $sub, 'unsubscribe' ) ),
+				'{{email}}'      => esc_html( $sub->email ?? '' ),
+			)
+		);
+	}
+
+	/** Subject lines: "{first_name}" is dropped cleanly when unknown. */
+	public static function personalize_text( $text, $sub ) {
+		$first = trim( (string) ( $sub->first_name ?? '' ) );
+		if ( '' === $first ) {
+			$text = preg_replace( '/,?\s*\{first_name\}/', '', $text );
+		}
+		return str_replace( '{first_name}', $first, $text );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Building blocks
+	 * ------------------------------------------------------------------ */
+
+	private static function e( $s ) {
+		return esc_html( (string) $s );
+	}
+
+	/** Bulletproof button (table-based, works in Outlook). */
+	public static function button( $url, $label, $variant = 'red', $full = false ) {
+		$bg     = 'red' === $variant ? self::RED : ( 'blue' === $variant ? '#0078BA' : 'transparent' );
+		$border = 'outline' === $variant ? '2px solid #5a5a5a' : '2px solid ' . $bg;
+		$width  = $full ? ' width="100%"' : '';
+		return '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' . $width . ' style="border-collapse:separate;display:inline-table;margin:0 6px 8px 0;"><tr><td align="center" style="border-radius:6px;background:' . $bg . ';border:' . $border . ';">'
+			. '<a href="' . esc_url( $url ) . '" style="display:block;padding:12px 22px;font-family:' . self::F_LABEL . ';font-size:19px;letter-spacing:1.5px;line-height:20px;color:#ffffff;text-decoration:none;text-transform:uppercase;white-space:nowrap;">' . self::e( $label ) . '</a>'
+			. '</td></tr></table>';
+	}
+
+	public static function label( $text, $color = null ) {
+		$color = $color ? $color : self::RED_TXT;
+		return '<p style="margin:0 0 6px;font-family:' . self::F_LABEL . ';font-size:18px;letter-spacing:3px;line-height:22px;color:' . $color . ';text-transform:uppercase;">' . self::e( $text ) . '</p>';
+	}
+
+	public static function h1( $text ) {
+		return '<h1 style="margin:0 0 8px;font-family:' . self::F_HEAD . ';font-weight:normal;font-size:34px;line-height:40px;color:' . self::RED_TXT . ';text-transform:uppercase;" class="h1">' . self::e( $text ) . '</h1>';
+	}
+
+	public static function h2( $text, $size = 24 ) {
+		return '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:normal;font-size:' . (int) $size . 'px;line-height:' . (int) ( $size * 1.25 ) . 'px;color:#ffffff;">' . self::e( $text ) . '</h2>';
+	}
+
+	public static function p( $text, $muted = false, $size = 16 ) {
+		return '<p style="margin:0 0 16px;font-family:' . self::F_BODY . ';font-size:' . (int) $size . 'px;line-height:' . (int) round( $size * 1.6 ) . 'px;color:' . ( $muted ? self::MUTED : self::TEXT ) . ';">' . nl2br( self::e( $text ) ) . '</p>';
+	}
+
+	/** A padded row inside the 600px container. */
+	public static function row( $inner, $bg = null, $pad = '28px 32px' ) {
+		$bg = $bg ? $bg : self::PANEL;
+		return '<tr><td class="px" style="padding:' . $pad . ';background:' . $bg . ';">' . $inner . '</td></tr>';
+	}
+
+	public static function divider() {
+		return '<tr><td style="padding:0 32px;background:' . self::PANEL . ';" class="px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid ' . self::LINE . ';font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>';
+	}
+
+	public static function img( $src, $alt, $width, $link = '' ) {
+		$tag = '<img src="' . esc_url( $src ) . '" width="' . (int) $width . '" alt="' . esc_attr( $alt ) . '" style="display:block;width:100%;max-width:' . (int) $width . 'px;height:auto;border:0;border-radius:8px;outline:none;text-decoration:none;" class="fluid">';
+		return $link ? '<a href="' . esc_url( $link ) . '" style="text-decoration:none;">' . $tag . '</a>' : $tag;
+	}
+
+	/* ------------------------------------------------------------------
+	 * Layout
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * @param string $inner Rows (<tr>) for the container.
+	 * @param array  $o     title, preheader, eyebrow, reason (why they got it), marketing (bool).
+	 */
+	public static function layout( $inner, $o = array() ) {
+		return self::open( $o ) . $inner . self::close( $o );
+	}
+
+	/** Everything before the content rows (also used by the WooCommerce header template). */
+	public static function open( $o = array() ) {
+		$title     = self::e( $o['title'] ?? 'The EPIC Storm' );
+		$preheader = self::e( $o['preheader'] ?? '' );
+		$pad       = str_repeat( '&#8199;&#65279;&#847; ', 40 );
+
+		$html  = '<!doctype html><html lang="en"><head><meta charset="utf-8">';
+		$html .= '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">';
+		$html .= '<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">';
+		$html .= '<title>' . $title . '</title>';
+		$html .= '<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bebas+Neue&family=Roboto:wght@400;700&display=swap" rel="stylesheet">';
+		$html .= '<style>
+			body{margin:0!important;padding:0!important;background:' . self::BG . ';}
+			a{color:' . self::BLUE . ';}
+			@media only screen and (max-width:620px){
+				.container{width:100%!important;}
+				.px{padding-left:18px!important;padding-right:18px!important;}
+				.col{display:block!important;width:100%!important;max-width:100%!important;padding:0 0 22px 0!important;}
+				.h1{font-size:28px!important;line-height:34px!important;}
+				.fluid{width:100%!important;max-width:100%!important;}
+				.hide-sm{display:none!important;}
+			}
+		</style></head>';
+		$html .= '<body style="margin:0;padding:0;background:' . self::BG . ';">';
+		$html .= '<div class="preheader" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:' . self::BG . ';opacity:0;">' . $preheader . $pad . '</div>';
+		$html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:' . self::BG . ';"><tr><td align="center" style="padding:24px 10px;">';
+		$html .= '<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;border-radius:12px;overflow:hidden;background:' . self::PANEL . ';">';
+		$html .= self::header( $o['eyebrow'] ?? '' );
+		return $html;
+	}
+
+	/** Footer row and closing tags. */
+	public static function close( $o = array() ) {
+		return self::footer( $o ) . '</table></td></tr></table></body></html>';
+	}
+
+	public static function header( $eyebrow = '' ) {
+		$logo = TES_MAILER_URL . 'assets/img/logo-email.png';
+		$out  = '<tr><td align="center" style="background:#000000;padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
+		$out .= '<a href="' . esc_url( home_url( '/' ) ) . '" style="text-decoration:none;"><img src="' . esc_url( $logo ) . '" width="230" alt="The EPIC Storm" style="display:block;width:230px;max-width:100%;height:auto;border:0;"></a>';
+		if ( $eyebrow ) {
+			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p>';
+		}
+		return $out . '</td></tr>';
+	}
+
+	/** Icon class from the site footer (ACF) -> PNG file in assets/img/social. */
+	private static function icon_for( $code ) {
+		$map = array(
+			'fa-youtube'    => 'youtube',
+			'fa-discord'    => 'discord',
+			'fa-moxfield'   => 'moxfield',
+			'fa-x-twitter'  => 'x',
+			'fa-twitter'    => 'x',
+			'fa-bluesky'    => 'bluesky',
+			'fa-facebook'   => 'facebook',
+			'fa-twitch'     => 'twitch',
+			'fa-reddit'     => 'reddit',
+			'fa-paypal'     => 'paypal',
+			'fa-podcast'    => 'podcast',
+			'fa-square-rss' => 'rss',
+			'fa-rss'        => 'rss',
+		);
+		foreach ( $map as $class => $file ) {
+			if ( preg_match( '/\b' . preg_quote( $class, '/' ) . '(?:-f|-alien)?\b/', $code ) ) {
+				return $file;
+			}
+		}
+		return '';
+	}
+
+	/** Social links from the site footer, so the email always matches the website. */
+	public static function socials() {
+		$rows = function_exists( 'get_field' ) ? get_field( 'footer_social_icons', 5546 ) : null;
+		if ( ! is_array( $rows ) || ! $rows ) {
+			$rows = array(
+				array( 'footer_social_icon_name' => 'YouTube', 'footer_social_icon_link' => 'https://www.youtube.com/c/theepicstorm', 'footer_social_icon_code' => 'fa-youtube' ),
+				array( 'footer_social_icon_name' => 'Discord', 'footer_social_icon_link' => 'https://discord.com/invite/ARxKtQX', 'footer_social_icon_code' => 'fa-discord' ),
+			);
+		}
+		$out = '';
+		foreach ( $rows as $r ) {
+			$icon = self::icon_for( (string) ( $r['footer_social_icon_code'] ?? '' ) );
+			if ( ! $icon || empty( $r['footer_social_icon_link'] ) ) {
+				continue;
+			}
+			$name = (string) ( $r['footer_social_icon_name'] ?? $icon );
+			$out .= '<a href="' . esc_url( $r['footer_social_icon_link'] ) . '" style="display:inline-block;margin:0 4px 8px;text-decoration:none;"><img src="' . esc_url( TES_MAILER_URL . 'assets/img/social/' . $icon . '.png' ) . '" width="36" height="36" alt="' . esc_attr( $name ) . '" style="display:block;width:36px;height:36px;border:0;"></a>';
+		}
+		return $out;
+	}
+
+	public static function footer( $o = array() ) {
+		$reason = $o['reason'] ?? 'You are getting this email because you joined The EPIC Storm newsletter at theepicstorm.com.';
+		$small  = 'font-family:' . self::F_BODY . ';font-size:12px;line-height:19px;color:#8a8a8a;';
+		$link   = 'color:#bdbdbd;text-decoration:underline;';
+
+		$out  = '<tr><td align="center" class="px" style="background:#000000;padding:30px 32px 34px;border-top:4px solid ' . self::RED . ';">';
+		$out .= '<p style="margin:0 0 14px;font-family:' . self::F_LABEL . ';font-size:18px;letter-spacing:3px;color:#ffffff;">KEEP STORMING!</p>';
+		$out .= '<div>' . self::socials() . '</div>';
+		if ( ! empty( $o['transactional'] ) ) {
+			$reason = $o['reason'] ?? 'You are getting this email about your order at The EPIC Storm. Questions? Reply to this email.';
+		}
+		$out .= '<p style="margin:18px 0 8px;' . $small . '">' . self::e( $reason ) . '</p>';
+		if ( empty( $o['transactional'] ) ) {
+			$out .= '<p style="margin:0 0 8px;' . $small . '"><a href="{{prefs_url}}" style="' . $link . '">Email preferences</a> &nbsp;·&nbsp; <a href="{{unsub_url}}" style="' . $link . '">Unsubscribe</a></p>';
+		}
+		$out .= '<p style="margin:0 0 8px;' . $small . '">The EPIC Storm · ' . self::e( Settings::postal_address() ) . '</p>';
+		$out .= '<p style="margin:0;' . $small . 'color:#6f6f6f;">&copy; ' . gmdate( 'Y' ) . ' The EPIC Storm. Magic: The Gathering is a trademark of Wizards of the Coast LLC. The EPIC Storm is not affiliated with or sponsored by Wizards of the Coast.</p>';
+		return $out . '</td></tr>';
+	}
+
+	/* ------------------------------------------------------------------
+	 * Sections
+	 * ------------------------------------------------------------------ */
+
+	public static function video_meta( $v ) {
+		$bits = array_filter(
+			array(
+				$v['format'] ?? '',
+				! empty( $v['views'] ) ? YouTube::format_views( (int) $v['views'] ) . ' views' : '',
+				$v['duration'] ?? '',
+			)
+		);
+		return '<p style="margin:0 0 10px;font-family:' . self::F_LABEL . ';font-size:16px;letter-spacing:1.5px;color:' . self::MUTED . ';">' . self::e( implode( '  ·  ', $bits ) ) . '</p>';
+	}
+
+	public static function rank_pill( $rank ) {
+		$text = 1 === $rank ? '#1 MOST WATCHED' : '#' . $rank;
+		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:' . self::RED . ';border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-size:16px;letter-spacing:2px;color:#ffffff;">' . self::e( $text ) . '</td></tr></table>';
+	}
+
+	public static function guide_button( $v ) {
+		if ( empty( $v['guide_id'] ) ) {
+			return '';
+		}
+		$card = Products::card( (int) $v['guide_id'] );
+		return $card ? self::button( $card['url'], 'Sideboard Guide', 'outline' ) : '';
+	}
+
+	/** #1 video: full width. */
+	public static function video_hero( $v ) {
+		$out  = self::img( $v['thumb'], 'Watch: ' . $v['title'], 536, $v['url'] );
+		$out .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
+		$out .= self::rank_pill( 1 );
+		$out .= self::h2( $v['title'], 24 );
+		$out .= self::video_meta( $v );
+		if ( ! empty( $v['blurb'] ) ) {
+			$out .= self::p( $v['blurb'] );
+		}
+		$out .= self::button( $v['url'], '▶ Watch Now' ) . self::guide_button( $v );
+		return self::row( $out );
+	}
+
+	/** #2 and #3 side by side (stacked on phones). */
+	public static function video_pair( $videos, $start_rank = 2 ) {
+		$cells = '';
+		foreach ( array_values( $videos ) as $i => $v ) {
+			$pad    = 0 === $i ? 'padding:0 12px 0 0;' : 'padding:0 0 0 12px;';
+			$inner  = self::img( $v['thumb'], 'Watch: ' . $v['title'], 256, $v['url'] );
+			$inner .= '<div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>';
+			$inner .= self::rank_pill( $start_rank + $i );
+			$inner .= '<h2 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:normal;font-size:17px;line-height:23px;color:#ffffff;">' . self::e( $v['title'] ) . '</h2>';
+			$inner .= self::video_meta( $v );
+			if ( ! empty( $v['blurb'] ) ) {
+				$inner .= self::p( YouTube::trim_sentences( $v['blurb'], 150 ), true, 14 );
+			}
+			$inner .= self::button( $v['url'], '▶ Watch' );
+			$cells .= '<td class="col" width="50%" valign="top" style="' . $pad . '">' . $inner . '</td>';
+		}
+		if ( 1 === count( $videos ) ) {
+			$cells .= '<td class="col" width="50%">&nbsp;</td>';
+		}
+		return self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' . $cells . '</tr></table>', null, '6px 32px 24px' );
+	}
+
+	/** Up to 3 product cards in a row. */
+	public static function product_grid( $ids, $title = '', $text = '', $button = 'Get the Guide' ) {
+		$cards = array_filter( array_map( array( Products::class, 'card' ), (array) $ids ) );
+		if ( ! $cards ) {
+			return '';
+		}
+		$cells = '';
+		$n     = count( $cards );
+		foreach ( array_values( $cards ) as $i => $c ) {
+			$inner  = $c['image'] ? self::img( $c['image'], $c['name'], 170, $c['url'] ) : '';
+			$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-size:15px;line-height:20px;color:#ffffff;">' . self::e( $c['short'] ) . '</p>';
+			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">' . self::e( $c['price'] ) . '</p>';
+			$inner .= self::button( $c['url'], $button, 'red' );
+			$pad    = 'padding:0 ' . ( $i < $n - 1 ? '8px' : '0' ) . ' 0 ' . ( $i > 0 ? '8px' : '0' ) . ';';
+			$cells .= '<td class="col" width="' . (int) floor( 100 / $n ) . '%" valign="top" align="center" style="' . $pad . 'text-align:center;">' . $inner . '</td>';
+		}
+		$head = '';
+		if ( $title ) {
+			$head .= self::label( 'Sideboard Guides' ) . self::h2( $title, 22 );
+		}
+		if ( $text ) {
+			$head .= self::p( $text, true, 15 );
+		}
+		return self::row( $head . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' . $cells . '</tr></table>' );
+	}
+
+	/** Image left, text right (stacked on phones). */
+	public static function product_feature( $id, $eyebrow = 'Shop the Storm', $button = 'Shop Now', $blurb = '' ) {
+		$c = Products::card( (int) $id, 480 );
+		if ( ! $c ) {
+			return '';
+		}
+		if ( ! $blurb && (int) $id === (int) Settings::get( 'featured_product_id' ) ) {
+			$blurb = (string) Settings::get( 'featured_product_text' );
+		}
+		$blurb = $blurb ? $blurb : $c['desc'];
+		$text  = self::label( $eyebrow ) . self::h2( $c['name'], 22 );
+		$text .= $blurb ? self::p( $blurb, true, 15 ) : '';
+		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-size:20px;color:#ffffff;">' . self::e( $c['price'] ) . '</p>';
+		$text .= self::button( $c['url'], $button );
+		$table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr>'
+			. '<td class="col" width="45%" valign="middle" style="padding:18px 9px 18px 18px;">' . self::img( $c['image'], $c['name'], 230, $c['url'] ) . '</td>'
+			. '<td class="col" width="55%" valign="middle" style="padding:18px 18px 18px 9px;">' . $text . '</td>'
+			. '</tr></table>';
+		return self::row( $table );
+	}
+
+	public static function quote( $review_id ) {
+		$r = $review_id ? Reviews::quote( (int) $review_id ) : null;
+		if ( ! $r ) {
+			return '';
+		}
+		$stars = str_repeat( '★', $r['rating'] ) . str_repeat( '☆', 5 - $r['rating'] );
+		$out   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-left:4px solid ' . self::GOLD . ';border-radius:6px;"><tr><td style="padding:22px 24px;">';
+		$out  .= self::label( 'What players are saying', self::GOLD );
+		$out  .= '<p style="margin:0 0 10px;font-size:22px;letter-spacing:3px;color:' . self::GOLD . ';" aria-label="' . (int) $r['rating'] . ' out of 5 stars">' . $stars . '</p>';
+		$out  .= '<p style="margin:0 0 12px;font-family:Georgia,serif;font-style:italic;font-size:17px;line-height:27px;color:' . self::TEXT . ';">“' . self::e( $r['text'] ) . '”</p>';
+		$out  .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">' . self::e( $r['product'] ) . '</a></p>';
+		$out  .= '</td></tr></table>';
+		return self::row( $out );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Emails
+	 * ------------------------------------------------------------------ */
+
+	/** Monthly newsletter. */
+	public static function newsletter( $d, $c = null ) {
+		$videos = array_values( $d['videos'] ?? array() );
+		$rows   = '';
+
+		$intro  = self::h1( $d['headline'] ?? '' );
+		$intro .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$intro .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
+		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+		if ( $videos ) {
+			$rows .= self::video_hero( $videos[0] );
+		}
+		if ( count( $videos ) > 1 ) {
+			$rows .= self::video_pair( array_slice( $videos, 1, 2 ) );
+		}
+		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube', 'outline' ) . '</p>', null, '0 32px 28px' );
+
+		$rows .= self::divider();
+		$rows .= self::product_grid( $d['guides'] ?? array(), $d['guides_title'] ?? '', $d['guides_text'] ?? '' );
+		$rows .= self::quote( $d['review_id'] ?? 0 );
+		if ( ! empty( $d['product_id'] ) ) {
+			$rows .= self::product_feature( $d['product_id'], $d['product_eyebrow'] ?? 'Shop the Storm', 'Shop Now', $d['product_text'] ?? '' );
+		}
+		$rows .= self::row( '', null, '8px 32px' );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => $c->subject ?? 'The EPIC Storm',
+				'preheader' => $c->preheader ?? '',
+				'eyebrow'   => $d['eyebrow'] ?? '',
+			)
+		);
+	}
+
+	/** One-off announcement (for example, a new sideboard guide). */
+	public static function announcement( $d, $c = null ) {
+		$rows  = '';
+		$inner = self::h1( $d['headline'] ?? '' );
+		$inner .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
+		$rows .= self::row( $inner, null, '32px 32px 8px' );
+
+		$card = ! empty( $d['product_id'] ) ? Products::card( (int) $d['product_id'], 1072 ) : null;
+		if ( $card ) {
+			$p  = $card['image'] ? self::img( $card['image'], $card['name'], 536, $card['url'] ) : '';
+			$p .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
+			$p .= self::h2( $card['name'], 22 );
+			$p .= ! empty( $d['body'] ) ? self::p( $d['body'] ) : ( $card['desc'] ? self::p( $card['desc'] ) : '' );
+			$p .= self::button( $card['url'], $d['button'] ?? 'Get It Now' );
+			$rows .= self::row( $p );
+		} elseif ( ! empty( $d['body'] ) ) {
+			$rows .= self::row( self::p( $d['body'] ) );
+		}
+		if ( ! empty( $d['guides'] ) ) {
+			$rows .= self::divider() . self::product_grid( $d['guides'], 'More Sideboard Guides' );
+		}
+		$rows .= self::quote( $d['review_id'] ?? 0 );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => $c->subject ?? '',
+				'preheader' => $c->preheader ?? '',
+				'eyebrow'   => $d['eyebrow'] ?? '',
+			)
+		);
+	}
+
+	/** Welcome email with the one-time code. */
+	public static function welcome( $sub, $code ) {
+		$rows   = '';
+		$intro  = self::h1( 'Welcome to the Storm' );
+		$intro .= self::p( 'Hey {{first_name}},' );
+		$intro .= self::p( (string) Settings::get( 'welcome_intro' ) );
+		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+		if ( $code ) {
+			$expires = wp_date( 'F j, Y', time() + (int) Settings::get( 'coupon_days' ) * DAY_IN_SECONDS );
+			$box     = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
+			$box    .= self::label( 'Your ' . (int) Settings::get( 'coupon_percent' ) . '% off code' );
+			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
+			$box    .= self::p( 'Enter it at checkout by ' . $expires . '. One use, on your first order.', true, 14 );
+			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping' );
+			$box    .= '</td></tr></table>';
+			$rows   .= self::row( $box, null, '8px 32px 28px' );
+		}
+
+		$guides = Products::best_sellers( Settings::get( 'guides_category' ), 3 );
+		$rows  .= self::divider();
+		$rows  .= self::product_grid( $guides, 'Where Most Players Start', 'Our sideboard guides walk you through every major matchup, card by card.' );
+		$rows  .= self::quote( Reviews::pick_quote_id( false ) );
+		$rows  .= self::product_feature( (int) Settings::get( 'featured_product_id' ) );
+
+		$community  = self::label( 'Join the community' ) . self::h2( 'Come hang out', 22 );
+		$community .= self::p( 'New videos land on YouTube every week, and the Discord is where the Stormtroopers talk lists, matchups, and everything else.', true, 15 );
+		$community .= self::button( 'https://www.youtube.com/c/theepicstorm?sub_confirmation=1', 'YouTube' ) . self::button( 'https://discord.com/invite/ARxKtQX', 'Discord', 'blue' );
+		$rows      .= self::row( $community );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => Settings::get( 'welcome_subject' ),
+				'preheader' => $code ? 'Your 10% code is inside: ' . $code : 'Thanks for joining The EPIC Storm newsletter.',
+			)
+		);
+	}
+
+	/** Cart item list used by abandoned-checkout emails. */
+	private static function cart_items( $items ) {
+		$out = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;">';
+		foreach ( $items as $it ) {
+			$p = wc_get_product( $it['variation_id'] ? $it['variation_id'] : $it['product_id'] );
+			if ( ! $p ) {
+				continue;
+			}
+			$img  = wp_get_attachment_image_url( $p->get_image_id() ? $p->get_image_id() : wc_get_product( $it['product_id'] )->get_image_id(), 'woocommerce_thumbnail' );
+			$out .= '<tr><td width="90" valign="middle" style="padding:14px 0 14px 16px;">' . ( $img ? self::img( Thumbs::email_image( $img, 160 ), $p->get_name(), 76, $p->get_permalink() ) : '' ) . '</td>';
+			$out .= '<td valign="middle" style="padding:14px 16px;font-family:' . self::F_BODY . ';font-size:15px;line-height:22px;color:' . self::TEXT . ';"><strong>' . self::e( html_entity_decode( $p->get_name(), ENT_QUOTES, 'UTF-8' ) ) . '</strong><br><span style="color:' . self::MUTED . ';">Qty ' . (int) $it['quantity'] . ' · ' . self::e( html_entity_decode( wp_strip_all_tags( wc_price( (float) $p->get_price() ) ), ENT_QUOTES, 'UTF-8' ) ) . '</span></td></tr>';
+		}
+		return $out . '</table>';
+	}
+
+	public static function abandoned( $cart, $step ) {
+		$items = json_decode( (string) $cart->items, true ) ?: array();
+		$url   = Carts::recover_url( $cart );
+		$rows  = '';
+
+		if ( 1 === $step ) {
+			$inner  = self::h1( 'You left something behind' );
+			$inner .= self::p( 'Hey {{first_name}}, it looks like checkout did not finish. Your cart is saved, so you can pick up right where you left off.' );
+		} else {
+			$inner  = self::h1( 'Still thinking it over?' );
+			$inner .= self::p( 'Your cart is still saved, {{first_name}}. If something went wrong at checkout, reply to this email and we will sort it out.' );
+		}
+		$rows .= self::row( $inner, null, '32px 32px 8px' );
+		$rows .= self::row( self::cart_items( $items ) . '<div style="height:20px;line-height:20px;font-size:0;">&nbsp;</div>' . self::button( $url, 'Return to Checkout' ), null, '8px 32px 28px' );
+		$rows .= self::quote( Reviews::pick_quote_id( false ) );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => Settings::get( 'abandoned_subject' . $step ),
+				'preheader' => 'Your cart at The EPIC Storm is saved.',
+				'reason'    => 'You are getting this email because you started a checkout at theepicstorm.com.',
+			)
+		);
+	}
+
+	/** Star links: each star opens the review page with that rating picked. */
+	private static function star_links( $order, $product_id ) {
+		$out = '';
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$out .= '<a href="' . esc_url( Reviews::review_url( $order, $product_id, $i ) ) . '" style="display:inline-block;padding:0 3px;font-size:34px;line-height:40px;color:' . self::GOLD . ';text-decoration:none;" aria-label="Rate ' . $i . ' out of 5 stars">★</a>';
+		}
+		return $out;
+	}
+
+	/** Day-7 email: review request for each unreviewed item, plus guides they do not own yet. */
+	public static function post_purchase( $order, $product_ids ) {
+		$rows   = '';
+		$intro  = self::h1( 'How did we do?' );
+		$intro .= self::p( 'Thanks again for your order, {{first_name}}! Reviews help other players pick the right guides and gear, and they mean a lot to a small channel. Tap a star to rate each item. It takes about a minute.' );
+		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+		$list = '';
+		foreach ( $product_ids as $pid ) {
+			$c = Products::card( $pid, 200 );
+			if ( ! $c ) {
+				continue;
+			}
+			$list .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 14px;"><tr>';
+			$list .= '<td width="100" valign="middle" style="padding:16px 0 16px 16px;">' . ( $c['image'] ? self::img( $c['image'], $c['name'], 84, $c['url'] ) : '' ) . '</td>';
+			$list .= '<td valign="middle" style="padding:16px;">';
+			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-size:16px;line-height:21px;color:#ffffff;">' . self::e( $c['name'] ) . '</p>';
+			$list .= '<p style="margin:0;">' . self::star_links( $order, $pid ) . '</p>';
+			$list .= '</td></tr></table>';
+		}
+		$rows .= self::row( $list, null, '8px 32px 20px' );
+
+		$owned = Products::owned_by( $order->get_billing_email() );
+		$recs  = Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, $owned );
+		if ( $recs ) {
+			$rows .= self::divider() . self::product_grid( $recs, 'Players Also Grab', 'Matchup plans for the other decks we play the most.' );
+		}
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => 'How did we do?',
+				'preheader' => 'Tap a star to rate your order. It takes about a minute.',
+				'reason'    => 'You are getting this email because you ordered from The EPIC Storm.',
+			)
+		);
+	}
+}

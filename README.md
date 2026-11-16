@@ -1,0 +1,55 @@
+# TES Mailer
+
+TES Mailer is a WordPress plugin for theepicstorm.com. It replaces Mailchimp. It stores subscribers, builds the monthly newsletter from YouTube, and sends every store email in one design. It sends from the web server itself, so no paid email service is involved.
+
+## What it does
+
+- Monthly newsletter. On the 27th, it ranks the last month of long-form videos by views and builds a draft with the top 3. Each video gets a title and a blurb from the video description's DECK DESCRIPTION section. If a guide matches the deck, the video also gets a Sideboard Guide button. The draft also gets best-selling guides, a 5-star review quote, and the featured token pack. You get a Mac push. You approve it, and it sends on the 1st at 10am.
+- Subscriber manager. You can add, unsubscribe, delete, import Mailchimp CSVs, and export CSV.
+- Welcome email. Each new subscriber gets a one-time 10% code. The code is locked to their email, works once, works on a first order only, and expires after 30 days.
+- 10% popup. First-time visitors see it after 15 seconds or 40% scroll. After someone closes it, the popup stays hidden for 30 days.
+- Abandoned checkout. When a shopper types an email at checkout and does not finish, reminders go out after 1 hour and 24 hours. The link rebuilds the cart.
+- Review request. Seven days after an order, the buyer gets star links for each item they have not reviewed. The review page works for guest buyers, because the link carries the order's secret key. Reviews get the Verified Owner badge.
+- WooCommerce emails. Order receipts and other store emails use the same header, footer, and colors.
+- Checkout opt-in. A newsletter checkbox appears at checkout.
+- New guide announcement. Publishing a sideboard guide creates an announcement draft and sends a push.
+
+## How sending works
+
+- The server crontab runs `wp tes-mailer tick` every 5 minutes. WP-Cron is the backup.
+- The limit is 90 emails per hour in total, because DreamHost allows about 100. The newsletter uses at most 70 per hour, so 20 stay free for order emails. A 2,210-person newsletter takes about 32 hours.
+- Each email gets a DKIM signature (proof that it came from theepicstorm.com), a one-click unsubscribe header for Gmail and Yahoo, and a plain-text version.
+- To move hosts, copy the plugin and its database tables. If the new host blocks PHP mail, set "Send through" to an SMTP mailbox in Settings.
+
+## DNS records (Cloudflare)
+
+WP Admin > TES Mailer > Dashboard shows the three TXT records and whether each one is live. Run `wp tes-mailer dns` to print them. When the DKIM record is live, signing starts by itself.
+
+## Commands
+
+Run these with WP-CLI and PHP 8.3 on the server:
+
+```bash
+W="/usr/local/php83/bin/php /usr/local/wp/php/boot-fs.php"
+$W tes-mailer status                     # counts, queue, DNS checks
+$W tes-mailer tick                       # one queue run
+$W tes-mailer generate --force           # rebuild next month's draft
+$W tes-mailer test <campaign-id|welcome|abandoned|post_purchase|wc> --to=you@example.com
+$W tes-mailer import <file.csv> [--status=subscribed]
+$W tes-mailer dns                        # DNS records to add
+```
+
+## Deploy
+
+```bash
+./deploy.sh
+```
+
+The script copies the plugin to the server and checks every PHP file with PHP 8.3.
+
+## Where things live
+
+- Plugin code: `includes/`. Email HTML: `includes/class-templates.php`. Email design uses inline styles, because email apps ignore most stylesheets. The website never uses inline styles.
+- Website styles for the form, popup, review page, and preferences page: `The-EPIC-Storm/assets/scss/partials/_mailer.scss`.
+- Footer form: `The-EPIC-Storm/inc/section-templates/section_footer-mailing-list.php`.
+- Mac pushes: `~/tes-mailer/notifications_queue.txt` on the server, read by `~/bin/YouTube/poll_yt_notifications.sh`.

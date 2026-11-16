@@ -1,0 +1,148 @@
+<?php
+/**
+ * Plugin settings, stored in one option with defaults.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Settings {
+
+	const OPTION = 'tes_mailer_settings';
+
+	private static $cache = null;
+
+	public static function defaults() {
+		return array(
+			// Sending.
+			'from_name'              => 'The EPIC Storm',
+			'from_email'             => 'info@theepicstorm.com',
+			'reply_to'               => '',
+			'bounce_email'           => '',
+			'test_email'             => get_option( 'admin_email' ),
+			'per_hour'               => 90, // Total emails per hour, all kinds (DreamHost allows about 100).
+			'reserve_per_hour'       => 20, // Kept free each hour for order emails, welcome, and reminders.
+			'per_tick'               => 40,
+			'style_wc_emails'        => 1,  // Use the TES design for WooCommerce order emails.
+			'transport'              => 'mail',
+			'smtp_host'              => '',
+			'smtp_port'              => 587,
+			'smtp_secure'            => 'tls',
+			'smtp_user'              => '',
+			'smtp_pass'              => '',
+			'dkim_selector'          => 'tes1',
+			'dkim_sign_all'          => 1,
+
+			// Monthly newsletter.
+			'yt_api_key'             => '',
+			'yt_channel_id'          => 'UCajJn-d7ngRJwVh1YBmHzzw',
+			'newsletter_gen_day'     => 27,
+			'newsletter_send_day'    => 1,
+			'newsletter_send_time'   => '10:00',
+			'newsletter_auto_send'   => 0,
+			'newsletter_window_days' => 31,
+			'min_video_seconds'      => 180,
+			'headlines'              => "BRINGING THE {MONTH} HEAT\nYOUR {MONTH} STORM REPORT\n{MONTH}'S MOST-WATCHED STORM\nTHE {MONTH} TOP 3",
+			'subjects'               => "BRINGING THE {MONTH} HEAT 🔥 This month's HOTTEST decks!\nYour {Month} Storm Report: the 3 most-watched decks 🌪️\nThe 3 decks everyone watched in {PrevMonth} ⚡\n{Month} is here. These were last month's biggest videos 🔥",
+			'intro'                  => "Here are the three most-watched videos on the channel from the past month. If you missed any of them, now is a great time to catch up. And if one of these decks caught your eye, the sideboard guides below have the full matchup plans.",
+			'featured_product_id'    => 265769,
+			'featured_product_text'  => 'Double-sided tokens built for combo players: Storm Count, every color of mana, Lotus Field copies, Pass the Turn, and more.',
+			'guides_category'        => 'sideboard-guides',
+
+			// Welcome + coupon.
+			'welcome_enabled'        => 1,
+			'welcome_subject'        => 'Welcome to the Storm! Here is 10% off your first order ⚡',
+			'welcome_intro'          => "Thanks for joining The EPIC Storm newsletter! Once a month you will get the most-watched videos from the channel, new sideboard guides, and the occasional deal. To say thanks, here is 10% off your first order.",
+			'coupon_percent'         => 10,
+			'coupon_days'            => 30,
+			'coupon_first_order'     => 1,
+
+			// Popup.
+			'popup_enabled'          => 1,
+			'popup_delay'            => 15,
+			'popup_scroll'           => 40,
+			'popup_days'             => 30,
+			'popup_headline'         => 'Take 10% Off Your First Order',
+			'popup_text'             => 'Join the newsletter for the top storm videos every month, new sideboard guides, and a one-time 10% code.',
+
+			// Abandoned checkout.
+			'abandoned_enabled'      => 1,
+			'abandoned_delay1'       => 60,
+			'abandoned_delay2'       => 1440,
+			'abandoned_subject1'     => 'Did something go wrong at checkout?',
+			'abandoned_subject2'     => 'Your cart is still waiting for you',
+
+			// Post-purchase + reviews.
+			'post_purchase_enabled'  => 1,
+			'post_purchase_days'     => 7,
+			'post_purchase_subject'  => 'How are you liking your order, {first_name}?',
+			'reviews_auto_approve'   => 1,
+
+			// Checkout opt-in.
+			'checkout_optin_enabled' => 1,
+			'checkout_optin_label'   => 'Send me the monthly newsletter with top videos, new sideboard guides, and deals.',
+
+			// New sideboard guide announcement drafts.
+			'guide_announce_enabled' => 1,
+
+			// Cache purge for new reviews (optional).
+			'cf_zone'                => '',
+			'cf_token'               => '',
+
+			// Bounce mailbox (optional, IMAP).
+			'imap_host'              => '',
+			'imap_port'              => 993,
+			'imap_user'              => '',
+			'imap_pass'              => '',
+
+			// Mac push notifications queue file (read by poll_yt_notifications.sh).
+			'notify_file'            => trailingslashit( dirname( ABSPATH ) ) . 'tes-mailer/notifications_queue.txt',
+		);
+	}
+
+	public static function all() {
+		if ( null === self::$cache ) {
+			$saved       = get_option( self::OPTION, array() );
+			self::$cache = wp_parse_args( is_array( $saved ) ? $saved : array(), self::defaults() );
+		}
+		return self::$cache;
+	}
+
+	public static function get( $key ) {
+		$all = self::all();
+		return $all[ $key ] ?? null;
+	}
+
+	public static function update( array $values ) {
+		$merged = array_merge( self::all(), $values );
+		update_option( self::OPTION, $merged, true );
+		self::$cache = null;
+	}
+
+	/** YouTube API key: plugin setting first, then the theme constant. */
+	public static function yt_key() {
+		$key = self::get( 'yt_api_key' );
+		if ( ! $key && defined( 'TES_YT_API_KEY' ) ) {
+			$key = TES_YT_API_KEY;
+		}
+		return $key;
+	}
+
+	/** Physical mailing address. US law (CAN-SPAM) requires one in marketing email. */
+	public static function postal_address() {
+		$parts = array_filter(
+			array(
+				get_option( 'woocommerce_store_address' ),
+				get_option( 'woocommerce_store_city' ),
+				trim( str_replace( 'US:', '', (string) get_option( 'woocommerce_default_country' ) ) . ' ' . get_option( 'woocommerce_store_postcode' ) ),
+			)
+		);
+		return implode( ', ', $parts );
+	}
+
+	/** Site timezone helpers. */
+	public static function tz() {
+		return wp_timezone();
+	}
+}

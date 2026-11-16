@@ -1,0 +1,295 @@
+<?php
+/**
+ * Reviews.
+ *
+ * The store only accepts reviews from verified owners, and WooCommerce's
+ * product-page form only works for logged-in buyers. Most buyers check out
+ * as guests, so they could not leave a review. This page fixes that: the
+ * link in the day-7 email carries the order ID and the order's secret key,
+ * which proves ownership without a login.
+ *
+ * URL: /?tes_review=<order_id>&k=<order_key>&p=<product_id>&r=<1-5>
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Reviews {
+
+	public static function hooks() {
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 5 );
+	}
+
+	public static function review_url( $order, $product_id, $rating = 0 ) {
+		$args = array(
+			'tes_review' => $order->get_id(),
+			'k'          => $order->get_order_key(),
+			'p'          => (int) $product_id,
+		);
+		if ( $rating ) {
+			$args['r'] = (int) $rating;
+		}
+		return add_query_arg( $args, home_url( '/' ) );
+	}
+
+	public static function has_review( $email, $product_id ) {
+		global $wpdb;
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d AND comment_author_email = %s AND comment_type = 'review' AND comment_approved IN ('0','1') LIMIT 1",
+				$product_id,
+				$email
+			)
+		);
+	}
+
+	/** Parent product IDs in an order that this buyer has not reviewed yet. */
+	public static function unreviewed_items( $order ) {
+		$email = $order->get_billing_email();
+		$out   = array();
+		foreach ( $order->get_items() as $item ) {
+			$pid = (int) $item->get_product_id();
+			if ( ! $pid || in_array( $pid, $out, true ) ) {
+				continue;
+			}
+			$p = wc_get_product( $pid );
+			if ( ! $p || 'publish' !== $p->get_status() || ! $p->get_reviews_allowed() ) {
+				continue;
+			}
+			if ( ! self::has_review( $email, $pid ) ) {
+				$out[] = $pid;
+			}
+		}
+		return $out;
+	}
+
+	/* ------------------------------------------------------------------
+	 * Review quotes for emails
+	 * ------------------------------------------------------------------ */
+
+	private static function candidates() {
+		global $wpdb;
+		return $wpdb->get_col(
+			"SELECT c.comment_ID FROM {$wpdb->comments} c
+			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value = '5'
+			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND CHAR_LENGTH(c.comment_content) BETWEEN 40 AND 600
+			ORDER BY c.comment_date_gmt DESC LIMIT 25"
+		);
+	}
+
+	/**
+	 * A 5-star review ID. With $rotate, skips the last 6 used in newsletters.
+	 */
+	public static function pick_quote_id( $rotate = true ) {
+		$ids = array_map( 'intval', self::candidates() );
+		if ( ! $ids ) {
+			return 0;
+		}
+		if ( ! $rotate ) {
+			return $ids[ array_rand( array_slice( $ids, 0, 10 ) ) ];
+		}
+		$used = (array) get_option( 'tes_mailer_used_quotes', array() );
+		$pick = 0;
+		foreach ( $ids as $id ) {
+			if ( ! in_array( $id, $used, true ) ) {
+				$pick = $id;
+				break;
+			}
+		}
+		$pick = $pick ? $pick : $ids[0];
+		update_option( 'tes_mailer_used_quotes', array_slice( array_merge( array( $pick ), $used ), 0, 6 ), false );
+		return $pick;
+	}
+
+	public static function quote( $id ) {
+		$c = get_comment( $id );
+		if ( ! $c || '1' !== (string) $c->comment_approved ) {
+			return null;
+		}
+		$text  = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( str_ireplace( array( '<br/>', '<br>', '<br />' ), ' ', $c->comment_content ) ) ) );
+		$parts = preg_split( '/\s+/', trim( $c->comment_author ) );
+		$name  = $parts[0] . ( isset( $parts[1] ) ? ' ' . mb_substr( $parts[1], 0, 1 ) . '.' : '' );
+		return array(
+			'rating'  => max( 1, min( 5, (int) get_comment_meta( $id, 'rating', true ) ) ),
+			'text'    => YouTube::trim_sentences( $text, 280 ),
+			'author'  => $name,
+			'product' => Products::short_name( get_the_title( $c->comment_post_ID ) ),
+			'url'     => get_permalink( $c->comment_post_ID ) . '#reviews',
+		);
+	}
+
+	/* ------------------------------------------------------------------
+	 * Review page
+	 * ------------------------------------------------------------------ */
+
+	public static function maybe_render() {
+		if ( ! isset( $_GET['tes_review'] ) || ! function_exists( 'wc_get_order' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return;
+		}
+		Frontend::no_cache();
+
+		$order_id = absint( $_GET['tes_review'] );                         // phpcs:ignore WordPress.Security.NonceVerification
+		$key      = sanitize_text_field( wp_unslash( $_GET['k'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		$pid      = absint( $_GET['p'] ?? 0 );                             // phpcs:ignore WordPress.Security.NonceVerification
+		$rating   = min( 5, absint( $_GET['r'] ?? 0 ) );                   // phpcs:ignore WordPress.Security.NonceVerification
+		$order    = wc_get_order( $order_id );
+
+		$state = 'form';
+		$error = '';
+		if ( ! $order || ! $key || ! hash_equals( $order->get_order_key(), $key ) ) {
+			$state = 'invalid';
+		} elseif ( ! in_array( $pid, array_map( static fn( $i ) => (int) $i->get_product_id(), array_values( $order->get_items() ) ), true ) ) {
+			$state = 'invalid';
+		} elseif ( self::has_review( $order->get_billing_email(), $pid ) ) {
+			$state = 'done';
+		} elseif ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+			$result = self::handle_post( $order, $pid );
+			if ( is_wp_error( $result ) ) {
+				$error  = $result->get_error_message();
+				$rating = absint( $_POST['rating'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification
+			} else {
+				$state = 'thanks';
+			}
+		}
+
+		Frontend::render_page( 'Review Your Order', self::page_html( $state, $order, $pid, $rating, $error ) );
+	}
+
+	private static function handle_post( $order, $pid ) {
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_tes_review'] ?? '' ) ), 'tes_review_' . $order->get_id() . '_' . $pid ) ) {
+			return new \WP_Error( 'nonce', 'Your session expired. Please submit the form again.' );
+		}
+		$rating = absint( $_POST['rating'] ?? 0 );
+		$text   = trim( sanitize_textarea_field( wp_unslash( $_POST['review'] ?? '' ) ) );
+		$name   = trim( sanitize_text_field( wp_unslash( $_POST['author'] ?? '' ) ) );
+		if ( $rating < 1 || $rating > 5 ) {
+			return new \WP_Error( 'rating', 'Pick a star rating from 1 to 5.' );
+		}
+		if ( mb_strlen( $text ) < 10 ) {
+			return new \WP_Error( 'text', 'Write at least a sentence about the product.' );
+		}
+		if ( ! $name ) {
+			$name = trim( $order->get_billing_first_name() . ' ' . mb_substr( $order->get_billing_last_name(), 0, 1 ) );
+		}
+
+		// WooCommerce strips newlines in reviews, so paragraphs need <br/> tags.
+		$content  = str_replace( array( "\r\n", "\r" ), "\n", mb_substr( $text, 0, 3000 ) );
+		$content  = str_replace( "\n", '<br/>', preg_replace( "/\n{3,}/", "\n\n", $content ) );
+		$approved = Settings::get( 'reviews_auto_approve' ) ? 1 : 0;
+
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID'      => $pid,
+				'comment_author'       => $name,
+				'comment_author_email' => $order->get_billing_email(),
+				'comment_author_url'   => '',
+				'comment_content'      => $content,
+				'comment_type'         => 'review',
+				'comment_parent'       => 0,
+				'user_id'              => (int) $order->get_customer_id(),
+				'comment_author_IP'    => Frontend::ip(),
+				'comment_agent'        => 'TES Mailer review page',
+				'comment_date'         => current_time( 'mysql' ),
+				'comment_date_gmt'     => current_time( 'mysql', true ),
+				'comment_approved'     => $approved,
+			)
+		);
+		if ( ! $comment_id ) {
+			return new \WP_Error( 'save', 'Something went wrong saving your review. Please try again.' );
+		}
+		update_comment_meta( $comment_id, 'rating', $rating );
+		update_comment_meta( $comment_id, 'verified', 1 );
+
+		if ( class_exists( '\WC_Comments' ) ) {
+			\WC_Comments::clear_transients( $pid );
+		}
+		if ( $approved ) {
+			self::purge_product( $pid );
+		}
+		Notify::push(
+			sprintf(
+				'New %d-star review on %s from %s%s',
+				$rating,
+				Products::short_name( get_the_title( $pid ) ),
+				$name,
+				$approved ? '' : ' (waiting for approval)'
+			)
+		);
+		return $comment_id;
+	}
+
+	/** Clear page caches for a product so the new review shows. */
+	public static function purge_product( $pid ) {
+		if ( function_exists( 'wpsc_delete_post_cache' ) ) {
+			wpsc_delete_post_cache( $pid );
+		}
+		$zone  = Settings::get( 'cf_zone' );
+		$token = Settings::get( 'cf_token' );
+		if ( $zone && $token ) {
+			$url = get_permalink( $pid );
+			wp_remote_post(
+				'https://api.cloudflare.com/client/v4/zones/' . rawurlencode( $zone ) . '/purge_cache',
+				array(
+					'headers'  => array(
+						'Authorization' => 'Bearer ' . $token,
+						'Content-Type'  => 'application/json',
+					),
+					'body'     => wp_json_encode( array( 'files' => array( $url, untrailingslashit( $url ) ) ) ),
+					'timeout'  => 10,
+					'blocking' => false,
+				)
+			);
+		}
+	}
+
+	private static function page_html( $state, $order, $pid, $rating, $error ) {
+		if ( 'invalid' === $state ) {
+			return '<h1 class="tes-mailer-title font-header-stack color-primary-1">Review link not valid</h1>'
+				. '<p>This review link is broken or expired. If you want to review a product, reply to any of our emails and we will send a fresh link.</p>';
+		}
+
+		$p     = wc_get_product( $pid );
+		$name  = $p ? Products::short_name( $p->get_name() ) : '';
+		$image = $p ? wp_get_attachment_image( $p->get_image_id(), 'woocommerce_thumbnail', false, array( 'class' => 'tes-mailer-product-img', 'alt' => $name ) ) : '';
+		$head  = '<div class="tes-mailer-product d-flex align-items-center mb-4">' . $image . '<p class="tes-mailer-product-name font-header-stack mb-0">' . esc_html( $name ) . '</p></div>';
+
+		if ( 'done' === $state || 'thanks' === $state ) {
+			$out  = '<h1 class="tes-mailer-title font-header-stack color-primary-1">' . ( 'thanks' === $state ? 'Thank you!' : 'Already reviewed' ) . '</h1>';
+			$out .= $head;
+			$out .= '<p role="status">' . ( 'thanks' === $state ? 'Your review is saved. It helps other players more than you know. Keep storming!' : 'You already reviewed this product. Thank you!' ) . '</p>';
+			$left = self::unreviewed_items( $order );
+			if ( $left ) {
+				$out .= '<h2 class="tes-mailer-subtitle font-header-stack mt-4">Review your other items</h2><ul class="tes-mailer-list">';
+				foreach ( $left as $other ) {
+					$out .= '<li><a class="color-tertiary-1" href="' . esc_url( self::review_url( $order, $other ) ) . '">' . esc_html( Products::short_name( get_the_title( $other ) ) ) . '</a></li>';
+				}
+				$out .= '</ul>';
+			}
+			return $out;
+		}
+
+		$default_name = trim( $order->get_billing_first_name() . ' ' . mb_substr( $order->get_billing_last_name(), 0, 1 ) );
+		$review_text  = isset( $_POST['review'] ) ? sanitize_textarea_field( wp_unslash( $_POST['review'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+
+		$out  = '<h1 class="tes-mailer-title font-header-stack color-primary-1">How did we do?</h1>' . $head;
+		if ( $error ) {
+			$out .= '<p class="tes-mailer-error color-primary-1" role="alert">' . esc_html( $error ) . '</p>';
+		}
+		$out .= '<form method="post" class="tes-mailer-review-form" novalidate>';
+		$out .= '<fieldset class="tes-mailer-stars"><legend>Your rating</legend><div class="tes-mailer-stars-row">';
+		for ( $i = 5; $i >= 1; $i-- ) {
+			$out .= '<input type="radio" id="tes-star-' . $i . '" name="rating" value="' . $i . '"' . checked( $rating, $i, false ) . ' required>';
+			$out .= '<label for="tes-star-' . $i . '"><span class="visually-hidden">' . $i . ' out of 5 stars</span><span aria-hidden="true">★</span></label>';
+		}
+		$out .= '</div></fieldset>';
+		$out .= '<label for="tes-review-text" class="tes-mailer-label">Your review</label>';
+		$out .= '<textarea id="tes-review-text" name="review" rows="6" maxlength="3000" required class="tes-mailer-input" placeholder="What did you like? How did it help your games?">' . esc_textarea( $review_text ) . '</textarea>';
+		$out .= '<label for="tes-review-author" class="tes-mailer-label">Name shown with your review</label>';
+		$out .= '<input type="text" id="tes-review-author" name="author" maxlength="60" class="tes-mailer-input" value="' . esc_attr( $default_name ) . '" autocomplete="name">';
+		$out .= wp_nonce_field( 'tes_review_' . $order->get_id() . '_' . $pid, '_tes_review', false, false );
+		$out .= '<button type="submit" class="btn tes-mailer-btn bg-color-primary-1 color-white font-header-stack text-uppercase mt-3">Submit Review</button>';
+		$out .= '</form>';
+		return $out;
+	}
+}

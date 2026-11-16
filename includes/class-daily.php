@@ -1,0 +1,42 @@
+<?php
+/**
+ * Jobs that run once per day: build next month's newsletter draft and
+ * remind Bryant when a draft is waiting for review.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Daily {
+
+	public static function maybe_run() {
+		$today = wp_date( 'Y-m-d' );
+		if ( get_option( 'tes_mailer_daily' ) === $today || (int) wp_date( 'G' ) < 8 ) {
+			return; // Already ran today, or too early in the morning for a push.
+		}
+		update_option( 'tes_mailer_daily', $today, false );
+		Generator::maybe_generate();
+		self::review_reminders();
+		Queue::prune();
+		if ( class_exists( 'WooCommerce' ) ) {
+			Carts::expire_old();
+		}
+	}
+
+	public static function review_reminders() {
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT id, subject, scheduled_at FROM ' . DB::table( 'campaigns' ) . " WHERE status = 'review' AND type = 'newsletter'" );
+		foreach ( $rows as $r ) {
+			if ( ! $r->scheduled_at ) {
+				continue;
+			}
+			$hours = ( strtotime( $r->scheduled_at . ' UTC' ) - time() ) / HOUR_IN_SECONDS;
+			if ( $hours <= 0 && ! Settings::get( 'newsletter_auto_send' ) ) {
+				Notify::push( 'Newsletter send time passed and the draft is still not approved. Open TES Mailer to send it.' );
+			} elseif ( $hours > 0 && $hours <= 72 ) {
+				Notify::push( sprintf( 'Reminder: the newsletter draft sends %s once you approve it. Review it in WP Admin > TES Mailer.', Campaigns::utc_to_local( $r->scheduled_at ) ) );
+			}
+		}
+	}
+}

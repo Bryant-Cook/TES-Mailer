@@ -1,0 +1,241 @@
+<?php
+/**
+ * Subscriber storage and status changes.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Subscribers {
+
+	const STATUSES = array( 'subscribed', 'unsubscribed', 'cleaned', 'nonsubscribed' );
+
+	public static function normalize( $email ) {
+		$email = strtolower( trim( (string) $email ) );
+		return is_email( $email ) ? $email : '';
+	}
+
+	public static function token() {
+		return bin2hex( random_bytes( 16 ) );
+	}
+
+	public static function get( $id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . DB::table( 'subscribers' ) . ' WHERE id = %d', $id ) );
+	}
+
+	public static function get_by_email( $email ) {
+		global $wpdb;
+		$email = self::normalize( $email );
+		if ( ! $email ) {
+			return null;
+		}
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . DB::table( 'subscribers' ) . ' WHERE email = %s', $email ) );
+	}
+
+	public static function get_by_token( $token ) {
+		global $wpdb;
+		if ( ! preg_match( '/^[a-f0-9]{32}$/', (string) $token ) ) {
+			return null;
+		}
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . DB::table( 'subscribers' ) . ' WHERE token = %s', $token ) );
+	}
+
+	/** Insert a new row. Returns the row object or null. */
+	public static function insert( $email, $data = array() ) {
+		global $wpdb;
+		$email = self::normalize( $email );
+		if ( ! $email ) {
+			return null;
+		}
+		$now = DB::now();
+		$row = array(
+			'email'      => $email,
+			'first_name' => sanitize_text_field( $data['first_name'] ?? '' ),
+			'last_name'  => sanitize_text_field( $data['last_name'] ?? '' ),
+			'status'     => in_array( $data['status'] ?? '', self::STATUSES, true ) ? $data['status'] : 'subscribed',
+			'source'     => sanitize_key( $data['source'] ?? '' ),
+			'token'      => self::token(),
+			'rating'     => (int) ( $data['rating'] ?? 2 ),
+			'user_id'    => (int) ( $data['user_id'] ?? 0 ),
+			'signup_ip'  => sanitize_text_field( $data['ip'] ?? '' ),
+			'created_at' => $data['created_at'] ?? $now,
+			'updated_at' => $now,
+		);
+		if ( 'unsubscribed' === $row['status'] ) {
+			$row['unsubscribed_at'] = $now;
+		}
+		$ok = $wpdb->insert( DB::table( 'subscribers' ), $row );
+		return $ok ? self::get( $wpdb->insert_id ) : null;
+	}
+
+	public static function update( $id, array $fields ) {
+		global $wpdb;
+		$fields['updated_at'] = DB::now();
+		return $wpdb->update( DB::table( 'subscribers' ), $fields, array( 'id' => (int) $id ) );
+	}
+
+	/**
+	 * Opt someone in. Used by every signup form and the checkout checkbox.
+	 *
+	 * @return array{result:string, subscriber:?object}
+	 *               result is created, resubscribed, exists, or invalid.
+	 */
+	public static function subscribe( $email, $args = array() ) {
+		$email = self::normalize( $email );
+		if ( ! $email ) {
+			return array( 'result' => 'invalid', 'subscriber' => null );
+		}
+		$sub = self::get_by_email( $email );
+
+		if ( $sub && 'subscribed' === $sub->status ) {
+			return array( 'result' => 'exists', 'subscriber' => $sub );
+		}
+
+		if ( $sub ) {
+			// Unsubscribed, cleaned, or a past buyer: they asked to join, so opt them in.
+			$fields = array(
+				'status'          => 'subscribed',
+				'unsubscribed_at' => null,
+				'bounces'         => 0,
+				'source'          => $sub->source ? $sub->source : sanitize_key( $args['source'] ?? '' ),
+			);
+			if ( ! empty( $args['first_name'] ) && ! $sub->first_name ) {
+				$fields['first_name'] = sanitize_text_field( $args['first_name'] );
+			}
+			self::update( $sub->id, $fields );
+			$sub    = self::get( $sub->id );
+			$result = 'resubscribed';
+		} else {
+			$sub    = self::insert( $email, array_merge( $args, array( 'status' => 'subscribed' ) ) );
+			$result = 'created';
+		}
+
+		if ( $sub && ( $args['welcome'] ?? true ) && Settings::get( 'welcome_enabled' ) ) {
+			Queue::enqueue( 'welcome', $sub->email, array( 'subscriber_id' => $sub->id, 'priority' => 1 ) );
+		}
+
+		do_action( 'tes_mailer_subscribed', $sub, $result );
+		return array( 'result' => $result, 'subscriber' => $sub );
+	}
+
+	/** Contact row for order emails. Creates a "nonsubscribed" row when needed. */
+	public static function ensure_contact( $email, $first = '', $last = '', $user_id = 0 ) {
+		$sub = self::get_by_email( $email );
+		if ( $sub ) {
+			return $sub;
+		}
+		return self::insert(
+			$email,
+			array(
+				'first_name' => $first,
+				'last_name'  => $last,
+				'status'     => 'nonsubscribed',
+				'source'     => 'order',
+				'user_id'    => $user_id,
+			)
+		);
+	}
+
+	public static function unsubscribe( $sub, $reason = '' ) {
+		if ( ! $sub ) {
+			return false;
+		}
+		self::update(
+			$sub->id,
+			array(
+				'status'          => 'unsubscribed',
+				'unsubscribed_at' => DB::now(),
+			)
+		);
+		Queue::cancel_for_email( $sub->email, array( 'campaign', 'post_purchase', 'abandoned', 'welcome' ) );
+		do_action( 'tes_mailer_unsubscribed', $sub, $reason );
+		return true;
+	}
+
+	public static function set_status( $id, $status ) {
+		if ( ! in_array( $status, self::STATUSES, true ) ) {
+			return false;
+		}
+		$fields = array( 'status' => $status );
+		if ( 'unsubscribed' === $status ) {
+			$fields['unsubscribed_at'] = DB::now();
+		}
+		return self::update( $id, $fields );
+	}
+
+	public static function delete( $id ) {
+		global $wpdb;
+		return $wpdb->delete( DB::table( 'subscribers' ), array( 'id' => (int) $id ) );
+	}
+
+	/** Count by status. */
+	public static function counts() {
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT status, COUNT(*) AS n FROM ' . DB::table( 'subscribers' ) . ' GROUP BY status', OBJECT_K );
+		$out  = array_fill_keys( self::STATUSES, 0 );
+		foreach ( $rows as $status => $r ) {
+			$out[ $status ] = (int) $r->n;
+		}
+		$out['all'] = array_sum( $out );
+		return $out;
+	}
+
+	/** New subscribers since a UTC date. */
+	public static function count_new_since( $utc ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND created_at >= %s AND source NOT IN ('mailchimp','order')", $utc ) );
+	}
+
+	/** Paged list for the admin table. */
+	public static function query( $args ) {
+		global $wpdb;
+		$t      = DB::table( 'subscribers' );
+		$where  = array( '1=1' );
+		$params = array();
+		if ( ! empty( $args['status'] ) && in_array( $args['status'], self::STATUSES, true ) ) {
+			$where[]  = 'status = %s';
+			$params[] = $args['status'];
+		}
+		if ( ! empty( $args['search'] ) ) {
+			$like     = '%' . $wpdb->esc_like( $args['search'] ) . '%';
+			$where[]  = '(email LIKE %s OR first_name LIKE %s OR last_name LIKE %s)';
+			$params[] = $like;
+			$params[] = $like;
+			$params[] = $like;
+		}
+		$orderby = in_array( $args['orderby'] ?? '', array( 'email', 'created_at', 'status', 'source', 'last_sent_at' ), true ) ? $args['orderby'] : 'created_at';
+		$order   = 'asc' === strtolower( $args['order'] ?? '' ) ? 'ASC' : 'DESC';
+		$per     = max( 1, (int) ( $args['per_page'] ?? 50 ) );
+		$offset  = max( 0, ( (int) ( $args['paged'] ?? 1 ) - 1 ) * $per );
+		$w       = implode( ' AND ', $where );
+
+		$total_sql = "SELECT COUNT(*) FROM {$t} WHERE {$w}";
+		$rows_sql  = "SELECT * FROM {$t} WHERE {$w} ORDER BY {$orderby} {$order} LIMIT {$per} OFFSET {$offset}";
+		if ( $params ) {
+			$total_sql = $wpdb->prepare( $total_sql, $params ); // phpcs:ignore WordPress.DB.PreparedSQL
+			$rows_sql  = $wpdb->prepare( $rows_sql, $params ); // phpcs:ignore WordPress.DB.PreparedSQL
+		}
+		return array(
+			'total' => (int) $wpdb->get_var( $total_sql ), // phpcs:ignore WordPress.DB.PreparedSQL
+			'rows'  => $wpdb->get_results( $rows_sql ), // phpcs:ignore WordPress.DB.PreparedSQL
+		);
+	}
+
+	/** Recipient-specific links. */
+	public static function prefs_url( $sub, $action = '' ) {
+		$args = array(
+			'tes_email' => 'prefs',
+			't'         => $sub->token,
+		);
+		if ( $action ) {
+			$args['do'] = $action;
+		}
+		return add_query_arg( $args, home_url( '/' ) );
+	}
+
+	public static function one_click_url( $sub ) {
+		return add_query_arg( 't', $sub->token, rest_url( 'tes-mailer/v1/unsubscribe' ) );
+	}
+}

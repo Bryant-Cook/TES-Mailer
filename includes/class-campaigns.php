@@ -1,0 +1,213 @@
+<?php
+/**
+ * Campaigns: the monthly newsletter and one-off announcements.
+ *
+ * Status flow: review (draft waiting for Bryant) -> scheduled -> sending -> sent.
+ * "paused" stops a send in progress. "draft" is a manual campaign not yet ready.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Campaigns {
+
+	public static function get( $id ) {
+		global $wpdb;
+		$c = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . DB::table( 'campaigns' ) . ' WHERE id = %d', $id ) );
+		if ( $c ) {
+			$c->d = json_decode( (string) $c->data, true ) ?: array();
+		}
+		return $c;
+	}
+
+	public static function get_by_period( $period, $type = 'newsletter' ) {
+		global $wpdb;
+		$id = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . DB::table( 'campaigns' ) . ' WHERE period = %s AND type = %s ORDER BY id DESC LIMIT 1', $period, $type ) );
+		return $id ? self::get( $id ) : null;
+	}
+
+	public static function all( $limit = 50 ) {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT id, type, status, period, subject, scheduled_at, started_at, finished_at, total, sent, failed, created_at FROM ' . DB::table( 'campaigns' ) . ' ORDER BY id DESC LIMIT %d', $limit ) );
+	}
+
+	public static function create( array $f ) {
+		global $wpdb;
+		$now = DB::now();
+		$wpdb->insert(
+			DB::table( 'campaigns' ),
+			array(
+				'type'         => $f['type'] ?? 'newsletter',
+				'status'       => $f['status'] ?? 'draft',
+				'period'       => $f['period'] ?? '',
+				'subject'      => $f['subject'] ?? '',
+				'preheader'    => $f['preheader'] ?? '',
+				'data'         => wp_json_encode( $f['data'] ?? array() ),
+				'scheduled_at' => $f['scheduled_at'] ?? null,
+				'created_at'   => $now,
+				'updated_at'   => $now,
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	public static function update( $id, array $f ) {
+		global $wpdb;
+		if ( isset( $f['data'] ) && is_array( $f['data'] ) ) {
+			$f['data'] = wp_json_encode( $f['data'] );
+		}
+		$f['updated_at'] = DB::now();
+		return $wpdb->update( DB::table( 'campaigns' ), $f, array( 'id' => (int) $id ) );
+	}
+
+	public static function delete( $id ) {
+		global $wpdb;
+		$wpdb->delete( DB::table( 'queue' ), array( 'kind' => 'campaign', 'ref_id' => (int) $id, 'status' => 'queued' ) );
+		return $wpdb->delete( DB::table( 'campaigns' ), array( 'id' => (int) $id ) );
+	}
+
+	/** Full HTML for a campaign (with placeholders for per-recipient links). */
+	public static function render( $c ) {
+		if ( 'announcement' === $c->type ) {
+			return Templates::announcement( $c->d, $c );
+		}
+		return Templates::newsletter( $c->d, $c );
+	}
+
+	/** The local send time for a newsletter period ("2026-12"), as a UTC DATETIME string. */
+	public static function planned_send_utc( $period ) {
+		$day  = max( 1, min( 28, (int) Settings::get( 'newsletter_send_day' ) ) );
+		$time = preg_match( '/^\d{1,2}:\d{2}$/', Settings::get( 'newsletter_send_time' ) ) ? Settings::get( 'newsletter_send_time' ) : '10:00';
+		$dt   = new \DateTimeImmutable( sprintf( '%s-%02d %s:00', $period, $day, $time ), Settings::tz() );
+		return $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+	}
+
+	public static function utc_to_local( $utc, $format = 'M j, Y g:ia' ) {
+		if ( ! $utc ) {
+			return '';
+		}
+		return wp_date( $format, strtotime( $utc . ' UTC' ) );
+	}
+
+	public static function local_to_utc( $local ) {
+		$dt = date_create_immutable( $local, Settings::tz() );
+		return $dt ? $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' ) : null;
+	}
+
+	/** Approve: lock in the HTML and the send time. */
+	public static function schedule( $id, $utc ) {
+		$c = self::get( $id );
+		if ( ! $c || in_array( $c->status, array( 'sending', 'sent' ), true ) ) {
+			return false;
+		}
+		self::update(
+			$id,
+			array(
+				'status'       => 'scheduled',
+				'scheduled_at' => $utc,
+				'html'         => self::render( $c ),
+			)
+		);
+		Notify::push( sprintf( 'Newsletter scheduled: %s (%s)', $c->subject, self::utc_to_local( $utc ) ) );
+		return true;
+	}
+
+	public static function unschedule( $id ) {
+		$c = self::get( $id );
+		if ( ! $c || 'scheduled' !== $c->status ) {
+			return false;
+		}
+		return self::update( $id, array( 'status' => 'review' ) );
+	}
+
+	/** Start every scheduled campaign whose time has come. */
+	public static function start_due() {
+		global $wpdb;
+		$t    = DB::table( 'campaigns' );
+		$sql  = "SELECT id FROM {$t} WHERE status = 'scheduled' AND scheduled_at <= UTC_TIMESTAMP()";
+		if ( Settings::get( 'newsletter_auto_send' ) ) {
+			$sql .= " OR (status = 'review' AND type = 'newsletter' AND scheduled_at <= UTC_TIMESTAMP())";
+		}
+		foreach ( $wpdb->get_col( $sql ) as $id ) { // phpcs:ignore WordPress.DB.PreparedSQL
+			self::start( (int) $id );
+		}
+	}
+
+	public static function start( $id ) {
+		$c = self::get( $id );
+		if ( ! $c || in_array( $c->status, array( 'sending', 'sent' ), true ) ) {
+			return false;
+		}
+		// Re-render so the latest product prices and links are used.
+		self::update(
+			$id,
+			array(
+				'html'       => self::render( $c ),
+				'status'     => 'sending',
+				'started_at' => DB::now(),
+			)
+		);
+		$total = Queue::enqueue_campaign( $id );
+		self::update( $id, array( 'total' => $total ) );
+		$hours = max( 1, ceil( $total / max( 1, (int) Settings::get( 'per_hour' ) ) ) );
+		Notify::push( sprintf( 'Newsletter sending started: %d recipients, about %d hours to finish.', $total, $hours ) );
+		return $total;
+	}
+
+	public static function pause( $id ) {
+		global $wpdb;
+		$wpdb->update( DB::table( 'queue' ), array( 'status' => 'paused' ), array( 'kind' => 'campaign', 'ref_id' => (int) $id, 'status' => 'queued' ) );
+		return self::update( $id, array( 'status' => 'paused' ) );
+	}
+
+	public static function resume( $id ) {
+		global $wpdb;
+		$wpdb->update( DB::table( 'queue' ), array( 'status' => 'queued' ), array( 'kind' => 'campaign', 'ref_id' => (int) $id, 'status' => 'paused' ) );
+		return self::update( $id, array( 'status' => 'sending' ) );
+	}
+
+	/** Update counts and close finished sends. */
+	public static function finalize() {
+		global $wpdb;
+		$q = DB::table( 'queue' );
+		foreach ( $wpdb->get_col( 'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE status = 'sending'" ) as $id ) {
+			$counts = $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) n FROM {$q} WHERE kind = 'campaign' AND ref_id = %d GROUP BY status", $id ), OBJECT_K );
+			$n      = static function ( $s ) use ( $counts ) {
+				return isset( $counts[ $s ] ) ? (int) $counts[ $s ]->n : 0;
+			};
+			$fields = array(
+				'sent'   => $n( 'sent' ),
+				'failed' => $n( 'failed' ),
+			);
+			if ( 0 === $n( 'queued' ) + $n( 'sending' ) + $n( 'paused' ) ) {
+				$fields['status']      = 'sent';
+				$fields['finished_at'] = DB::now();
+				Notify::push( sprintf( 'Newsletter finished: %d sent, %d failed, %d skipped.', $fields['sent'], $fields['failed'], $n( 'skipped' ) ) );
+			}
+			self::update( (int) $id, $fields );
+		}
+	}
+
+	/** Send one copy to an address right now (no queue, no rate limit). */
+	public static function send_test( $id, $to ) {
+		$c = self::get( $id );
+		if ( ! $c ) {
+			return new \WP_Error( 'missing', 'Campaign not found.' );
+		}
+		$sub = Subscribers::get_by_email( $to );
+		if ( ! $sub ) {
+			$sub = (object) array(
+				'email'      => $to,
+				'first_name' => '',
+				'token'      => str_repeat( '0', 32 ),
+			);
+		}
+		return Mailer::send(
+			$to,
+			'[TEST] ' . Templates::personalize_text( $c->subject, $sub ),
+			Templates::personalize( self::render( $c ), $sub ),
+			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+		);
+	}
+}

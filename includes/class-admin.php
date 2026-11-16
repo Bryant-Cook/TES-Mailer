@@ -1,0 +1,774 @@
+<?php
+/**
+ * WP Admin screens: Dashboard, Campaigns, Subscribers, Carts, Settings.
+ * Every form posts to admin-post.php with a nonce and a capability check.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Admin {
+
+	const CAP = 'manage_options';
+
+	public static function hooks() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		foreach ( array( 'save_campaign', 'preview', 'sub_action', 'add_sub', 'import', 'export', 'settings', 'generate', 'run', 'new_campaign' ) as $a ) {
+			add_action( 'admin_post_tes_mailer_' . $a, array( __CLASS__, 'handle_' . $a ) );
+		}
+	}
+
+	public static function menu() {
+		add_menu_page( 'TES Mailer', 'TES Mailer', self::CAP, 'tes-mailer', array( __CLASS__, 'page_dashboard' ), 'dashicons-email-alt', 56 );
+		add_submenu_page( 'tes-mailer', 'Dashboard', 'Dashboard', self::CAP, 'tes-mailer', array( __CLASS__, 'page_dashboard' ) );
+		add_submenu_page( 'tes-mailer', 'Campaigns', 'Campaigns', self::CAP, 'tes-mailer-campaigns', array( __CLASS__, 'page_campaigns' ) );
+		add_submenu_page( 'tes-mailer', 'Subscribers', 'Subscribers', self::CAP, 'tes-mailer-subscribers', array( __CLASS__, 'page_subscribers' ) );
+		add_submenu_page( 'tes-mailer', 'Abandoned Carts', 'Abandoned Carts', self::CAP, 'tes-mailer-carts', array( __CLASS__, 'page_carts' ) );
+		add_submenu_page( 'tes-mailer', 'Settings', 'Settings', self::CAP, 'tes-mailer-settings', array( __CLASS__, 'page_settings' ) );
+	}
+
+	public static function assets( $hook ) {
+		if ( false === strpos( $hook, 'tes-mailer' ) ) {
+			return;
+		}
+		wp_enqueue_style( 'tes-mailer-admin', TES_MAILER_URL . 'assets/css/admin.css', array(), TES_MAILER_VERSION . '.' . filemtime( TES_MAILER_DIR . 'assets/css/admin.css' ) );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Helpers
+	 * ------------------------------------------------------------------ */
+
+	private static function guard( $action ) {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( 'Not allowed.' );
+		}
+		check_admin_referer( 'tes_mailer_' . $action );
+	}
+
+	private static function back( $page, $args = array() ) {
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php?page=' . $page ) ) );
+		exit;
+	}
+
+	private static function post_url( $action ) {
+		return esc_url( admin_url( 'admin-post.php' ) );
+	}
+
+	private static function hidden( $action ) {
+		echo '<input type="hidden" name="action" value="tes_mailer_' . esc_attr( $action ) . '">';
+		wp_nonce_field( 'tes_mailer_' . $action );
+	}
+
+	private static function notice() {
+		$msg = sanitize_text_field( wp_unslash( $_GET['tes_msg'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		$err = ! empty( $_GET['tes_err'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( $msg ) {
+			echo '<div class="notice notice-' . ( $err ? 'error' : 'success' ) . ' is-dismissible"><p>' . esc_html( $msg ) . '</p></div>';
+		}
+	}
+
+	private static function status_badge( $status ) {
+		return '<span class="tes-badge tes-badge--' . esc_attr( $status ) . '">' . esc_html( ucfirst( $status ) ) . '</span>';
+	}
+
+	/* ------------------------------------------------------------------
+	 * Dashboard
+	 * ------------------------------------------------------------------ */
+
+	public static function page_dashboard() {
+		$counts   = Subscribers::counts();
+		$new30    = Subscribers::count_new_since( gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) );
+		$last_cli = (int) get_option( 'tes_mailer_last_cli_tick', 0 );
+		$next     = Campaigns::get_by_period( Generator::next_period() );
+		$dns      = Dkim::report();
+		echo '<div class="wrap tes-admin"><h1>TES Mailer</h1>';
+		self::notice();
+
+		echo '<section class="tes-cards">';
+		$cards = array(
+			'Subscribed'             => number_format( $counts['subscribed'] ),
+			'New in 30 days'         => number_format( $new30 ),
+			'Unsubscribed / cleaned' => number_format( $counts['unsubscribed'] + $counts['cleaned'] ),
+			'Queued emails'          => number_format( Queue::pending_count() ),
+			'Sent in last hour'      => Queue::sent_last_hour() . ' / ' . (int) Settings::get( 'per_hour' ),
+		);
+		foreach ( $cards as $label => $value ) {
+			echo '<div class="tes-card"><p class="tes-card-value">' . esc_html( $value ) . '</p><p class="tes-card-label">' . esc_html( $label ) . '</p></div>';
+		}
+		echo '</section>';
+
+		echo '<h2>Next newsletter</h2>';
+		if ( $next ) {
+			echo '<p>' . self::status_badge( $next->status ) . ' <strong>' . esc_html( $next->subject ) . '</strong> · sends ' . esc_html( Campaigns::utc_to_local( $next->scheduled_at ) ) . ' · <a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $next->id ) ) . '">Review and edit</a></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		} else {
+			echo '<p>The draft builds automatically on day ' . (int) Settings::get( 'newsletter_gen_day' ) . ' of the month. You can build it now.</p>';
+		}
+		echo '<form method="post" action="' . self::post_url( 'generate' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'generate' );
+		submit_button( $next ? 'Rebuild next newsletter from YouTube' : 'Build next newsletter now', 'secondary', 'submit', false );
+		echo '</form> ';
+		echo '<form method="post" action="' . self::post_url( 'run' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'run' );
+		submit_button( 'Run the send queue now', 'secondary', 'submit', false );
+		echo '</form>';
+
+		echo '<h2>Sending health</h2><table class="widefat striped tes-table"><thead><tr><th>Check</th><th>Status</th><th>Record name</th><th>Value to set in Cloudflare DNS (TXT)</th></tr></thead><tbody>';
+		foreach ( $dns as $key => $r ) {
+			echo '<tr><td>' . esc_html( strtoupper( $key ) ) . '</td><td>' . ( $r['ok'] ? '<span class="tes-ok">✔ OK</span>' : '<span class="tes-bad">✖ Needs fix</span>' ) . '<br><small>' . esc_html( $r['note'] ) . '</small></td><td><code>' . esc_html( $r['name'] ) . '</code></td><td><textarea readonly rows="3" class="large-text code">' . esc_textarea( $r['suggest'] ) . '</textarea>' . ( $r['found'] ? '<small>Now: <code>' . esc_html( $r['found'] ) . '</code></small>' : '' ) . '</td></tr>';
+		}
+		echo '</tbody></table>';
+		echo '<p>Server cron: ' . ( $last_cli && time() - $last_cli < 900 ? '<span class="tes-ok">✔ last run ' . esc_html( human_time_diff( $last_cli ) ) . ' ago</span>' : '<span class="tes-bad">✖ not running. WP-Cron is the backup.</span>' ) . ' · Bounce mailbox: ' . ( Bounces::enabled() ? '<span class="tes-ok">✔ on</span>' : 'off' ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+
+		global $wpdb;
+		$fails = $wpdb->get_results( 'SELECT kind, email, error, send_after FROM ' . DB::table( 'queue' ) . " WHERE status = 'failed' ORDER BY id DESC LIMIT 10" );
+		if ( $fails ) {
+			echo '<h2>Recent failures</h2><table class="widefat striped"><thead><tr><th>Kind</th><th>Email</th><th>Error</th></tr></thead><tbody>';
+			foreach ( $fails as $f ) {
+				echo '<tr><td>' . esc_html( $f->kind ) . '</td><td>' . esc_html( $f->email ) . '</td><td>' . esc_html( $f->error ) . '</td></tr>';
+			}
+			echo '</tbody></table>';
+		}
+		echo '</div>';
+	}
+
+	public static function handle_generate() {
+		self::guard( 'generate' );
+		$res = Generator::generate( Generator::next_period(), true );
+		if ( is_wp_error( $res ) ) {
+			self::back( 'tes-mailer', array( 'tes_msg' => $res->get_error_message(), 'tes_err' => 1 ) );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $res . '&tes_msg=' . rawurlencode( 'Draft built from YouTube.' ) ) );
+		exit;
+	}
+
+	public static function handle_run() {
+		self::guard( 'run' );
+		$res = Queue::tick( array( 'max_seconds' => 25 ) );
+		self::back( 'tes-mailer', array( 'tes_msg' => false === $res ? 'A queue run is already in progress.' : sprintf( 'Queue run: %d sent, %d failed, %d skipped.', $res['sent'], $res['failed'], $res['skipped'] ) ) );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Campaigns
+	 * ------------------------------------------------------------------ */
+
+	public static function page_campaigns() {
+		$action = sanitize_key( $_GET['action'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( 'edit' === $action ) {
+			self::campaign_editor( Campaigns::get( absint( $_GET['id'] ?? 0 ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+			return;
+		}
+		echo '<div class="wrap tes-admin"><h1 class="wp-heading-inline">Campaigns</h1> ';
+		echo '<form method="post" action="' . self::post_url( 'new_campaign' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'new_campaign' );
+		echo '<button class="page-title-action">New announcement</button></form>';
+		self::notice();
+		echo '<table class="widefat striped tes-table"><thead><tr><th>Subject</th><th>Type</th><th>Status</th><th>Send time</th><th>Sent</th></tr></thead><tbody>';
+		foreach ( Campaigns::all() as $c ) {
+			$url = admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $c->id );
+			echo '<tr><td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $c->subject ?: '(no subject)' ) . '</strong></a></td><td>' . esc_html( ucfirst( $c->type ) ) . '</td><td>' . self::status_badge( $c->status ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $c->started_at ?: $c->scheduled_at ) ) . '</td><td>' . esc_html( $c->total ? "{$c->sent} / {$c->total}" . ( $c->failed ? " ({$c->failed} failed)" : '' ) : '-' ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+		echo '</tbody></table></div>';
+	}
+
+	public static function handle_new_campaign() {
+		self::guard( 'new_campaign' );
+		$id = Campaigns::create(
+			array(
+				'type'    => 'announcement',
+				'status'  => 'draft',
+				'subject' => 'News from The EPIC Storm',
+				'data'    => array(
+					'eyebrow'   => 'THE EPIC STORM',
+					'headline'  => 'Big news',
+					'intro'     => '',
+					'body'      => '',
+					'button'    => 'Check It Out',
+					'guides'    => Products::best_sellers( Settings::get( 'guides_category' ), 3 ),
+					'review_id' => Reviews::pick_quote_id( false ),
+				),
+			)
+		);
+		wp_safe_redirect( admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $id ) );
+		exit;
+	}
+
+	private static function field( $label, $name, $value, $type = 'text', $help = '' ) {
+		$id = 'f-' . md5( $name );
+		echo '<p class="tes-field"><label for="' . esc_attr( $id ) . '"><strong>' . esc_html( $label ) . '</strong></label>';
+		if ( 'textarea' === $type ) {
+			echo '<textarea id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" rows="4" class="large-text">' . esc_textarea( (string) $value ) . '</textarea>';
+		} else {
+			echo '<input id="' . esc_attr( $id ) . '" type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" class="large-text">';
+		}
+		if ( $help ) {
+			echo '<span class="description">' . esc_html( $help ) . '</span>';
+		}
+		echo '</p>';
+	}
+
+	private static function product_select( $label, $name, $selected, $category = '' ) {
+		$args = array( 'status' => 'publish', 'limit' => -1, 'orderby' => 'title', 'order' => 'ASC' );
+		if ( $category ) {
+			$args['category'] = array( $category );
+		}
+		$id = 'f-' . md5( $name );
+		echo '<p class="tes-field"><label for="' . esc_attr( $id ) . '"><strong>' . esc_html( $label ) . '</strong></label><select id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '"><option value="0">None</option>';
+		foreach ( wc_get_products( $args ) as $p ) {
+			echo '<option value="' . (int) $p->get_id() . '"' . selected( (int) $selected, $p->get_id(), false ) . '>' . esc_html( $p->get_name() ) . '</option>';
+		}
+		echo '</select></p>';
+	}
+
+	private static function review_select( $selected ) {
+		global $wpdb;
+		$rows = $wpdb->get_results(
+			"SELECT c.comment_ID, c.comment_author, c.comment_content FROM {$wpdb->comments} c
+			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value >= 4
+			WHERE c.comment_type = 'review' AND c.comment_approved = '1' ORDER BY c.comment_date_gmt DESC LIMIT 40"
+		);
+		echo '<p class="tes-field"><label for="f-review"><strong>Review quote</strong></label><select id="f-review" name="d[review_id]"><option value="0">None</option>';
+		foreach ( $rows as $r ) {
+			$text = mb_substr( wp_strip_all_tags( str_ireplace( '<br/>', ' ', $r->comment_content ) ), 0, 90 );
+			echo '<option value="' . (int) $r->comment_ID . '"' . selected( (int) $selected, (int) $r->comment_ID, false ) . '>' . esc_html( $r->comment_author . ': ' . $text ) . '</option>';
+		}
+		echo '</select></p>';
+	}
+
+	private static function campaign_editor( $c ) {
+		if ( ! $c ) {
+			echo '<div class="wrap"><p>Campaign not found.</p></div>';
+			return;
+		}
+		$d       = $c->d;
+		$locked  = in_array( $c->status, array( 'sending', 'sent', 'paused' ), true );
+		$preview = wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_preview&id=' . $c->id ), 'tes_mailer_preview' );
+		$local   = $c->scheduled_at ? Campaigns::utc_to_local( $c->scheduled_at, 'Y-m-d\TH:i' ) : '';
+
+		echo '<div class="wrap tes-admin"><h1>' . esc_html( 'newsletter' === $c->type ? 'Newsletter' : 'Announcement' ) . ' ' . self::status_badge( $c->status ) . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::notice();
+		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns</a></p>';
+		if ( $c->total ) {
+			echo '<p><strong>Progress:</strong> ' . (int) $c->sent . ' of ' . (int) $c->total . ' sent' . ( $c->failed ? ', ' . (int) $c->failed . ' failed' : '' ) . '.</p>';
+		}
+
+		echo '<div class="tes-editor"><form method="post" action="' . self::post_url( 'save_campaign' ) . '" class="tes-editor-form">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'save_campaign' );
+		echo '<input type="hidden" name="id" value="' . (int) $c->id . '">';
+
+		echo '<fieldset ' . disabled( $locked, true, false ) . '>';
+		echo '<h2>Inbox</h2>';
+		self::field( 'Subject line', 'subject', $c->subject, 'text', 'Use {first_name} to add their name.' );
+		self::field( 'Preview text', 'preheader', $c->preheader, 'text', 'The grey line inboxes show after the subject.' );
+		self::field( 'Send time (' . wp_timezone_string() . ')', 'send_at', $local, 'datetime-local' );
+
+		echo '<h2>Top of email</h2>';
+		self::field( 'Small label above the logo line', 'd[eyebrow]', $d['eyebrow'] ?? '' );
+		self::field( 'Headline', 'd[headline]', $d['headline'] ?? '' );
+		if ( 'newsletter' === $c->type ) {
+			self::field( 'Subheadline', 'd[subheadline]', $d['subheadline'] ?? '' );
+		}
+		self::field( 'Intro', 'd[intro]', $d['intro'] ?? '', 'textarea' );
+
+		if ( 'newsletter' === $c->type ) {
+			foreach ( array_values( $d['videos'] ?? array() ) as $i => $v ) {
+				$n = 'd[videos][' . $i . ']';
+				echo '<h2>Video #' . ( $i + 1 ) . '</h2>';
+				if ( ! empty( $v['thumb'] ) ) {
+					echo '<img src="' . esc_url( $v['thumb'] ) . '" alt="" class="tes-thumb">';
+				}
+				self::field( 'Title', $n . '[title]', $v['title'] ?? '' );
+				self::field( 'Blurb', $n . '[blurb]', $v['blurb'] ?? '', 'textarea' );
+				self::field( 'Video URL', $n . '[url]', $v['url'] ?? '', 'url' );
+				self::field( 'Thumbnail URL', $n . '[thumb]', $v['thumb'] ?? '', 'url' );
+				self::field( 'Format', $n . '[format]', $v['format'] ?? '' );
+				self::field( 'Views', $n . '[views]', $v['views'] ?? 0, 'number' );
+				self::field( 'Length', $n . '[duration]', $v['duration'] ?? '' );
+				echo '<input type="hidden" name="' . esc_attr( $n . '[id]' ) . '" value="' . esc_attr( $v['id'] ?? '' ) . '"><input type="hidden" name="' . esc_attr( $n . '[deck]' ) . '" value="' . esc_attr( $v['deck'] ?? '' ) . '">';
+				self::product_select( 'Sideboard guide button', $n . '[guide_id]', $v['guide_id'] ?? 0, Settings::get( 'guides_category' ) );
+			}
+		} else {
+			self::field( 'Body', 'd[body]', $d['body'] ?? '', 'textarea' );
+			self::product_select( 'Featured product', 'd[product_id]', $d['product_id'] ?? 0 );
+			self::field( 'Button label', 'd[button]', $d['button'] ?? 'Get It Now' );
+		}
+
+		echo '<h2>Sideboard guides row</h2>';
+		if ( 'newsletter' === $c->type ) {
+			self::field( 'Section title', 'd[guides_title]', $d['guides_title'] ?? '' );
+			self::field( 'Section text', 'd[guides_text]', $d['guides_text'] ?? '' );
+		}
+		for ( $i = 0; $i < 3; $i++ ) {
+			self::product_select( 'Guide ' . ( $i + 1 ), 'd[guides][' . $i . ']', $d['guides'][ $i ] ?? 0, Settings::get( 'guides_category' ) );
+		}
+		self::review_select( $d['review_id'] ?? 0 );
+		if ( 'newsletter' === $c->type ) {
+			echo '<h2>Featured product</h2>';
+			self::field( 'Label', 'd[product_eyebrow]', $d['product_eyebrow'] ?? 'SHOP THE STORM' );
+			self::product_select( 'Product', 'd[product_id]', $d['product_id'] ?? 0 );
+			self::field( 'Product blurb (blank = default from Settings)', 'd[product_text]', $d['product_text'] ?? '', 'textarea' );
+		}
+		echo '</fieldset>';
+
+		echo '<div class="tes-actions">';
+		if ( ! $locked ) {
+			echo '<button class="button" name="do" value="save">Save</button> ';
+			echo '<button class="button" name="do" value="test">Save and send test to ' . esc_html( Settings::get( 'test_email' ) ) . '</button> ';
+			if ( 'scheduled' === $c->status ) {
+				echo '<button class="button" name="do" value="unschedule">Unschedule</button> ';
+			} else {
+				echo '<button class="button button-primary" name="do" value="approve">Approve and schedule</button> ';
+			}
+			echo '<button class="button" name="do" value="send_now" data-confirm="Send this to every subscriber now?">Send now</button> ';
+			if ( 'newsletter' === $c->type ) {
+				echo '<button class="button" name="do" value="regenerate" data-confirm="Replace this draft with fresh YouTube data?">Rebuild from YouTube</button> ';
+			}
+			echo '<button class="button button-link-delete" name="do" value="delete" data-confirm="Delete this campaign?">Delete</button>';
+		} elseif ( 'sending' === $c->status ) {
+			echo '<button class="button" name="do" value="pause">Pause sending</button>';
+		} elseif ( 'paused' === $c->status ) {
+			echo '<button class="button button-primary" name="do" value="resume">Resume sending</button>';
+		}
+		echo '</div></form>';
+
+		echo '<aside class="tes-preview"><h2>Preview</h2><iframe title="Email preview" src="' . esc_url( $preview ) . '"></iframe><p><a href="' . esc_url( $preview ) . '" target="_blank" rel="noopener">Open preview in a new tab</a></p></aside></div>';
+		echo '<script>document.querySelectorAll("[data-confirm]").forEach(function(b){b.addEventListener("click",function(e){if(!confirm(b.dataset.confirm)){e.preventDefault();}});});</script>';
+		echo '</div>';
+	}
+
+	/** Clean the posted d[] array. */
+	private static function clean_data( $in, $type ) {
+		$in  = is_array( $in ) ? wp_unslash( $in ) : array();
+		$out = array(
+			'eyebrow'   => sanitize_text_field( $in['eyebrow'] ?? '' ),
+			'headline'  => sanitize_text_field( $in['headline'] ?? '' ),
+			'intro'     => sanitize_textarea_field( $in['intro'] ?? '' ),
+			'guides'    => array_values( array_filter( array_map( 'absint', (array) ( $in['guides'] ?? array() ) ) ) ),
+			'review_id' => absint( $in['review_id'] ?? 0 ),
+			'product_id'=> absint( $in['product_id'] ?? 0 ),
+		);
+		if ( 'newsletter' === $type ) {
+			$out['subheadline']     = sanitize_text_field( $in['subheadline'] ?? '' );
+			$out['guides_title']    = sanitize_text_field( $in['guides_title'] ?? '' );
+			$out['guides_text']     = sanitize_text_field( $in['guides_text'] ?? '' );
+			$out['product_eyebrow'] = sanitize_text_field( $in['product_eyebrow'] ?? '' );
+			$out['product_text']    = sanitize_textarea_field( $in['product_text'] ?? '' );
+			$out['videos']          = array();
+			foreach ( (array) ( $in['videos'] ?? array() ) as $v ) {
+				$out['videos'][] = array(
+					'id'       => sanitize_text_field( $v['id'] ?? '' ),
+					'title'    => sanitize_text_field( $v['title'] ?? '' ),
+					'blurb'    => sanitize_textarea_field( $v['blurb'] ?? '' ),
+					'url'      => esc_url_raw( $v['url'] ?? '' ),
+					'thumb'    => esc_url_raw( $v['thumb'] ?? '' ),
+					'format'   => sanitize_text_field( $v['format'] ?? '' ),
+					'views'    => absint( $v['views'] ?? 0 ),
+					'duration' => sanitize_text_field( $v['duration'] ?? '' ),
+					'deck'     => sanitize_text_field( $v['deck'] ?? '' ),
+					'guide_id' => absint( $v['guide_id'] ?? 0 ),
+				);
+			}
+		} else {
+			$out['body']   = sanitize_textarea_field( $in['body'] ?? '' );
+			$out['button'] = sanitize_text_field( $in['button'] ?? '' );
+		}
+		return $out;
+	}
+
+	public static function handle_save_campaign() {
+		self::guard( 'save_campaign' );
+		$id = absint( $_POST['id'] ?? 0 );
+		$c  = Campaigns::get( $id );
+		if ( ! $c ) {
+			self::back( 'tes-mailer-campaigns', array( 'tes_msg' => 'Campaign not found.', 'tes_err' => 1 ) );
+		}
+		$do   = sanitize_key( $_POST['do'] ?? 'save' );
+		$edit = admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $id );
+		$go   = static function ( $msg, $err = false ) use ( $edit ) {
+			wp_safe_redirect( add_query_arg( array( 'tes_msg' => rawurlencode( $msg ), 'tes_err' => $err ? 1 : 0 ), $edit ) );
+			exit;
+		};
+
+		if ( 'pause' === $do ) {
+			Campaigns::pause( $id );
+			$go( 'Sending paused.' );
+		}
+		if ( 'resume' === $do ) {
+			Campaigns::resume( $id );
+			$go( 'Sending resumed.' );
+		}
+		if ( in_array( $c->status, array( 'sending', 'sent', 'paused' ), true ) ) {
+			$go( 'This campaign already went out and cannot be edited.', true );
+		}
+		if ( 'delete' === $do ) {
+			Campaigns::delete( $id );
+			self::back( 'tes-mailer-campaigns', array( 'tes_msg' => 'Campaign deleted.' ) );
+		}
+		if ( 'regenerate' === $do && $c->period ) {
+			$res = Generator::generate( $c->period, true );
+			$go( is_wp_error( $res ) ? $res->get_error_message() : 'Draft rebuilt from YouTube.', is_wp_error( $res ) );
+		}
+
+		$send_at = sanitize_text_field( wp_unslash( $_POST['send_at'] ?? '' ) );
+		Campaigns::update(
+			$id,
+			array(
+				'subject'      => sanitize_text_field( wp_unslash( $_POST['subject'] ?? '' ) ),
+				'preheader'    => sanitize_text_field( wp_unslash( $_POST['preheader'] ?? '' ) ),
+				'data'         => self::clean_data( $_POST['d'] ?? array(), $c->type ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+				'scheduled_at' => $send_at ? Campaigns::local_to_utc( str_replace( 'T', ' ', $send_at ) ) : null,
+				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( 'newsletter' === $c->type ? 'review' : 'draft' ),
+			)
+		);
+		$c = Campaigns::get( $id );
+		if ( 'scheduled' === $c->status ) {
+			Campaigns::update( $id, array( 'html' => Campaigns::render( $c ) ) ); // Keep the locked-in HTML current.
+		}
+
+		switch ( $do ) {
+			case 'test':
+				$res = Campaigns::send_test( $id, Settings::get( 'test_email' ) );
+				$go( is_wp_error( $res ) ? 'Test failed: ' . $res->get_error_message() : 'Saved. Test sent to ' . Settings::get( 'test_email' ) . '.', is_wp_error( $res ) );
+				break;
+			case 'approve':
+				if ( ! $c->scheduled_at ) {
+					$go( 'Pick a send time first.', true );
+				}
+				Campaigns::schedule( $id, $c->scheduled_at );
+				$go( 'Approved. It sends ' . Campaigns::utc_to_local( $c->scheduled_at ) . '.' );
+				break;
+			case 'unschedule':
+				Campaigns::unschedule( $id );
+				$go( 'Unscheduled. It will not send until you approve it again.' );
+				break;
+			case 'send_now':
+				Campaigns::schedule( $id, DB::now() );
+				$go( 'Sending starts within 5 minutes.' );
+				break;
+		}
+		$go( 'Saved.' );
+	}
+
+	public static function handle_preview() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( 'Not allowed.' );
+		}
+		check_admin_referer( 'tes_mailer_preview' );
+		$c = Campaigns::get( absint( $_GET['id'] ?? 0 ) );
+		if ( ! $c ) {
+			wp_die( 'Not found.' );
+		}
+		$me = Subscribers::get_by_email( Settings::get( 'test_email' ) ) ?: (object) array( 'email' => Settings::get( 'test_email' ), 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ) );
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo Templates::personalize( Campaigns::render( $c ), $me ); // phpcs:ignore WordPress.Security.EscapeOutput
+		exit;
+	}
+
+	/* ------------------------------------------------------------------
+	 * Subscribers
+	 * ------------------------------------------------------------------ */
+
+	public static function page_subscribers() {
+		$status = sanitize_key( $_GET['status'] ?? '' );                            // phpcs:ignore WordPress.Security.NonceVerification
+		$search = sanitize_text_field( wp_unslash( $_GET['s'] ?? '' ) );            // phpcs:ignore WordPress.Security.NonceVerification
+		$paged  = max( 1, absint( $_GET['paged'] ?? 1 ) );                           // phpcs:ignore WordPress.Security.NonceVerification
+		$res    = Subscribers::query( array( 'status' => $status, 'search' => $search, 'paged' => $paged, 'per_page' => 50 ) );
+		$counts = Subscribers::counts();
+		$base   = admin_url( 'admin.php?page=tes-mailer-subscribers' );
+
+		echo '<div class="wrap tes-admin"><h1>Subscribers</h1>';
+		self::notice();
+		echo '<ul class="subsubsub">';
+		$links = array( '' => 'All' ) + array_combine( Subscribers::STATUSES, array_map( 'ucfirst', Subscribers::STATUSES ) );
+		$parts = array();
+		foreach ( $links as $key => $label ) {
+			$n       = $key ? $counts[ $key ] : $counts['all'];
+			$parts[] = '<li><a href="' . esc_url( $key ? add_query_arg( 'status', $key, $base ) : $base ) . '"' . ( $status === $key ? ' class="current" aria-current="page"' : '' ) . '>' . esc_html( $label ) . ' <span class="count">(' . number_format( $n ) . ')</span></a></li>';
+		}
+		echo implode( ' | ', $parts ) . '</ul>'; // phpcs:ignore WordPress.Security.EscapeOutput
+
+		echo '<form method="get" class="search-form tes-search"><input type="hidden" name="page" value="tes-mailer-subscribers">';
+		if ( $status ) {
+			echo '<input type="hidden" name="status" value="' . esc_attr( $status ) . '">';
+		}
+		echo '<label class="screen-reader-text" for="tes-sub-search">Search subscribers</label><input type="search" id="tes-sub-search" name="s" value="' . esc_attr( $search ) . '"> <button class="button">Search</button></form>';
+
+		echo '<table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Source</th><th>Joined</th><th>Last email</th><th>Actions</th></tr></thead><tbody>';
+		foreach ( $res['rows'] as $r ) {
+			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( trim( $r->first_name . ' ' . $r->last_name ) ) . '</td><td>' . self::status_badge( $r->status ) . '</td><td>' . esc_html( $r->source ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->created_at, 'M j, Y' ) ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->last_sent_at, 'M j, Y' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<form method="post" action="' . self::post_url( 'sub_action' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
+			self::hidden( 'sub_action' );
+			echo '<input type="hidden" name="id" value="' . (int) $r->id . '">';
+			if ( 'subscribed' === $r->status ) {
+				echo '<button class="button button-small" name="do" value="unsubscribe">Unsubscribe</button> ';
+			} else {
+				echo '<button class="button button-small" name="do" value="subscribe">Subscribe</button> ';
+			}
+			echo '<button class="button button-small button-link-delete" name="do" value="delete" onclick="return confirm(\'Delete this contact for good?\')">Delete</button></form></td></tr>';
+		}
+		if ( ! $res['rows'] ) {
+			echo '<tr><td colspan="7">No subscribers found.</td></tr>';
+		}
+		echo '</tbody></table>';
+
+		$pages = (int) ceil( $res['total'] / 50 );
+		if ( $pages > 1 ) {
+			echo '<p class="tes-pages">' . paginate_links( array( 'base' => add_query_arg( 'paged', '%#%' ), 'format' => '', 'current' => $paged, 'total' => $pages ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+
+		echo '<div class="tes-columns"><section><h2>Add a subscriber</h2><form method="post" action="' . self::post_url( 'add_sub' ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'add_sub' );
+		self::field( 'Email', 'email', '', 'email' );
+		self::field( 'First name', 'first_name', '' );
+		echo '<p><label><input type="checkbox" name="welcome" value="1"> Send the welcome email with a 10% code</label></p>';
+		submit_button( 'Add subscriber', 'secondary', 'submit', false );
+		echo '</form></section>';
+
+		echo '<section><h2>Import a Mailchimp CSV</h2><form method="post" enctype="multipart/form-data" action="' . self::post_url( 'import' ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'import' );
+		echo '<p class="tes-field"><label for="tes-import-file"><strong>CSV file</strong></label><input type="file" id="tes-import-file" name="csv" accept=".csv" required></p>';
+		echo '<p class="tes-field"><label for="tes-import-status"><strong>Contacts in this file are</strong></label><select id="tes-import-status" name="status"><option value="">Guess from file name</option>';
+		foreach ( Subscribers::STATUSES as $s ) {
+			echo '<option value="' . esc_attr( $s ) . '">' . esc_html( ucfirst( $s ) ) . '</option>';
+		}
+		echo '</select></p>';
+		submit_button( 'Import', 'secondary', 'submit', false );
+		echo '</form>';
+		echo '<h2>Export</h2><p>';
+		foreach ( array( '' => 'Everyone', 'subscribed' => 'Subscribed only' ) as $s => $label ) {
+			echo '<a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_export&status=' . $s ), 'tes_mailer_export' ) ) . '">' . esc_html( $label ) . '</a> ';
+		}
+		echo '</p></section></div></div>';
+	}
+
+	public static function handle_sub_action() {
+		self::guard( 'sub_action' );
+		$id  = absint( $_POST['id'] ?? 0 );
+		$sub = Subscribers::get( $id );
+		$do  = sanitize_key( $_POST['do'] ?? '' );
+		if ( $sub && 'unsubscribe' === $do ) {
+			Subscribers::unsubscribe( $sub, 'admin' );
+		} elseif ( $sub && 'subscribe' === $do ) {
+			Subscribers::subscribe( $sub->email, array( 'welcome' => false ) );
+		} elseif ( $sub && 'delete' === $do ) {
+			Subscribers::delete( $id );
+		}
+		wp_safe_redirect( add_query_arg( 'tes_msg', rawurlencode( 'Updated ' . ( $sub ? $sub->email : '' ) ), wp_get_referer() ?: admin_url( 'admin.php?page=tes-mailer-subscribers' ) ) );
+		exit;
+	}
+
+	public static function handle_add_sub() {
+		self::guard( 'add_sub' );
+		$res = Subscribers::subscribe(
+			sanitize_email( wp_unslash( $_POST['email'] ?? '' ) ),
+			array(
+				'first_name' => sanitize_text_field( wp_unslash( $_POST['first_name'] ?? '' ) ),
+				'source'     => 'admin',
+				'welcome'    => ! empty( $_POST['welcome'] ),
+			)
+		);
+		self::back( 'tes-mailer-subscribers', array( 'tes_msg' => 'invalid' === $res['result'] ? 'That email is not valid.' : 'Subscriber ' . $res['result'] . '.', 'tes_err' => 'invalid' === $res['result'] ? 1 : 0 ) );
+	}
+
+	public static function handle_import() {
+		self::guard( 'import' );
+		$file = $_FILES['csv'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		if ( ! $file || UPLOAD_ERR_OK !== $file['error'] || ! is_uploaded_file( $file['tmp_name'] ) ) {
+			self::back( 'tes-mailer-subscribers', array( 'tes_msg' => 'Upload failed.', 'tes_err' => 1 ) );
+		}
+		$status = sanitize_key( $_POST['status'] ?? '' ) ?: Importer::status_from_filename( sanitize_file_name( $file['name'] ) );
+		$res    = $status ? Importer::import( $file['tmp_name'], $status ) : new \WP_Error( 'status', 'Pick a status for this file.' );
+		if ( is_wp_error( $res ) ) {
+			self::back( 'tes-mailer-subscribers', array( 'tes_msg' => $res->get_error_message(), 'tes_err' => 1 ) );
+		}
+		self::back( 'tes-mailer-subscribers', array( 'tes_msg' => sprintf( 'Imported as %s: %d added, %d updated, %d skipped.', $status, $res['added'], $res['updated'], $res['skipped'] ) ) );
+	}
+
+	public static function handle_export() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( 'Not allowed.' );
+		}
+		check_admin_referer( 'tes_mailer_export' );
+		$status = sanitize_key( $_GET['status'] ?? '' );
+		Importer::export( in_array( $status, Subscribers::STATUSES, true ) ? $status : '' );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Carts
+	 * ------------------------------------------------------------------ */
+
+	public static function page_carts() {
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT * FROM ' . DB::table( 'carts' ) . ' ORDER BY id DESC LIMIT 100' );
+		echo '<div class="wrap tes-admin"><h1>Abandoned Carts</h1><p>Carts save when a shopper types an email at checkout. Reminders go out after ' . (int) Settings::get( 'abandoned_delay1' ) . ' minutes and ' . (int) round( Settings::get( 'abandoned_delay2' ) / 60 ) . ' hours if no order arrives.</p>';
+		echo '<table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Items</th><th>Total</th><th>Status</th><th>Reminders</th><th>Clicked</th><th>Last update</th></tr></thead><tbody>';
+		foreach ( $rows as $r ) {
+			$items = json_decode( (string) $r->items, true ) ?: array();
+			$names = array_map( static fn( $i ) => get_the_title( $i['product_id'] ) . ' ×' . (int) $i['quantity'], $items );
+			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( implode( ', ', $names ) ) . '</td><td>' . esc_html( wp_strip_all_tags( wc_price( $r->total ) ) ) . '</td><td>' . self::status_badge( $r->status ) . '</td><td>' . (int) $r->reminders . '</td><td>' . ( $r->clicked ? 'Yes' : 'No' ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->updated_at ) ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+		if ( ! $rows ) {
+			echo '<tr><td colspan="7">No carts yet.</td></tr>';
+		}
+		echo '</tbody></table></div>';
+	}
+
+	/* ------------------------------------------------------------------
+	 * Settings
+	 * ------------------------------------------------------------------ */
+
+	private static function setting_groups() {
+		return array(
+			'Sending'               => array(
+				'from_name'        => array( 'From name', 'text' ),
+				'from_email'       => array( 'From email', 'email' ),
+				'reply_to'         => array( 'Reply-to (optional)', 'email' ),
+				'test_email'       => array( 'Send test emails to', 'email' ),
+				'per_hour'         => array( 'Emails per hour, all kinds', 'number', 'DreamHost allows about 100 per hour.' ),
+				'reserve_per_hour' => array( 'Kept free each hour for order emails', 'number', 'The newsletter never uses these.' ),
+				'transport'        => array( 'Send through', 'select', '', array( 'mail' => 'This server (PHP mail)', 'smtp' => 'An SMTP mailbox' ) ),
+				'smtp_host'        => array( 'SMTP host', 'text' ),
+				'smtp_port'        => array( 'SMTP port', 'number' ),
+				'smtp_secure'      => array( 'SMTP security', 'select', '', array( 'tls' => 'TLS (587)', 'ssl' => 'SSL (465)', '' => 'None' ) ),
+				'smtp_user'        => array( 'SMTP username', 'text' ),
+				'smtp_pass'        => array( 'SMTP password', 'password' ),
+				'dkim_sign_all'    => array( 'Sign all site email with DKIM', 'checkbox' ),
+				'style_wc_emails'  => array( 'Use the TES design for WooCommerce emails', 'checkbox' ),
+			),
+			'Monthly newsletter'    => array(
+				'newsletter_gen_day'   => array( 'Build the draft on day', 'number' ),
+				'newsletter_send_day'  => array( 'Send on day', 'number' ),
+				'newsletter_send_time' => array( 'Send at (24h, site time)', 'text' ),
+				'newsletter_auto_send' => array( 'Send automatically if I do not approve in time', 'checkbox' ),
+				'newsletter_window_days' => array( 'Rank videos from the last N days', 'number' ),
+				'min_video_seconds'    => array( 'Skip videos shorter than (seconds)', 'number', 'Keeps Shorts out.' ),
+				'subjects'             => array( 'Subject lines (one per line, rotates monthly)', 'textarea', 'Tokens: {MONTH}, {Month}, {PrevMonth}' ),
+				'headlines'            => array( 'Headlines (one per line, rotates monthly)', 'textarea' ),
+				'intro'                => array( 'Intro text', 'textarea' ),
+				'featured_product_id'  => array( 'Featured product ID', 'number', 'Default: Mini-Token Combo Pack.' ),
+				'featured_product_text'=> array( 'Featured product blurb', 'textarea', 'Blank = the product short description.' ),
+				'yt_api_key'           => array( 'YouTube API key (blank = theme key)', 'password' ),
+			),
+			'Welcome and 10% popup' => array(
+				'welcome_enabled'    => array( 'Send the welcome email', 'checkbox' ),
+				'welcome_subject'    => array( 'Welcome subject', 'text' ),
+				'welcome_intro'      => array( 'Welcome text', 'textarea' ),
+				'coupon_percent'     => array( 'Discount (%)', 'number' ),
+				'coupon_days'        => array( 'Code expires after (days)', 'number' ),
+				'coupon_first_order' => array( 'Code works on a first order only', 'checkbox' ),
+				'popup_enabled'      => array( 'Show the popup to first-time visitors', 'checkbox' ),
+				'popup_delay'        => array( 'Show after (seconds)', 'number' ),
+				'popup_scroll'       => array( 'Or after scrolling (%)', 'number' ),
+				'popup_days'         => array( 'Hide for (days) after closing', 'number' ),
+				'popup_headline'     => array( 'Popup headline', 'text' ),
+				'popup_text'         => array( 'Popup text', 'textarea' ),
+			),
+			'Store emails'          => array(
+				'abandoned_enabled'      => array( 'Send abandoned checkout reminders', 'checkbox' ),
+				'abandoned_delay1'       => array( 'First reminder after (minutes)', 'number' ),
+				'abandoned_delay2'       => array( 'Second reminder after (minutes)', 'number' ),
+				'abandoned_subject1'     => array( 'First reminder subject', 'text' ),
+				'abandoned_subject2'     => array( 'Second reminder subject', 'text' ),
+				'post_purchase_enabled'  => array( 'Send the review request email', 'checkbox' ),
+				'post_purchase_days'     => array( 'Send after (days)', 'number' ),
+				'post_purchase_subject'  => array( 'Review request subject', 'text' ),
+				'reviews_auto_approve'   => array( 'Publish reviews right away (they come from verified buyers)', 'checkbox' ),
+				'checkout_optin_enabled' => array( 'Show the newsletter checkbox at checkout', 'checkbox' ),
+				'checkout_optin_label'   => array( 'Checkbox text', 'text' ),
+				'guide_announce_enabled' => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),
+			),
+			'Advanced'              => array(
+				'bounce_email' => array( 'Bounce address (Return-Path)', 'email', 'A mailbox only for bounces, for example bounces@theepicstorm.com.' ),
+				'imap_host'    => array( 'Bounce mailbox IMAP host', 'text', 'DreamHost: imap.dreamhost.com' ),
+				'imap_port'    => array( 'IMAP port', 'number' ),
+				'imap_user'    => array( 'IMAP username', 'text' ),
+				'imap_pass'    => array( 'IMAP password', 'password' ),
+				'cf_zone'      => array( 'Cloudflare zone ID (cache purge after reviews)', 'text' ),
+				'cf_token'     => array( 'Cloudflare API token', 'password' ),
+				'notify_file'  => array( 'Mac notification queue file', 'text' ),
+			),
+		);
+	}
+
+	public static function page_settings() {
+		$s = Settings::all();
+		echo '<div class="wrap tes-admin"><h1>TES Mailer Settings</h1>';
+		self::notice();
+		echo '<form method="post" action="' . self::post_url( 'settings' ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'settings' );
+		foreach ( self::setting_groups() as $group => $fields ) {
+			echo '<h2>' . esc_html( $group ) . '</h2><table class="form-table" role="presentation"><tbody>';
+			foreach ( $fields as $key => $f ) {
+				$id   = 'tes-set-' . $key;
+				$val  = $s[ $key ] ?? '';
+				$type = $f[1];
+				echo '<tr><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( $f[0] ) . '</label></th><td>';
+				if ( 'checkbox' === $type ) {
+					echo '<input type="hidden" name="s[' . esc_attr( $key ) . ']" value="0"><input type="checkbox" id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']" value="1"' . checked( (int) $val, 1, false ) . '>';
+				} elseif ( 'textarea' === $type ) {
+					echo '<textarea id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']" rows="4" class="large-text">' . esc_textarea( (string) $val ) . '</textarea>';
+				} elseif ( 'select' === $type ) {
+					echo '<select id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']">';
+					foreach ( $f[3] as $opt => $label ) {
+						echo '<option value="' . esc_attr( $opt ) . '"' . selected( (string) $val, (string) $opt, false ) . '>' . esc_html( $label ) . '</option>';
+					}
+					echo '</select>';
+				} elseif ( 'password' === $type ) {
+					echo '<input type="password" id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']" value="" class="regular-text" autocomplete="new-password" placeholder="' . ( $val ? 'Saved. Leave blank to keep.' : '' ) . '">';
+				} else {
+					echo '<input type="' . esc_attr( $type ) . '" id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']" value="' . esc_attr( (string) $val ) . '" class="regular-text">';
+				}
+				if ( ! empty( $f[2] ) ) {
+					echo '<p class="description">' . esc_html( $f[2] ) . '</p>';
+				}
+				echo '</td></tr>';
+			}
+			echo '</tbody></table>';
+		}
+		submit_button( 'Save settings' );
+		echo '</form></div>';
+	}
+
+	public static function handle_settings() {
+		self::guard( 'settings' );
+		$in       = wp_unslash( $_POST['s'] ?? array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$defaults = Settings::defaults();
+		$out      = array();
+		foreach ( self::setting_groups() as $fields ) {
+			foreach ( $fields as $key => $f ) {
+				if ( ! array_key_exists( $key, $in ) ) {
+					continue;
+				}
+				$v = $in[ $key ];
+				switch ( $f[1] ) {
+					case 'checkbox':
+						$out[ $key ] = $v ? 1 : 0;
+						break;
+					case 'number':
+						$out[ $key ] = absint( $v );
+						break;
+					case 'email':
+						$out[ $key ] = sanitize_email( $v );
+						break;
+					case 'textarea':
+						$out[ $key ] = sanitize_textarea_field( $v );
+						break;
+					case 'password':
+						if ( '' !== $v ) {
+							$out[ $key ] = sanitize_text_field( $v );
+						}
+						break;
+					case 'select':
+						$out[ $key ] = array_key_exists( $v, $f[3] ) ? $v : $defaults[ $key ];
+						break;
+					default:
+						$out[ $key ] = sanitize_text_field( $v );
+				}
+			}
+		}
+		Settings::update( $out );
+		delete_transient( 'tes_mailer_dkim_ok' );
+		self::back( 'tes-mailer-settings', array( 'tes_msg' => 'Settings saved.' ) );
+	}
+}

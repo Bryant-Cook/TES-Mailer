@@ -1,0 +1,91 @@
+<?php
+/**
+ * Bounce handling (optional).
+ *
+ * A bounce is an automatic "could not deliver" reply. Sending again to dead
+ * addresses hurts inbox placement, so this reads a bounce mailbox over IMAP,
+ * finds the failed address in each report, and marks it "cleaned".
+ * Hard bounces (5.x.x) clean right away. Three soft bounces (4.x.x) also clean.
+ *
+ * Set "bounce_email" (Return-Path) and the IMAP fields in Settings to turn it on.
+ * Runs from the CLI tick only, every 30 minutes.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Bounces {
+
+	public static function enabled() {
+		return function_exists( 'imap_open' ) && Settings::get( 'imap_host' ) && Settings::get( 'imap_user' ) && Settings::get( 'imap_pass' );
+	}
+
+	public static function maybe_process() {
+		if ( ! self::enabled() || get_transient( 'tes_mailer_bounce_wait' ) ) {
+			return;
+		}
+		set_transient( 'tes_mailer_bounce_wait', 1, 30 * MINUTE_IN_SECONDS );
+		self::process();
+	}
+
+	/** @return array{checked:int, hard:int, soft:int}|\WP_Error */
+	public static function process( $limit = 200 ) {
+		$mbox = sprintf( '{%s:%d/imap/ssl}INBOX', Settings::get( 'imap_host' ), (int) Settings::get( 'imap_port' ) );
+		$imap = @imap_open( $mbox, Settings::get( 'imap_user' ), Settings::get( 'imap_pass' ), 0, 1 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( ! $imap ) {
+			imap_errors();
+			return new \WP_Error( 'imap', 'Could not open the bounce mailbox.' );
+		}
+		$out = array( 'checked' => 0, 'hard' => 0, 'soft' => 0 );
+		$ids = imap_search( $imap, 'UNSEEN' ) ?: array();
+		foreach ( array_slice( $ids, 0, $limit ) as $n ) {
+			++$out['checked'];
+			$raw = imap_fetchheader( $imap, $n ) . imap_body( $imap, $n, FT_PEEK );
+			$hit = self::parse( $raw );
+			if ( $hit ) {
+				$sub = Subscribers::get_by_email( $hit['email'] );
+				if ( $sub ) {
+					if ( 'hard' === $hit['type'] || $sub->bounces + 1 >= 3 ) {
+						Subscribers::update( $sub->id, array( 'status' => 'cleaned', 'bounces' => $sub->bounces + 1 ) );
+						Queue::cancel_for_email( $sub->email, array( 'campaign', 'welcome', 'abandoned', 'post_purchase' ) );
+						++$out['hard'];
+					} else {
+						Subscribers::update( $sub->id, array( 'bounces' => $sub->bounces + 1 ) );
+						++$out['soft'];
+					}
+				}
+				imap_delete( $imap, $n );
+			} else {
+				imap_setflag_full( $imap, (string) $n, '\\Seen' );
+			}
+		}
+		imap_expunge( $imap );
+		imap_close( $imap );
+		imap_errors();
+		return $out;
+	}
+
+	/** Find the failed recipient and bounce type in a delivery report. */
+	public static function parse( $raw ) {
+		$email = '';
+		if ( preg_match( '/^Final-Recipient:\s*rfc822;\s*<?([^\s>]+@[^\s>]+)>?/mi', $raw, $m ) ) {
+			$email = $m[1];
+		} elseif ( preg_match( '/^Original-Recipient:\s*rfc822;\s*<?([^\s>]+@[^\s>]+)>?/mi', $raw, $m ) ) {
+			$email = $m[1];
+		} elseif ( preg_match( '/^X-Failed-Recipients:\s*([^\s,]+@[^\s,]+)/mi', $raw, $m ) ) {
+			$email = $m[1];
+		}
+		$email = Subscribers::normalize( $email );
+		if ( ! $email ) {
+			return null;
+		}
+		$type = 'hard';
+		if ( preg_match( '/^Status:\s*(\d)\.\d+\.\d+/mi', $raw, $m ) ) {
+			$type = '5' === $m[1] ? 'hard' : 'soft';
+		} elseif ( preg_match( '/mailbox (is )?full|quota|temporar|try again later/i', $raw ) ) {
+			$type = 'soft';
+		}
+		return array( 'email' => $email, 'type' => $type );
+	}
+}
