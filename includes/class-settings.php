@@ -119,9 +119,22 @@ class Settings {
 		return $all[ $key ] ?? null;
 	}
 
+	/**
+	 * Save changed values. Only values that differ from the defaults are stored,
+	 * so later changes to a default in the code still reach the site.
+	 */
 	public static function update( array $values ) {
-		$merged = array_merge( self::all(), $values );
-		update_option( self::OPTION, $merged, true );
+		$saved    = get_option( self::OPTION, array() );
+		$saved    = is_array( $saved ) ? $saved : array();
+		$defaults = self::defaults();
+		foreach ( $values as $key => $value ) {
+			if ( array_key_exists( $key, $defaults ) && (string) $defaults[ $key ] === (string) $value ) {
+				unset( $saved[ $key ] );
+			} else {
+				$saved[ $key ] = $value;
+			}
+		}
+		update_option( self::OPTION, $saved, true );
 		self::$cache = null;
 	}
 

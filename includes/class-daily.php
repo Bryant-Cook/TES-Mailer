@@ -19,6 +19,11 @@ class Daily {
 		Generator::maybe_generate();
 		self::review_reminders();
 		Queue::prune();
+		// Keep the server cron log (written by the crontab line) under 1 MB.
+		$log = dirname( Notify::file() ) . '/cron.log';
+		if ( file_exists( $log ) && filesize( $log ) > 1048576 ) {
+			file_put_contents( $log, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
 		if ( class_exists( 'WooCommerce' ) ) {
 			Carts::expire_old();
 		}
