@@ -701,7 +701,7 @@ class Templates {
 
 		if ( 1 === count( $guides ) ) {
 			$g    = $guides[0];
-			$deck = Products::short_name( get_the_title( (int) $g['product_id'] ) );
+			$deck = Products::deck_name( get_the_title( (int) $g['product_id'] ) );
 			$subj = strtr(
 				(string) Settings::get( 'guide_update_subject' ),
 				array(
@@ -712,7 +712,7 @@ class Templates {
 			// Avoid "The The EPIC Storm" when the deck name already starts with "The ".
 			return preg_replace( '/\bThe\s+The\b/i', 'The', $subj );
 		}
-		$decks = array_map( static fn( $g ) => Products::short_name( get_the_title( (int) $g['product_id'] ) ), $guides );
+		$decks = array_map( static fn( $g ) => Products::deck_name( get_the_title( (int) $g['product_id'] ) ), $guides );
 		return strtr(
 			(string) Settings::get( 'guide_update_subject_multi' ),
 			array(
@@ -749,7 +749,7 @@ class Templates {
 			$product_id   = (int) $guides[0]['product_id'];
 			$version_name = (string) $guides[0]['version'];
 			$card         = Products::card( $product_id, 1072 );
-			$deck         = $card ? $card['short'] : Products::short_name( get_the_title( $product_id ) );
+			$deck         = $card ? $card['deck'] : Products::deck_name( get_the_title( $product_id ) );
 			$the_deck     = 0 === stripos( $deck, 'The ' ) ? $deck : 'the ' . $deck;
 
 			$intro  = self::h1( $deck . ' Updated' );

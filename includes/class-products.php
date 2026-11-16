@@ -46,6 +46,11 @@ class Products {
 		return trim( preg_replace( '/\s*\|\s*Sideboard Guide\s*$/i', '', html_entity_decode( $name, ENT_QUOTES, 'UTF-8' ) ) );
 	}
 
+	/** "Ruby Storm (Temur) — Modern | Sideboard Guide" -> "Ruby Storm (Temur)". */
+	public static function deck_name( $name ) {
+		return trim( preg_replace( '/\s+[—–-]\s+\S.*$/u', '', self::short_name( $name ) ) );
+	}
+
 	/** Best sideboard guide for a deck name or video title, or 0. */
 	public static function match_guide( $text ) {
 		$hay  = ' ' . strtolower( preg_replace( '/[^a-z0-9 ]+/i', ' ', $text ) ) . ' ';
