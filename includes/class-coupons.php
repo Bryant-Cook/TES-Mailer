@@ -160,6 +160,31 @@ class Coupons {
 		return $queued;
 	}
 
+	/**
+	 * Point the sale coupon (STORM25SAVE) at this year's sale: it starts working
+	 * at 12:00am on Black Friday and stops at 12:00am on January 1.
+	 * Creates the coupon if it does not exist yet.
+	 */
+	public static function roll_sale_coupon( $year ) {
+		$code  = (string) Settings::get( 'sale_coupon_code' );
+		$start = Generator::black_friday( (int) $year );
+		$end   = new \DateTimeImmutable( ( (int) $year + 1 ) . '-01-01 00:00:00', new \DateTimeZone( 'America/New_York' ) );
+		$id    = wc_get_coupon_id_by_code( $code );
+		$c     = $id ? new \WC_Coupon( $id ) : new \WC_Coupon();
+		if ( ! $id ) {
+			$c->set_code( $code );
+			$c->set_description( 'TES Mailer: yearly Black Friday & Holiday Sale' );
+			$c->set_discount_type( 'percent' );
+			$c->set_amount( (float) Settings::get( 'sale_coupon_percent' ) );
+			$c->set_product_categories( self::term_ids( Settings::get( 'coupon_categories' ) ) );
+			$c->set_excluded_product_categories( self::term_ids( Settings::get( 'coupon_exclude_categories' ) ) );
+		}
+		$c->set_date_expires( $end->getTimestamp() );
+		$c->update_meta_data( self::META_START, $start->getTimestamp() );
+		$c->save();
+		return $c->get_id();
+	}
+
 	/** Product category IDs from a comma-separated list of slugs. */
 	public static function term_ids( $slugs ) {
 		$ids = array();

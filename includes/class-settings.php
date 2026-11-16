@@ -91,6 +91,9 @@ class Settings {
 			'coupon_reminder_subject'   => '5 days left on your 10% TES merch code, {first_name} ⚡',
 
 			// Black Friday / Holiday sale defaults.
+			'sale_enabled'           => 1,   // Build the Black Friday sale email every year.
+			'sale_auto_send'         => 1,   // 1 = schedule it automatically for Black Friday at 10am. 0 = wait for approval.
+			'sale_lead_days'         => 14,  // Build it this many days before Black Friday.
 			'sale_coupon_code'       => 'STORM25SAVE',
 			'sale_coupon_percent'    => 25,
 			'sale_end_label'         => 'December 31',

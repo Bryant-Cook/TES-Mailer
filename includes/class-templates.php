@@ -497,7 +497,7 @@ class Templates {
 		$rows .= self::row( $inner, null, '32px 32px 8px' );
 
 		$code       = trim( (string) ( $d['coupon_code'] ?? Settings::get( 'sale_coupon_code' ) ) );
-		$code_label = trim( (string) ( $d['coupon_label'] ?? 'Use code at checkout · Valid Nov 27 – Dec 31' ) );
+		$code_label = trim( (string) ( $d['coupon_label'] ?? 'Use code at checkout · Valid Black Friday – Dec 31' ) );
 		$code_note  = trim( (string) ( $d['coupon_note'] ?? 'Save 25% on all TES Merch: the Mini-Token Combo Pack, Goldsabertooth tokens, shirts, stickers, and more. Valid through December 31 at midnight EST.' ) );
 		$btn_label  = trim( (string) ( $d['button'] ?? 'Shop TES Merch — 25% Off' ) );
 		$btn_url    = ! empty( $d['button_url'] ) ? $d['button_url'] : Coupons::shop_url();

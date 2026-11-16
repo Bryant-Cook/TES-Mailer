@@ -33,6 +33,9 @@ class Generator {
 		if ( Settings::get( 'recording_enabled' ) ) {
 			self::maybe_generate_recording();
 		}
+		if ( Settings::get( 'sale_enabled' ) ) {
+			self::maybe_generate_sale();
+		}
 		if ( Settings::get( 'yearly_enabled' ) && 12 === (int) wp_date( 'n' ) && (int) wp_date( 'j' ) >= (int) Settings::get( 'yearly_gen_day' ) ) {
 			$year = wp_date( 'Y' );
 			if ( ! Campaigns::get_by_period( $year, 'year_in_review' ) ) {
@@ -522,6 +525,41 @@ class Generator {
 		return $log;
 	}
 
+	/* ------------------------------------------------------------------
+	 * Black Friday & Holiday Sale (every year)
+	 * ------------------------------------------------------------------ */
+
+	/** Black Friday (the day after the fourth Thursday of November), 12:00am Eastern. */
+	public static function black_friday( $year ) {
+		$tz = new \DateTimeZone( 'America/New_York' );
+		return ( new \DateTimeImmutable( sprintf( 'fourth thursday of november %d', (int) $year ), $tz ) )->setTime( 0, 0 )->modify( '+1 day' );
+	}
+
+	/**
+	 * "sale_lead_days" before Black Friday: point the coupon at this year's dates,
+	 * build the sale email, and schedule it for Black Friday at the newsletter send time.
+	 */
+	public static function maybe_generate_sale() {
+		$year = (int) wp_date( 'Y' );
+		$bf   = self::black_friday( $year );
+		$lead = max( 1, (int) Settings::get( 'sale_lead_days' ) );
+		$now  = time();
+		if ( $now < $bf->getTimestamp() - $lead * DAY_IN_SECONDS || $now >= $bf->getTimestamp() || Campaigns::get_by_period( $year . '-BF', 'sale' ) ) {
+			return;
+		}
+		Coupons::roll_sale_coupon( $year );
+		$time = preg_match( '/^\d{1,2}:\d{2}$/', Settings::get( 'newsletter_send_time' ) ) ? Settings::get( 'newsletter_send_time' ) : '10:00';
+		list( $h, $m ) = array_map( 'intval', explode( ':', $time ) );
+		$send = $bf->setTime( $h, $m )->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+		$id   = self::create_sale_draft( $send );
+		if ( Settings::get( 'sale_auto_send' ) ) {
+			Campaigns::schedule( $id, $send );
+			Notify::push( sprintf( 'Black Friday sale email is scheduled for %s, and %s is set for Black Friday through Dec 31. Edit it in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ), Settings::get( 'sale_coupon_code' ) ) );
+		} else {
+			Notify::push( sprintf( 'Black Friday sale email for %s is ready to review in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ) ) );
+		}
+	}
+
 	/**
 	 * Create a Black Friday & Holiday Sale campaign draft (25% off all TES Merch with STORM25SAVE).
 	 *
@@ -534,9 +572,11 @@ class Generator {
 		$end_lbl = (string) Settings::get( 'sale_end_label' );
 		$year    = wp_date( 'Y' );
 
+		$bf_day  = self::black_friday( (int) $year );
+		$bf_lbl  = wp_date( 'M j', $bf_day->getTimestamp() + 43200 ); // "Nov 26"
 		if ( null === $scheduled_utc ) {
-			// Default: Black Friday (4th Friday of November) at 10:00am site time, or null if already past.
-			$bf = new \DateTimeImmutable( sprintf( 'fourth thursday of november %s +1 day 10:00:00', $year ), Settings::tz() );
+			// Default: Black Friday at 10:00am Eastern, or null if already past.
+			$bf = $bf_day->setTime( 10, 0 );
 			if ( $bf->getTimestamp() > time() ) {
 				$scheduled_utc = $bf->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
 			}
@@ -556,7 +596,7 @@ class Generator {
 					'subheadline'     => "BLACK FRIDAY THROUGH NEW YEAR'S EVE 🔥",
 					'intro'           => "Our biggest sale of the year is here! From Black Friday through {$end_lbl}, take {$pct}% off all TES Merch in the shop — including the Mini-Token Combo Pack, Goldsabertooth token sets, shirts, stickers, and more.",
 					'coupon_code'     => $code,
-					'coupon_label'    => "Use code at checkout · Valid Nov 27 – {$end_lbl}",
+					'coupon_label'    => "Use code at checkout · Valid {$bf_lbl} – {$end_lbl}",
 					'coupon_note'     => "Save {$pct}% on all TES Merch: the Mini-Token Combo Pack, Goldsabertooth tokens, shirts, stickers, and more. Enter {$code} at checkout before {$end_lbl} at midnight EST.",
 					'button'          => "Shop TES Merch — {$pct}% Off",
 					'button_url'      => Coupons::shop_url(),

@@ -48,10 +48,12 @@ class Daily {
 		}
 	}
 
-	/** Purge page caches at midnight on Black Friday (Nov 27) and New Year's Day (Jan 1) so the top holiday banner appears and disappears across cached pages. */
+	/** Purge page caches at midnight on Black Friday (it moves each year) and New Year's Day (Jan 1) so the top holiday banner appears and disappears across cached pages. */
 	private static function maybe_purge_banner_cache( $today ) {
 		$md = substr( (string) $today, 5 );
-		if ( ! in_array( $md, array( '11-27', '01-01' ), true ) || get_option( 'tes_mailer_banner_purged' ) === $today ) {
+		// The sale banner turns on at Black Friday and off on January 1, so clear page caches on those days.
+		$bf = Generator::black_friday( (int) substr( (string) $today, 0, 4 ) )->format( 'm-d' );
+		if ( ! in_array( $md, array( $bf, '01-01' ), true ) || get_option( 'tes_mailer_banner_purged' ) === $today ) {
 			return;
 		}
 		update_option( 'tes_mailer_banner_purged', $today, false );
