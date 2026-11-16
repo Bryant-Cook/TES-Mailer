@@ -141,12 +141,11 @@ class Frontend {
 			<button type="button" class="tes-mailer-popup-close" data-tes-mailer-close aria-label="Close this offer">
 				<span aria-hidden="true">&times;</span>
 			</button>
-			<p class="tes-mailer-popup-eyebrow font-header-stack color-primary-1 text-uppercase mb-1">The EPIC Storm Newsletter</p>
+			<p class="tes-mailer-popup-eyebrow font-header-stack text-uppercase mb-1">The EPIC Storm Newsletter</p>
 			<h2 id="tes-mailer-popup-title" class="tes-mailer-popup-title font-header-stack text-uppercase"><?php echo esc_html( Settings::get( 'popup_headline' ) ); ?></h2>
 			<p class="tes-mailer-popup-text"><?php echo esc_html( Settings::get( 'popup_text' ) ); ?></p>
 			<?php echo self::form( array( 'context' => 'popup', 'button' => 'Get My Code', 'id' => 'tes-mailer-popup-form', 'name' => true ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-			<p class="tes-mailer-popup-fine mb-0">One email a month. Unsubscribe any time. The code works on TES merch, on your first order.</p>
-			<button type="button" class="tes-mailer-popup-skip" data-tes-mailer-close>No thanks</button>
+			<p class="tes-mailer-popup-fine mb-0">One email a month. Unsubscribe any time. The code works on TES merch, on your first order. <button type="button" class="tes-mailer-popup-skip" data-tes-mailer-close>No thanks</button></p>
 		</dialog>
 		<?php
 	}
