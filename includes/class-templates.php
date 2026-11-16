@@ -789,8 +789,8 @@ class Templates {
 		return self::layout(
 			$rows,
 			array(
-				'title'     => $c->subject ?? 'Coming Up on the Channel',
-				'preheader' => $c->preheader ?? '',
+				'title'     => $c ? Campaigns::fill( $c, $c->subject ) : 'Coming Up on the Channel',
+				'preheader' => $c ? Campaigns::fill( $c, $c->preheader ) : '', // Fill {QUEUE_COUNT} and {NEXT_DECK} here too.
 				'eyebrow'   => $d['eyebrow'] ?? 'COMING UP ON THE CHANNEL',
 			)
 		);
