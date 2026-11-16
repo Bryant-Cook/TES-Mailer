@@ -52,7 +52,7 @@ class Dispatcher {
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( Campaigns::subject( $c ), $sub ),
-			Tracking::wrap( Templates::personalize( $c->html, $sub ), 'campaign', $c->id, $sub->id, $c->period ? 'newsletter-' . $c->period : 'campaign-' . $c->id ),
+			Tracking::wrap( Templates::personalize( $c->html, $sub ), 'campaign', $c->id, $sub->id, Campaigns::utm_campaign( $c ) ),
 			array(
 				'one_click_url' => Subscribers::one_click_url( $sub ),
 				'bulk'          => true,

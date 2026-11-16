@@ -102,6 +102,15 @@ class Campaigns {
 		return strtr( (string) $text, array( '{YEAR}' => $year, '{MAX_SAVE}' => (string) $max ) );
 	}
 
+	/**
+	 * utm_campaign label for Google Analytics: type plus period, so each email
+	 * type reports separately ("newsletter-2026-12", "recording-2026-11-16", "sleeves-2027-Q1").
+	 */
+	public static function utm_campaign( $c ) {
+		$type = 'year_in_review' === $c->type ? 'year-in-storm' : str_replace( '_', '-', (string) $c->type );
+		return $c->period ? $type . '-' . $c->period : $type . '-' . $c->id;
+	}
+
 	/** Subject line with tokens filled. */
 	public static function subject( $c ) {
 		return self::fill( $c, $c->subject );
@@ -273,7 +282,7 @@ class Campaigns {
 		return Mailer::send(
 			$to,
 			'[TEST] ' . Templates::personalize_text( self::subject( $c ), $sub ),
-			Tracking::wrap( Templates::personalize( self::render( $c ), $sub ), 'campaign', $c->id, 0, $c->period ? 'newsletter-' . $c->period : 'campaign-' . $c->id ),
+			Tracking::wrap( Templates::personalize( self::render( $c ), $sub ), 'campaign', $c->id, 0, self::utm_campaign( $c ) ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}

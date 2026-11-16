@@ -221,10 +221,21 @@ class Admin {
 		self::hidden( 'generate_yearly' );
 		echo '<button class="page-title-action">Build Year in Storm recap</button></form>';
 		self::notice();
-		echo '<table class="widefat striped tes-table"><thead><tr><th>Subject</th><th>Type</th><th>Status</th><th>Send time</th><th>Sent</th></tr></thead><tbody>';
+		echo '<table class="widefat striped tes-table"><thead><tr><th>Subject</th><th>Type</th><th>Status</th><th>Send time</th><th>Sent</th><th>Opened</th><th>Clicked</th><th>Orders</th><th>Revenue</th></tr></thead><tbody>';
 		foreach ( Campaigns::all() as $c ) {
 			$url = admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $c->id );
-			echo '<tr><td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $c->subject ?: '(no subject)' ) . '</strong></a></td><td>' . esc_html( self::type_label( $c->type ) ) . '</td><td>' . self::status_badge( $c->status ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $c->started_at ?: $c->scheduled_at ) ) . '</td><td>' . esc_html( $c->total ? "{$c->sent} / {$c->total}" . ( $c->failed ? " ({$c->failed} failed)" : '' ) : '-' ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<tr><td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( Campaigns::subject( $c ) ?: '(no subject)' ) . '</strong></a></td><td>' . esc_html( self::type_label( $c->type ) ) . '</td><td>' . self::status_badge( $c->status ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $c->started_at ?: $c->scheduled_at ) ) . '</td><td>' . esc_html( $c->total ? "{$c->sent} / {$c->total}" . ( $c->failed ? " ({$c->failed} failed)" : '' ) : '-' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			if ( $c->total ) {
+				// Same numbers as the Triggers table, for this one campaign.
+				$st = Tracking::stats( 'campaign', (int) $c->id );
+				echo '<td>' . esc_html( $st['opens'] . ' (' . Tracking::pct( $st['opens'], $st['sent'] ) . ')' ) . '</td>';
+				echo '<td>' . esc_html( $st['clicks'] . ' (' . Tracking::pct( $st['clicks'], $st['sent'] ) . ')' ) . '</td>';
+				echo '<td>' . (int) $st['orders'] . '</td>';
+				echo '<td>' . esc_html( wp_strip_all_tags( wc_price( $st['revenue'] ) ) ) . '</td>';
+			} else {
+				echo '<td colspan="4"><em>Not sent yet</em></td>';
+			}
+			echo '</tr>';
 		}
 		echo '</tbody></table>';
 
