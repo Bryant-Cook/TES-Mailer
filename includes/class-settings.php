@@ -48,6 +48,15 @@ class Settings {
 			'headlines'              => "BRINGING THE {MONTH} HEAT\nYOUR {MONTH} STORM REPORT\n{MONTH}'S MOST-WATCHED STORM\nTHE {MONTH} TOP 3",
 			'subjects'               => "BRINGING THE {MONTH} HEAT 🔥 This month's HOTTEST decks!\nYour {Month} Storm Report: the 3 most-watched decks 🌪️\nThe 3 decks everyone watched in {PrevMonth} ⚡\n{Month} is here. These were last month's biggest videos 🔥",
 			'intro'                  => "Here are the three most-watched videos on the channel from the past month. If you missed any of them, now is a great time to catch up.",
+			// Recording Queue and the twice-a-month "Coming Up on the Channel" email.
+			'recording_enabled'      => 1,
+			'recording_days'         => '8,22',   // Days of the month the email sends, at the newsletter send time.
+			'recording_auto_send'    => 0,        // 0 = each email waits for approval. 1 = schedule automatically.
+			'recording_lead_days'    => 3,        // Build each email this many days ahead.
+			'recording_count'        => 8,        // Decks shown in the email.
+			'recording_product_id'   => 256285,   // YouTube Donation Decks product.
+			'recording_capacity'     => 0,        // Decks per month. 0 = no "slots left" line.
+			'recording_page_id'      => 0,        // Public "Recording Queue" page (created from the Recording Queue screen).
 			// Quarterly Sleeve Report (recurs every year).
 			'sleeves_enabled'        => 1,
 			'sleeves_q1'             => 1,

@@ -18,6 +18,7 @@ class Plugin {
 		Frontend::hooks();
 		Reviews::hooks();
 		Tracking::hooks();
+		Recording::hooks();
 
 		if ( class_exists( 'WooCommerce' ) ) {
 			Coupons::hooks();
@@ -27,6 +28,7 @@ class Plugin {
 
 		if ( is_admin() ) {
 			Admin::hooks();
+			Admin_Recording::hooks();
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {

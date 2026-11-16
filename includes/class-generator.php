@@ -30,6 +30,9 @@ class Generator {
 		if ( Settings::get( 'sleeves_enabled' ) ) {
 			self::maybe_generate_sleeves();
 		}
+		if ( Settings::get( 'recording_enabled' ) ) {
+			self::maybe_generate_recording();
+		}
 		if ( Settings::get( 'yearly_enabled' ) && 12 === (int) wp_date( 'n' ) && (int) wp_date( 'j' ) >= (int) Settings::get( 'yearly_gen_day' ) ) {
 			$year = wp_date( 'Y' );
 			if ( ! Campaigns::get_by_period( $year, 'year_in_review' ) ) {
@@ -384,6 +387,93 @@ class Generator {
 				$id = self::generate_sleeves( $year, $q, true );
 				if ( ! is_wp_error( $id ) ) {
 					Notify::push( sprintf( 'Sleeve Report Q%d is scheduled for %s. Edit or unschedule it in WP Admin > TES Mailer.', $q, Campaigns::utc_to_local( Campaigns::planned_sleeves_send_utc( $year, $q ) ) ) );
+				}
+			}
+		}
+	}
+
+	/* ------------------------------------------------------------------
+	 * Coming Up on the Channel (Recording Queue, twice a month)
+	 * ------------------------------------------------------------------ */
+
+	/** Send time for a date ("2026-12-08") at the newsletter send time, as UTC. */
+	public static function recording_send_utc( $date ) {
+		$time = preg_match( '/^\d{1,2}:\d{2}$/', Settings::get( 'newsletter_send_time' ) ) ? Settings::get( 'newsletter_send_time' ) : '10:00';
+		$dt   = new \DateTimeImmutable( $date . ' ' . $time . ':00', Settings::tz() );
+		return $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+	}
+
+	/**
+	 * Build the email for one send date. Copy comes from the last one sent,
+	 * so edits carry forward. The deck list itself is read live at send time.
+	 *
+	 * @return int|\WP_Error Campaign ID.
+	 */
+	public static function generate_recording( $date, $force = false ) {
+		$existing = Campaigns::get_by_period( $date, 'recording' );
+		if ( $existing && ! $force ) {
+			return (int) $existing->id;
+		}
+		if ( $existing && in_array( $existing->status, array( 'sending', 'sent' ), true ) ) {
+			return new \WP_Error( 'sent', 'That email already went out.' );
+		}
+		global $wpdb;
+		$last_id = $wpdb->get_var( 'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE type = 'recording' AND status IN ('sent','scheduled','sending') ORDER BY scheduled_at DESC LIMIT 1" );
+		$last    = $last_id ? Campaigns::get( $last_id ) : null;
+
+		$label = strtoupper( wp_date( 'F j', strtotime( $date . ' 12:00:00' ) ) );
+		$data  = $last ? $last->d : array(
+			'headline'    => 'On the Recording Queue',
+			'subheadline' => 'Here is what I am playing next',
+			'intro'       => 'Here is what is coming up on the channel. Some of these are donation decks from the community, and some are lists from players I wanted to try. If you want to brew along, the decklists are linked.',
+			'cta_label'   => 'Donation decks',
+			'cta_title'   => 'Want your deck on the channel?',
+			'cta_text'    => 'Donate a deck and I will play it on the channel. It is the best way to see your brew in action, and it supports the channel too.',
+			'cta_button'  => 'See Donation Tiers',
+		);
+		$data['eyebrow'] = 'COMING UP ON THE CHANNEL · ' . $label;
+
+		$fields = array(
+			'subject'      => $last ? $last->subject : 'Coming up on the channel: {NEXT_DECK} and more 🎥',
+			'preheader'    => $last ? $last->preheader : '{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.',
+			'data'         => $data,
+			'status'       => 'review',
+			'scheduled_at' => self::recording_send_utc( $date ),
+		);
+		if ( $existing ) {
+			Campaigns::update( $existing->id, $fields );
+			return (int) $existing->id;
+		}
+		return Campaigns::create( array_merge( $fields, array( 'type' => 'recording', 'period' => $date ) ) );
+	}
+
+	/** Build each email "recording_lead_days" ahead; schedule it when auto-send is on. */
+	public static function maybe_generate_recording() {
+		$days = array_filter( array_map( 'intval', explode( ',', (string) Settings::get( 'recording_days' ) ) ) );
+		$lead = max( 1, (int) Settings::get( 'recording_lead_days' ) );
+		$now  = time();
+		foreach ( array( 'first day of this month', 'first day of next month' ) as $rel ) {
+			$month = new \DateTimeImmutable( $rel, Settings::tz() );
+			foreach ( $days as $day ) {
+				$date = $month->format( 'Y-m-' ) . sprintf( '%02d', min( 28, max( 1, $day ) ) );
+				$send = strtotime( self::recording_send_utc( $date ) . ' UTC' );
+				if ( $send <= $now || $send - $now > $lead * DAY_IN_SECONDS || Campaigns::get_by_period( $date, 'recording' ) ) {
+					continue;
+				}
+				$q = Recording::public_data();
+				if ( ! $q['upcoming'] ) {
+					Notify::push( sprintf( 'Coming Up on the Channel for %s was skipped: the recording queue is empty.', wp_date( 'M j', $send ) ) );
+					continue;
+				}
+				$id = self::generate_recording( $date );
+				if ( is_wp_error( $id ) ) {
+					continue;
+				}
+				if ( Settings::get( 'recording_auto_send' ) ) {
+					Campaigns::schedule( $id, self::recording_send_utc( $date ) );
+					Notify::push( sprintf( 'Coming Up on the Channel is scheduled for %s.', Campaigns::utc_to_local( self::recording_send_utc( $date ) ) ) );
+				} else {
+					Notify::push( sprintf( 'Coming Up on the Channel for %s is ready to review in WP Admin > TES Mailer.', wp_date( 'M j', $send ) ) );
 				}
 			}
 		}

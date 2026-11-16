@@ -34,7 +34,7 @@ class Daily {
 
 	public static function review_reminders() {
 		global $wpdb;
-		$rows = $wpdb->get_results( 'SELECT id, subject, scheduled_at FROM ' . DB::table( 'campaigns' ) . " WHERE status = 'review' AND type IN ('newsletter','year_in_review','sale','sleeves')" );
+		$rows = $wpdb->get_results( 'SELECT id, subject, scheduled_at FROM ' . DB::table( 'campaigns' ) . " WHERE status = 'review' AND type IN ('newsletter','year_in_review','sale','sleeves','recording')" );
 		foreach ( $rows as $r ) {
 			if ( ! $r->scheduled_at ) {
 				continue;

@@ -28,3 +28,4 @@
 .tes-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 32px; margin-top: 24px; }
 .tes-search { margin: 8px 0 12px; }
 @media (max-width: 1100px) { .tes-editor { grid-template-columns: 1fr; } .tes-preview { position: static; } }
+.tes-table th.tes-group { background: #f0f0f1; font-weight: 600; padding-top: 10px; }

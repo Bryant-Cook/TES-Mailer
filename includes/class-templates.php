@@ -684,6 +684,117 @@ class Templates {
 		);
 	}
 
+	/* ------------------------------------------------------------------
+	 * Coming Up on the Channel (Recording Queue, twice a month)
+	 * ------------------------------------------------------------------ */
+
+	private static function pill( $text, $bg = '#333333' ) {
+		return '<span style="display:inline-block;margin:0 6px 4px 0;padding:2px 8px;border-radius:4px;background:' . $bg . ';font-family:' . self::F_LABEL . ';font-weight:700;font-size:13px;letter-spacing:1px;color:#ffffff;white-space:nowrap;">' . self::e( $text ) . '</span>';
+	}
+
+	/** One deck in the queue. */
+	private static function queue_item( $r ) {
+		$pills = $r['format'] ? self::pill( strtoupper( $r['format'] ) ) : '';
+		if ( 'up_next' === $r['status'] ) {
+			$pills .= self::pill( 'RECORDING NEXT', '#0078BA' );
+		} elseif ( 'recorded' === $r['status'] ) {
+			$pills .= self::pill( 'RECORDED · COMING SOON', '#0078BA' );
+		}
+		if ( $r['donation'] ) {
+			$pills .= self::pill( 'DONATION DECK', self::RED );
+		}
+		$meta = array();
+		if ( $r['credit'] ) {
+			$meta[] = 'Deck by ' . $r['credit'];
+		}
+		if ( $r['donor'] ) {
+			$meta[] = 'Donated by ' . $r['donor'];
+		}
+		$out  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 12px;"><tr><td style="padding:16px 18px;">';
+		$out .= '<p style="margin:0 0 6px;">' . $pills . '</p>';
+		$out .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:19px;line-height:25px;color:#ffffff;">' . self::e( $r['deck'] ) . '</p>';
+		if ( $meta ) {
+			$out .= '<p style="margin:0 0 10px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">' . self::e( implode( ' · ', $meta ) ) . '</p>';
+		}
+		if ( $r['decklist'] ) {
+			$out .= self::button( $r['decklist'], 'View Decklist', 'blue', false, true );
+		}
+		$out .= '</td></tr></table>';
+		return $out;
+	}
+
+	/** Twice-a-month email built live from the Recording Queue. */
+	public static function recording( $d, $c = null ) {
+		$q     = Recording::public_data();
+		$count = max( 1, (int) Settings::get( 'recording_count' ) );
+		$rows  = '';
+
+		$top  = self::h1( $d['headline'] ?? 'Coming Up on the Channel' );
+		$top .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$top .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
+		$rows .= self::row( $top, null, '32px 32px 8px' );
+
+		$list = '';
+		foreach ( array_slice( $q['upcoming'], 0, $count ) as $r ) {
+			$list .= self::queue_item( $r );
+		}
+		$more = count( $q['upcoming'] ) - $count + (int) $q['pending'];
+		if ( $list ) {
+			$head  = self::label( 'Up next' );
+			$foot  = $more > 0 ? self::p( sprintf( 'Plus %d more %s in the queue.', $more, 1 === $more ? 'deck' : 'decks' ), true, 14 ) : '';
+			$page  = (int) Settings::get( 'recording_page_id' );
+			$foot .= $page ? '<p style="margin:0;">' . self::button( get_permalink( $page ), 'See the Full Queue', 'outline' ) . '</p>' : '';
+			$rows .= self::row( $head . $list . $foot, null, '12px 32px 20px' );
+		}
+
+		$recent = array_slice( array_values( array_filter( $q['recent'], static fn( $r ) => $r['video'] ) ), 0, 2 );
+		if ( $recent ) {
+			$cells = '';
+			foreach ( $recent as $i => $r ) {
+				$vid    = Recording::video_id( $r['video'] );
+				$thumb  = $vid ? Thumbs::make( $vid, 'https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg' ) : '';
+				$inner  = $thumb ? self::img( $thumb, 'Watch: ' . $r['deck'], 256, $r['video'] ) : '';
+				$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:#ffffff;">' . self::e( trim( $r['format'] . ' ' . $r['deck'] ) ) . '</p>';
+				$inner .= ( $r['donor'] || $r['credit'] ) ? self::p( $r['donor'] ? 'Donated by ' . $r['donor'] : 'Deck by ' . $r['credit'], true, 14 ) : '';
+				$inner .= self::button( $r['video'], 'Watch', 'red', false, false, true );
+				$cells .= '<td class="col" width="50%" valign="top" style="' . ( 0 === $i ? 'padding:0 12px 0 0;' : 'padding:0 0 0 12px;' ) . '">' . $inner . '</td>';
+			}
+			if ( 1 === count( $recent ) ) {
+				$cells .= '<td class="col" width="50%">&nbsp;</td>';
+			}
+			$rows .= self::divider() . self::row( self::label( 'Just recorded' ) . self::h2( 'Fresh on the channel', 22 ) . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' . $cells . '</tr></table>' );
+		}
+
+		if ( $q['donateUrl'] ) {
+			$tiers = array();
+			foreach ( $q['tiers'] as $t ) {
+				$tiers[] = $t['price'] > 0 ? $t['name'] . ': ' . self::money( $t['price'] ) : $t['name'];
+			}
+			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:22px 22px;">';
+			$box .= self::label( $d['cta_label'] ?? 'Donation decks', '#3d86c2' );
+			$box .= self::h2( $d['cta_title'] ?? 'Want your deck on the channel?', 22 );
+			$box .= ! empty( $d['cta_text'] ) ? self::p( $d['cta_text'], false, 15 ) : '';
+			if ( null !== $q['slotsLeft'] ) {
+				$box .= self::p( sprintf( 'Only %d recording %s left this month.', $q['slotsLeft'], 1 === $q['slotsLeft'] ? 'slot' : 'slots' ), false, 15 );
+			}
+			if ( $tiers ) {
+				$box .= '<p style="margin:0 0 14px;font-family:' . self::F_BODY . ';font-size:14px;line-height:22px;color:' . self::MUTED . ';">' . implode( '<br>', array_map( array( __CLASS__, 'e' ), $tiers ) ) . '</p>';
+			}
+			$box .= self::button( $q['donateUrl'], $d['cta_button'] ?? 'See Donation Tiers', 'blue' );
+			$box .= '</td></tr></table>';
+			$rows .= self::row( $box, null, '8px 32px 28px' );
+		}
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => $c->subject ?? 'Coming Up on the Channel',
+				'preheader' => $c->preheader ?? '',
+				'eyebrow'   => $d['eyebrow'] ?? 'COMING UP ON THE CHANNEL',
+			)
+		);
+	}
+
 	/** Welcome email with the one-time code. */
 	public static function welcome( $sub, $code ) {
 		$rows   = '';

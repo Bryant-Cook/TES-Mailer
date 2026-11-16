@@ -194,6 +194,7 @@ class Admin {
 			'year_in_review' => 'Year in Storm',
 			'sale'           => 'Sale',
 			'sleeves'        => 'Sleeve Report',
+			'recording'      => 'Coming Up on the Channel',
 			'announcement'   => 'Announcement',
 		);
 		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
@@ -368,7 +369,7 @@ class Admin {
 		echo '<h2>Top of email</h2>';
 		self::field( 'Small label above the logo line', 'd[eyebrow]', $d['eyebrow'] ?? '' );
 		self::field( 'Headline', 'd[headline]', $d['headline'] ?? '' );
-		if ( $is_video_digest || in_array( $c->type, array( 'sale', 'sleeves' ), true ) ) {
+		if ( $is_video_digest || in_array( $c->type, array( 'sale', 'sleeves', 'recording' ), true ) ) {
 			self::field( 'Subheadline', 'd[subheadline]', $d['subheadline'] ?? '' );
 		}
 		self::field( 'Intro', 'd[intro]', $d['intro'] ?? '', 'textarea' );
@@ -390,6 +391,13 @@ class Admin {
 				echo '<input type="hidden" name="' . esc_attr( $n . '[id]' ) . '" value="' . esc_attr( $v['id'] ?? '' ) . '"><input type="hidden" name="' . esc_attr( $n . '[deck]' ) . '" value="' . esc_attr( $v['deck'] ?? '' ) . '">';
 				self::product_select( 'Sideboard guide button', $n . '[guide_id]', $v['guide_id'] ?? 0, Settings::get( 'guides_category' ) );
 			}
+		} elseif ( 'recording' === $c->type ) {
+			echo '<p class="description">The deck list is read live from the Recording Queue when the email sends. Subject tokens: {NEXT_DECK} = the first deck in line, {QUEUE_COUNT} = decks in the queue.</p>';
+			echo '<h2>Donation box</h2>';
+			self::field( 'Label', 'd[cta_label]', $d['cta_label'] ?? '' );
+			self::field( 'Title', 'd[cta_title]', $d['cta_title'] ?? '' );
+			self::field( 'Text', 'd[cta_text]', $d['cta_text'] ?? '', 'textarea' );
+			self::field( 'Button label', 'd[cta_button]', $d['cta_button'] ?? '' );
 		} elseif ( 'sleeves' === $c->type ) {
 			echo '<p class="description">Tokens: {YEAR} = the send year. {MAX_SAVE} = the best current bulk discount. The bulk-savings charts read live prices when the email sends.</p>';
 			echo '<h2>Products</h2>';
@@ -417,17 +425,20 @@ class Admin {
 			self::field( 'Button label', 'd[button]', $d['button'] ?? 'Get It Now' );
 		}
 
-		if ( 'sleeves' !== $c->type ) {
+		$no_guides = in_array( $c->type, array( 'sleeves', 'recording' ), true );
+		if ( ! $no_guides ) {
 			echo '<h2>Sideboard guides row</h2>';
 		}
 		if ( $is_video_digest || 'sale' === $c->type ) {
 			self::field( 'Section title', 'd[guides_title]', $d['guides_title'] ?? '' );
 			self::field( 'Section text', 'd[guides_text]', $d['guides_text'] ?? '' );
 		}
-		for ( $i = 0; 'sleeves' !== $c->type && $i < 3; $i++ ) {
+		for ( $i = 0; ! $no_guides && $i < 3; $i++ ) {
 			self::product_select( 'Guide ' . ( $i + 1 ), 'd[guides][' . $i . ']', $d['guides'][ $i ] ?? 0, Settings::get( 'guides_category' ) );
 		}
-		self::review_select( $d['review_id'] ?? 0 );
+		if ( 'recording' !== $c->type ) {
+			self::review_select( $d['review_id'] ?? 0 );
+		}
 		if ( $is_video_digest || 'sale' === $c->type ) {
 			echo '<h2>Featured product</h2>';
 			self::field( 'Label', 'd[product_eyebrow]', $d['product_eyebrow'] ?? 'SHOP THE STORM' );
@@ -496,6 +507,13 @@ class Admin {
 					'guide_id' => absint( $v['guide_id'] ?? 0 ),
 				);
 			}
+		} elseif ( 'recording' === $type ) {
+			$out['subheadline'] = sanitize_text_field( $in['subheadline'] ?? '' );
+			foreach ( array( 'cta_label', 'cta_title', 'cta_button' ) as $k ) {
+				$out[ $k ] = sanitize_text_field( $in[ $k ] ?? '' );
+			}
+			$out['cta_text'] = sanitize_textarea_field( $in['cta_text'] ?? '' );
+			unset( $out['guides'], $out['product_id'], $out['review_id'] );
 		} elseif ( 'sleeves' === $type ) {
 			$out['subheadline']  = sanitize_text_field( $in['subheadline'] ?? '' );
 			$out['outer_id']     = absint( $in['outer_id'] ?? 0 );
@@ -576,7 +594,7 @@ class Admin {
 				'preheader'    => sanitize_text_field( wp_unslash( $_POST['preheader'] ?? '' ) ),
 				'data'         => self::clean_data( $_POST['d'] ?? array(), $c->type ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 				'scheduled_at' => $send_at ? Campaigns::local_to_utc( str_replace( 'T', ' ', $send_at ) ) : null,
-				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( in_array( $c->type, array( 'newsletter', 'year_in_review', 'sale', 'sleeves' ), true ) ? 'review' : 'draft' ),
+				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( in_array( $c->type, array( 'newsletter', 'year_in_review', 'sale', 'sleeves', 'recording' ), true ) ? 'review' : 'draft' ),
 			)
 		);
 		$c = Campaigns::get( $id );
@@ -1126,6 +1144,15 @@ class Admin {
 				'yearly_subject'       => array( 'Year in Storm subject line', 'text', 'Tokens: {YEAR}, {Year}' ),
 				'yearly_headline'      => array( 'Year in Storm headline', 'text' ),
 				'yearly_intro'         => array( 'Year in Storm intro text', 'textarea' ),
+			),
+			'Recording Queue email' => array(
+				'recording_enabled'    => array( 'Send "Coming Up on the Channel" twice a month', 'checkbox' ),
+				'recording_days'       => array( 'Send on these days of the month', 'text', 'Comma-separated. Default: 8,22. Sends at the newsletter send time.' ),
+				'recording_auto_send'  => array( 'Schedule automatically (no approval)', 'checkbox', 'Off: each email waits in Campaigns for you to approve it. You get a Mac push either way.' ),
+				'recording_lead_days'  => array( 'Build each email this many days ahead', 'number', 'Default: 3.' ),
+				'recording_count'      => array( 'Decks shown in the email', 'number', 'Default: 8. The rest are counted as "more in the queue".' ),
+				'recording_capacity'   => array( 'Decks you record per month', 'number', 'Set this to show "Only X recording slots left this month." 0 hides that line.' ),
+				'recording_product_id' => array( 'Donation deck product ID', 'number', 'Default: 256285 (YouTube Donation Decks). New orders add a "details pending" row to the queue.' ),
 			),
 			'Sleeve Report (quarterly)' => array(
 				'sleeves_enabled'   => array( 'Send the Sleeve Report every year', 'checkbox', 'Unchecking this unschedules every upcoming Sleeve Report. Checking it again puts them back.' ),

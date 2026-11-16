@@ -72,7 +72,22 @@ class Campaigns {
 	 * {YEAR} = the send year, {MAX_SAVE} = the best current bulk discount on the sleeves.
 	 */
 	public static function fill( $c, $text ) {
-		if ( ! $c || 'sleeves' !== $c->type || false === strpos( (string) $text, '{' ) ) {
+		if ( ! $c || false === strpos( (string) $text, '{' ) ) {
+			return (string) $text;
+		}
+		if ( 'recording' === $c->type ) {
+			// {NEXT_DECK} = first deck in the queue when the email sends. {QUEUE_COUNT} = decks queued.
+			$q    = Recording::public_data();
+			$next = $q['upcoming'][0] ?? null;
+			return strtr(
+				(string) $text,
+				array(
+					'{NEXT_DECK}'   => $next ? trim( $next['format'] . ' ' . $next['deck'] ) : 'new decks',
+					'{QUEUE_COUNT}' => (string) ( count( $q['upcoming'] ) + (int) $q['pending'] ),
+				)
+			);
+		}
+		if ( 'sleeves' !== $c->type ) {
 			return (string) $text;
 		}
 		static $max = null;
@@ -102,6 +117,9 @@ class Campaigns {
 		}
 		if ( 'sleeves' === $c->type ) {
 			return Templates::sleeves( $c->d, $c );
+		}
+		if ( 'recording' === $c->type ) {
+			return Templates::recording( $c->d, $c );
 		}
 		return Templates::newsletter( $c->d, $c );
 	}

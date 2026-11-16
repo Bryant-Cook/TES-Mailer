@@ -177,10 +177,103 @@
 		setTimeout(send, 1500); // Logged-in customers arrive with the email filled in.
 	}
 
+	/* Recording Queue page: built from the live REST feed, so the cached page is never stale. */
+	function el(tag, cls, text) {
+		var n = document.createElement(tag);
+		if (cls) { n.className = cls; }
+		if (text) { n.textContent = text; }
+		return n;
+	}
+	function link(href, cls, text) {
+		var a = el('a', cls, text);
+		a.href = href;
+		if (!/theepicstorm\.com/.test(href)) { a.target = '_blank'; a.rel = 'noopener'; }
+		return a;
+	}
+	function queueItem(r) {
+		var li = el('li', 'tes-queue-item border-color-quaternary-2');
+		var tags = el('p', 'tes-queue-tags');
+		if (r.format) { tags.appendChild(el('span', 'tes-queue-tag', r.format)); }
+		if (r.status === 'up_next') { tags.appendChild(el('span', 'tes-queue-tag tes-queue-tag--next', 'Recording next')); }
+		if (r.status === 'recorded') { tags.appendChild(el('span', 'tes-queue-tag tes-queue-tag--next', 'Recorded, coming soon')); }
+		if (r.donation) { tags.appendChild(el('span', 'tes-queue-tag tes-queue-tag--donation', 'Donation deck')); }
+		li.appendChild(tags);
+		li.appendChild(el('h3', 'tes-queue-deck font-header-stack', r.deck));
+		var meta = [];
+		if (r.credit) { meta.push('Deck by ' + r.credit); }
+		if (r.donor) { meta.push('Donated by ' + r.donor); }
+		if (meta.length) { li.appendChild(el('p', 'tes-queue-meta', meta.join(' · '))); }
+		if (r.decklist) { li.appendChild(link(r.decklist, 'btn tes-mailer-btn bg-color-tertiary-1 color-white font-header-stack text-uppercase tes-queue-btn', 'View decklist')); }
+		return li;
+	}
+	function renderQueue(box, data) {
+		box.textContent = '';
+		box.setAttribute('aria-busy', 'false');
+		box.appendChild(el('h2', 'tes-queue-heading font-header-stack color-primary-1', 'Coming Up on the Channel'));
+		if (data.slotsLeft !== null && data.slotsLeft !== undefined) {
+			box.appendChild(el('p', 'tes-queue-slots', 'Only ' + data.slotsLeft + ' recording ' + (data.slotsLeft === 1 ? 'slot' : 'slots') + ' left this month.'));
+		}
+		if (data.upcoming.length) {
+			var ol = el('ol', 'tes-queue-list');
+			data.upcoming.forEach(function (r) { ol.appendChild(queueItem(r)); });
+			box.appendChild(ol);
+		} else {
+			box.appendChild(el('p', 'tes-queue-empty', 'The queue is empty right now. Yours could be next.'));
+		}
+		if (data.pending) {
+			box.appendChild(el('p', 'tes-queue-pending', 'Plus ' + data.pending + ' donation ' + (data.pending === 1 ? 'deck' : 'decks') + ' waiting on details.'));
+		}
+		var recent = data.recent.filter(function (r) { return r.video && r.thumb; });
+		if (recent.length) {
+			box.appendChild(el('h2', 'tes-queue-heading font-header-stack color-primary-1', 'Recently Recorded'));
+			var ul = el('ul', 'tes-queue-videos');
+			recent.forEach(function (r) {
+				var li = el('li', 'tes-queue-video');
+				var a = link(r.video, 'tes-queue-video-link');
+				var img = el('img', 'tes-queue-thumb');
+				img.src = r.thumb;
+				img.alt = 'Watch ' + [r.format, r.deck].filter(Boolean).join(' ');
+				img.loading = 'lazy';
+				a.appendChild(img);
+				a.appendChild(el('span', 'tes-queue-video-title font-header-stack', [r.format, r.deck].filter(Boolean).join(' ')));
+				li.appendChild(a);
+				if (r.donor) { li.appendChild(el('p', 'tes-queue-meta', 'Donated by ' + r.donor)); }
+				ul.appendChild(li);
+			});
+			box.appendChild(ul);
+		}
+		if (data.donateUrl) {
+			var cta = el('aside', 'tes-queue-cta');
+			cta.appendChild(el('h2', 'tes-queue-heading font-header-stack color-primary-1', 'Want Your Deck on the Channel?'));
+			cta.appendChild(el('p', '', 'Donate a deck and Bryant will play it on the channel. It is the best way to see your brew in action, and it supports the channel too.'));
+			if (data.tiers.length) {
+				var tl = el('ul', 'tes-queue-tiers');
+				data.tiers.forEach(function (t) {
+					tl.appendChild(el('li', '', t.price > 0 ? t.name + ': $' + t.price.toFixed(2) : t.name));
+				});
+				cta.appendChild(tl);
+			}
+			cta.appendChild(link(data.donateUrl, 'btn tes-mailer-btn bg-color-tertiary-1 color-white font-header-stack text-uppercase', 'See donation tiers'));
+			box.appendChild(cta);
+		}
+	}
+	function setupQueue() {
+		document.querySelectorAll('[data-tes-queue]').forEach(function (box) {
+			fetch(box.getAttribute('data-tes-queue'), { credentials: 'omit' })
+				.then(function (r) { return r.json(); })
+				.then(function (data) { renderQueue(box, data); })
+				.catch(function () {
+					box.setAttribute('aria-busy', 'false');
+					box.textContent = 'The recording queue could not load. Please refresh the page.';
+				});
+		});
+	}
+
 	function init() {
 		document.querySelectorAll('form[data-tes-mailer]').forEach(setupForm);
 		setupPopup();
 		setupCapture();
+		setupQueue();
 	}
 
 	if (document.readyState === 'loading') {

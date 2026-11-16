@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class DB {
 
-	const VERSION = '1.1.0';
+	const VERSION = '1.3.0';
 
 	public static function table( $name ) {
 		global $wpdb;
@@ -65,7 +65,7 @@ class DB {
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			type varchar(30) NOT NULL DEFAULT 'newsletter',
 			status varchar(20) NOT NULL DEFAULT 'draft',
-			period varchar(7) NOT NULL DEFAULT '',
+			period varchar(20) NOT NULL DEFAULT '',
 			subject varchar(255) NOT NULL DEFAULT '',
 			preheader varchar(255) NOT NULL DEFAULT '',
 			data longtext NULL,
@@ -146,6 +146,34 @@ class DB {
 			PRIMARY KEY  (id),
 			KEY kind_ref_type (kind,ref_id,type),
 			KEY created_at (created_at)
+			) {$c};"
+		);
+
+		// Recording queue: decks waiting to be played on the channel (see class-recording.php).
+		// Status values: up_next, queued, recorded, published.
+		$rec = self::table( 'recording' );
+		dbDelta(
+			"CREATE TABLE {$rec} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			position int(10) unsigned NOT NULL DEFAULT 0,
+			status varchar(20) NOT NULL DEFAULT 'queued',
+			format varchar(30) NOT NULL DEFAULT '',
+			deck varchar(150) NOT NULL DEFAULT '',
+			credit varchar(100) NOT NULL DEFAULT '',
+			credit_url varchar(255) NOT NULL DEFAULT '',
+			is_donation tinyint(1) unsigned NOT NULL DEFAULT 0,
+			donor varchar(100) NOT NULL DEFAULT '',
+			show_donor tinyint(1) unsigned NOT NULL DEFAULT 1,
+			decklist_url varchar(500) NOT NULL DEFAULT '',
+			video_url varchar(255) NOT NULL DEFAULT '',
+			notes text NULL,
+			order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			updated_at datetime NOT NULL,
+			published_at datetime DEFAULT NULL,
+			PRIMARY KEY  (id),
+			KEY status_position (status,position),
+			KEY order_id (order_id)
 			) {$c};"
 		);
 
