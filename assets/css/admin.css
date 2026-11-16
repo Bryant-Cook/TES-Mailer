@@ -29,3 +29,9 @@
 .tes-search { margin: 8px 0 12px; }
 @media (max-width: 1100px) { .tes-editor { grid-template-columns: 1fr; } .tes-preview { position: static; } }
 .tes-table th.tes-group { background: #f0f0f1; font-weight: 600; padding-top: 10px; }
+.tes-rec-table .tes-drag-handle { cursor: grab; font-size: 18px; color: #8c8f94; padding: 0 4px; vertical-align: middle; }
+.tes-rec-table tr.tes-rec-row { background: #fff; }
+.tes-rec-table tr.ui-sortable-helper { box-shadow: 0 4px 14px rgba(0,0,0,.18); display: table; }
+.tes-rec-table tr.ui-sortable-placeholder { visibility: visible !important; background: #f0f6fc; outline: 2px dashed #72aee6; }
+.tes-rec-table .is-saving { opacity: .6; }
+#tes-rec-saved { font-weight: 600; margin-left: 6px; }

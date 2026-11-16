@@ -714,7 +714,7 @@ class Templates {
 		$out .= '<p style="margin:0 0 6px;">' . $pills . '</p>';
 		$out .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:19px;line-height:25px;color:#ffffff;">' . self::e( $r['deck'] ) . '</p>';
 		if ( $meta ) {
-			$out .= '<p style="margin:0 0 10px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">' . self::e( implode( ' · ', $meta ) ) . '</p>';
+			$out .= '<p style="margin:0 0 10px;font-family:' . self::F_BODY . ';font-size:14px;font-style:italic;color:' . self::MUTED . ';">' . self::e( implode( ' · ', $meta ) ) . '</p>';
 		}
 		if ( $r['decklist'] ) {
 			$out .= self::button( $r['decklist'], 'View Decklist', 'blue', false, true );

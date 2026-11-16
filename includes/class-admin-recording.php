@@ -18,6 +18,8 @@ class Admin_Recording {
 
 	public static function hooks() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_action( 'wp_ajax_tes_mailer_rec_order', array( __CLASS__, 'ajax_order' ) );
 		foreach ( array( 'rec_save', 'rec_paste', 'rec_action', 'rec_page' ) as $a ) {
 			add_action( 'admin_post_tes_mailer_' . $a, array( __CLASS__, 'handle_' . $a ) );
 		}
@@ -25,6 +27,35 @@ class Admin_Recording {
 
 	public static function menu() {
 		add_submenu_page( 'tes-mailer', 'Recording Queue', 'Recording Queue', self::CAP, self::PAGE, array( __CLASS__, 'page' ), 2 );
+	}
+
+	/** Drag-and-drop ordering (jQuery UI Sortable ships with WordPress). */
+	public static function assets( $hook ) {
+		if ( false === strpos( (string) $hook, self::PAGE ) ) {
+			return;
+		}
+		wp_enqueue_script( 'jquery-ui-sortable' );
+		$cfg = wp_json_encode(
+			array(
+				'url'   => admin_url( 'admin-ajax.php' ),
+				'nonce' => wp_create_nonce( 'tes_mailer_rec_order' ),
+			)
+		);
+		wp_add_inline_script(
+			'jquery-ui-sortable',
+			'jQuery(function($){var cfg=' . $cfg . ';$(".tes-rec-group").sortable({items:"> tr.tes-rec-row",handle:".tes-drag-handle",axis:"y",helper:function(e,tr){var c=tr.children(),h=tr.clone();h.children().each(function(i){$(this).width(c.eq(i).width());});return h;},update:function(){var g=$(this),ids=g.children("tr.tes-rec-row").map(function(){return $(this).data("id");}).get();g.addClass("is-saving");$.post(cfg.url,{action:"tes_mailer_rec_order",nonce:cfg.nonce,ids:ids}).always(function(){g.removeClass("is-saving");}).done(function(r){$("#tes-rec-saved").text(r&&r.success?"Order saved.":"Could not save the order. Refresh and try again.");});}});});'
+		);
+	}
+
+	/** Save the order of one status group after a drag. */
+	public static function ajax_order() {
+		check_ajax_referer( 'tes_mailer_rec_order', 'nonce' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		$ids = array_values( array_filter( array_map( 'absint', (array) ( $_POST['ids'] ?? array() ) ) ) );
+		Recording::reorder( $ids );
+		wp_send_json_success();
 	}
 
 	private static function guard( $action ) {
@@ -84,15 +115,17 @@ class Admin_Recording {
 
 	private static function queue_table() {
 		$rows = Recording::rows();
-		echo '<table class="widefat striped tes-table"><thead><tr><th>Order</th><th>Deck</th><th>Credit</th><th>Status</th><th>Links</th><th>Actions</th></tr></thead><tbody>';
+		echo '<p class="description">Drag a deck by its ⠿ handle to reorder it within its group. The order saves when you drop it. The ↑ ↓ buttons do the same from the keyboard. <span id="tes-rec-saved" role="status" aria-live="polite"></span></p>';
+		echo '<table class="widefat tes-table tes-rec-table"><thead><tr><th>Order</th><th>Deck</th><th>Credit</th><th>Status</th><th>Links</th><th>Actions</th></tr></thead>';
 		if ( ! $rows ) {
-			echo '<tr><td colspan="6">The queue is empty. Add a deck or paste a few lines below.</td></tr>';
+			echo '<tbody><tr><td colspan="6">The queue is empty. Add a deck or paste a few lines below.</td></tr></tbody>';
 		}
 		$status = '';
 		foreach ( $rows as $r ) {
 			if ( $r->status !== $status ) {
+				echo $status ? '</tbody>' : '';
 				$status = $r->status;
-				echo '<tr><th colspan="6" class="tes-group">' . esc_html( Recording::STATUSES[ $status ] ) . '</th></tr>';
+				echo '<tbody class="' . ( 'published' === $status ? '' : 'tes-rec-group' ) . '" data-status="' . esc_attr( $status ) . '"><tr><th colspan="6" class="tes-group">' . esc_html( Recording::STATUSES[ $status ] ) . '</th></tr>';
 			}
 			$credit = array();
 			if ( $r->credit ) {
@@ -101,8 +134,9 @@ class Admin_Recording {
 			if ( $r->is_donation ) {
 				$credit[] = 'Donation' . ( $r->donor ? ' from ' . $r->donor : '' ) . ( $r->show_donor ? '' : ' (name hidden)' );
 			}
-			echo '<tr><td>';
+			echo '<tr class="tes-rec-row" data-id="' . (int) $r->id . '"><td class="tes-rec-order">';
 			if ( 'published' !== $r->status ) {
+				echo '<span class="tes-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span> ';
 				foreach ( array( 'up' => '↑', 'down' => '↓' ) as $dir => $arrow ) {
 					self::inline_action( $r->id, $dir, $arrow, 'Move ' . $r->deck . ' ' . $dir );
 				}
@@ -122,7 +156,7 @@ class Admin_Recording {
 			self::inline_action( $r->id, 'delete', 'Delete', 'Delete ' . $r->deck, true );
 			echo '</td></tr>';
 		}
-		echo '</tbody></table>';
+		echo ( $rows ? '</tbody>' : '' ) . '</table>';
 	}
 
 	private static function inline_action( $id, $do, $label, $aria, $danger = false ) {

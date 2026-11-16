@@ -144,6 +144,21 @@ class Recording {
 		}
 	}
 
+	/** Save a new order: positions follow the order of the IDs given (one status group). */
+	public static function reorder( array $ids ) {
+		global $wpdb;
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+		if ( ! $ids ) {
+			return;
+		}
+		// Keep the group's existing position range, so other groups are untouched.
+		$in        = implode( ',', $ids );
+		$positions = $wpdb->get_col( 'SELECT position FROM ' . self::t() . " WHERE id IN ({$in}) ORDER BY position ASC" ); // phpcs:ignore WordPress.DB.PreparedSQL -- IDs cast to int.
+		foreach ( $ids as $i => $id ) {
+			$wpdb->update( self::t(), array( 'position' => (int) ( $positions[ $i ] ?? $i ) ), array( 'id' => $id ) );
+		}
+	}
+
 	/* ------------------------------------------------------------------
 	 * Paste box: turn lines like Bryant's notes into rows
 	 * ------------------------------------------------------------------ */
