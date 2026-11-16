@@ -153,4 +153,95 @@ class Products {
 		}
 		return array_unique( $ids );
 	}
+
+	/**
+	 * Unique past buyers of a specific product (from completed/processing orders).
+	 *
+	 * @param int $product_id WooCommerce Product ID.
+	 * @return array<string, array{email:string, first_name:string, last_name:string, user_id:int}>
+	 */
+	public static function buyers_of( $product_id ) {
+		global $wpdb;
+		$product_id = (int) $product_id;
+		if ( $product_id <= 0 || ! function_exists( 'wc_get_order' ) ) {
+			return array();
+		}
+		$lookup    = $wpdb->prefix . 'wc_order_product_lookup';
+		$order_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT order_id FROM {$lookup} WHERE product_id = %d ORDER BY order_id DESC",
+				$product_id
+			)
+		);
+		$buyers = array();
+		foreach ( $order_ids as $oid ) {
+			$order = wc_get_order( (int) $oid );
+			if ( ! $order || ! in_array( $order->get_status(), array( 'completed', 'processing' ), true ) ) {
+				continue;
+			}
+			$email = Subscribers::normalize( $order->get_billing_email() );
+			if ( ! $email || isset( $buyers[ $email ] ) ) {
+				continue;
+			}
+			$buyers[ $email ] = array(
+				'email'      => $email,
+				'first_name' => (string) $order->get_billing_first_name(),
+				'last_name'  => (string) $order->get_billing_last_name(),
+				'user_id'    => (int) $order->get_customer_id(),
+			);
+		}
+		return $buyers;
+	}
+
+	/** True when an email has bought a specific product since a UTC datetime string. */
+	public static function bought_since( $email, $product_id, $utc_since ) {
+		if ( ! $email || ! $product_id || ! $utc_since || ! function_exists( 'wc_get_orders' ) ) {
+			return false;
+		}
+		$orders = wc_get_orders(
+			array(
+				'billing_email' => $email,
+				'date_created'  => '>=' . strtotime( $utc_since . ' UTC' ),
+				'status'        => array( 'completed', 'processing', 'on-hold' ),
+				'limit'         => 10,
+			)
+		);
+		foreach ( $orders as $o ) {
+			foreach ( $o->get_items() as $item ) {
+				if ( (int) $item->get_product_id() === (int) $product_id ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Normalized version rows for a Sideboard Guide product (newest first).
+	 *
+	 * @param int $product_id WooCommerce Product ID.
+	 * @return array<int, array{version_name:string, date_updated:string, pdf_url:string}>
+	 */
+	public static function guide_versions( $product_id ) {
+		$product_id = (int) $product_id;
+		if ( $product_id <= 0 ) {
+			return array();
+		}
+		if ( function_exists( 'tes_get_sideboard_guide_versions' ) ) {
+			return tes_get_sideboard_guide_versions( $product_id );
+		}
+		$count = (int) get_post_meta( $product_id, 'sideboard_guide_versions', true );
+		$out   = array();
+		for ( $i = 0; $i < $count; $i++ ) {
+			$vn = trim( (string) get_post_meta( $product_id, "sideboard_guide_versions_{$i}_version_name", true ) );
+			if ( '' !== $vn ) {
+				$out[] = array(
+					'version_name' => $vn,
+					'date_updated' => trim( (string) get_post_meta( $product_id, "sideboard_guide_versions_{$i}_date_updated", true ) ),
+					'pdf_url'      => '',
+				);
+			}
+		}
+		return $out;
+	}
 }

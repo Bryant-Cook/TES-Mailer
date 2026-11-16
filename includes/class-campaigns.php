@@ -72,6 +72,9 @@ class Campaigns {
 		if ( 'announcement' === $c->type ) {
 			return Templates::announcement( $c->d, $c );
 		}
+		if ( 'sale' === $c->type ) {
+			return Templates::sale( $c->d, $c );
+		}
 		return Templates::newsletter( $c->d, $c );
 	}
 
@@ -80,6 +83,14 @@ class Campaigns {
 		$day  = max( 1, min( 28, (int) Settings::get( 'newsletter_send_day' ) ) );
 		$time = preg_match( '/^\d{1,2}:\d{2}$/', Settings::get( 'newsletter_send_time' ) ) ? Settings::get( 'newsletter_send_time' ) : '10:00';
 		$dt   = new \DateTimeImmutable( sprintf( '%s-%02d %s:00', $period, $day, $time ), Settings::tz() );
+		return $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+	}
+
+	/** The local send time for a Year in Storm recap ("2026" -> Dec 28 at 10:00am), as a UTC DATETIME string. */
+	public static function planned_yearly_send_utc( $year ) {
+		$day  = max( 1, min( 31, (int) Settings::get( 'yearly_send_day' ) ) );
+		$time = preg_match( '/^\d{1,2}:\d{2}$/', Settings::get( 'newsletter_send_time' ) ) ? Settings::get( 'newsletter_send_time' ) : '10:00';
+		$dt   = new \DateTimeImmutable( sprintf( '%d-12-%02d %s:00', (int) $year, $day, $time ), Settings::tz() );
 		return $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
 	}
 

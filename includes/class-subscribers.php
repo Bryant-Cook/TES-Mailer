@@ -149,7 +149,7 @@ class Subscribers {
 				'unsubscribed_at' => DB::now(),
 			)
 		);
-		Queue::cancel_for_email( $sub->email, array( 'campaign', 'post_purchase', 'abandoned', 'welcome' ) );
+		Queue::cancel_for_email( $sub->email, array( 'campaign', 'post_purchase', 'abandoned', 'welcome', 'coupon_reminder', 'guide_update' ) );
 		do_action( 'tes_mailer_unsubscribed', $sub, $reason );
 		return true;
 	}

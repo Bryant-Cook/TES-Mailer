@@ -26,17 +26,42 @@ class CLI {
 	}
 
 	/**
-	 * Build a newsletter draft now.
+	 * Build a newsletter, Year in Storm, or Black Friday Sale draft now.
 	 *
 	 * ## OPTIONS
 	 *
 	 * [--period=<YYYY-MM>]
-	 * : Month the newsletter is for. Default: next month.
+	 * : Month the newsletter is for (or year for --yearly). Default: next month.
+	 *
+	 * [--yearly]
+	 * : Build the annual "Year in Storm" wrap-up (Top 5 videos of the year).
+	 *
+	 * [--sale]
+	 * : Build a Black Friday / Holiday Sale draft (25% off with STORM25SAVE).
 	 *
 	 * [--force]
 	 * : Rebuild the draft even if one exists.
 	 */
 	public function generate( $args, $assoc ) {
+		if ( isset( $assoc['sale'] ) ) {
+			$id = Generator::create_sale_draft();
+			$c  = Campaigns::get( $id );
+			\WP_CLI::success( sprintf( 'Sale Campaign %d (%s): %s', $id, $c->status, $c->subject ) );
+			return;
+		}
+		if ( isset( $assoc['yearly'] ) ) {
+			$year = $assoc['period'] ?? wp_date( 'Y' );
+			$res  = Generator::generate_yearly( $year, isset( $assoc['force'] ) );
+			if ( is_wp_error( $res ) ) {
+				\WP_CLI::error( $res->get_error_message() );
+			}
+			$c = Campaigns::get( $res );
+			\WP_CLI::success( sprintf( 'Year in Storm Campaign %d (%s): %s', $res, $c->status, $c->subject ) );
+			foreach ( $c->d['videos'] ?? array() as $i => $v ) {
+				\WP_CLI::log( sprintf( '#%d %s | %s views | deck: %s | guide: %s', $i + 1, $v['title'], number_format( $v['views'] ), $v['deck'] ?: '-', $v['guide_id'] ? get_the_title( $v['guide_id'] ) : '-' ) );
+			}
+			return;
+		}
 		$period = $assoc['period'] ?? Generator::next_period();
 		$res    = Generator::generate( $period, isset( $assoc['force'] ) );
 		if ( is_wp_error( $res ) ) {
@@ -104,6 +129,17 @@ class CLI {
 		} elseif ( 'welcome' === $what ) {
 			$subject = '[TEST] ' . Settings::get( 'welcome_subject' );
 			$html    = Templates::personalize( Templates::welcome( $sub, 'STORM-TEST01' ), $sub );
+		} elseif ( 'coupon_reminder' === $what ) {
+			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'coupon_reminder_subject' ), $sub );
+			$html    = Templates::personalize( Templates::coupon_reminder( $sub, 'STORM-TEST01', time() + 5 * DAY_IN_SECONDS ), $sub );
+		} elseif ( 'guide_update' === $what ) {
+			$guides  = Products::best_sellers( Settings::get( 'guides_category' ), 1 );
+			$pid     = $guides ? $guides[0] : 255182;
+			$vers    = Products::guide_versions( $pid );
+			$ver_str = ! empty( $vers[0]['version_name'] ) ? $vers[0]['version_name'] : wp_date( 'F Y' );
+			$deck    = Products::short_name( get_the_title( $pid ) );
+			$subject = '[TEST] ' . Templates::personalize_text( strtr( (string) Settings::get( 'guide_update_subject' ), array( '{deck}' => $deck, '{version}' => $ver_str ) ), $sub );
+			$html    = Templates::personalize( Templates::guide_update( $pid, $ver_str, $to ), $sub );
 		} elseif ( 'abandoned' === $what ) {
 			$items = array();
 			foreach ( Products::best_sellers( Settings::get( 'guides_category' ), 2 ) as $pid ) {

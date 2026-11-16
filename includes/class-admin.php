@@ -15,7 +15,7 @@ class Admin {
 	public static function hooks() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
-		foreach ( array( 'save_campaign', 'preview', 'sub_action', 'add_sub', 'import', 'export', 'settings', 'generate', 'run', 'new_campaign' ) as $a ) {
+		foreach ( array( 'save_campaign', 'preview', 'sub_action', 'add_sub', 'import', 'export', 'settings', 'generate', 'generate_yearly', 'run', 'new_campaign', 'new_sale' ) as $a ) {
 			add_action( 'admin_post_tes_mailer_' . $a, array( __CLASS__, 'handle_' . $a ) );
 		}
 	}
@@ -115,7 +115,13 @@ class Admin {
 		echo '</form>';
 
 		echo '<h2>Automated emails, last 30 days</h2><table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Sent</th><th>Opened</th><th>Clicked</th><th>Orders</th><th>Revenue</th></tr></thead><tbody>';
-		foreach ( array( 'welcome' => 'Welcome + 10% code', 'abandoned' => 'Abandoned checkout', 'post_purchase' => 'Review request' ) as $kind => $label ) {
+		foreach ( array(
+			'welcome'         => 'Welcome + 10% code',
+			'coupon_reminder' => 'Welcome code reminder (Day 25)',
+			'abandoned'       => 'Abandoned checkout',
+			'post_purchase'   => 'Review request',
+			'guide_update'    => 'Sideboard guide update',
+		) as $kind => $label ) {
 			$st = Tracking::stats( $kind );
 			echo '<tr><td>' . esc_html( $label ) . '</td><td>' . (int) $st['sent'] . '</td><td>' . esc_html( $st['opens'] . ' (' . Tracking::pct( $st['opens'], $st['sent'] ) . ')' ) . '</td><td>' . esc_html( $st['clicks'] . ' (' . Tracking::pct( $st['clicks'], $st['sent'] ) . ')' ) . '</td><td>' . (int) $st['orders'] . '</td><td>' . esc_html( wp_strip_all_tags( wc_price( $st['revenue'] ) ) ) . '</td></tr>';
 		}
@@ -182,6 +188,16 @@ class Admin {
 	 * Campaigns
 	 * ------------------------------------------------------------------ */
 
+	private static function type_label( $type ) {
+		$labels = array(
+			'newsletter'     => 'Newsletter',
+			'year_in_review' => 'Year in Storm',
+			'sale'           => 'Sale',
+			'announcement'   => 'Announcement',
+		);
+		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
+	}
+
 	public static function page_campaigns() {
 		$action = sanitize_key( $_GET['action'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
 		if ( 'edit' === $action ) {
@@ -191,12 +207,18 @@ class Admin {
 		echo '<div class="wrap tes-admin"><h1 class="wp-heading-inline">Campaigns</h1> ';
 		echo '<form method="post" action="' . self::post_url( 'new_campaign' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::hidden( 'new_campaign' );
-		echo '<button class="page-title-action">New announcement</button></form>';
+		echo '<button class="page-title-action">New announcement</button></form> ';
+		echo '<form method="post" action="' . self::post_url( 'new_sale' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'new_sale' );
+		echo '<button class="page-title-action">New Black Friday / Sale</button></form> ';
+		echo '<form method="post" action="' . self::post_url( 'generate_yearly' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'generate_yearly' );
+		echo '<button class="page-title-action">Build Year in Storm recap</button></form>';
 		self::notice();
 		echo '<table class="widefat striped tes-table"><thead><tr><th>Subject</th><th>Type</th><th>Status</th><th>Send time</th><th>Sent</th></tr></thead><tbody>';
 		foreach ( Campaigns::all() as $c ) {
 			$url = admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $c->id );
-			echo '<tr><td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $c->subject ?: '(no subject)' ) . '</strong></a></td><td>' . esc_html( ucfirst( $c->type ) ) . '</td><td>' . self::status_badge( $c->status ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $c->started_at ?: $c->scheduled_at ) ) . '</td><td>' . esc_html( $c->total ? "{$c->sent} / {$c->total}" . ( $c->failed ? " ({$c->failed} failed)" : '' ) : '-' ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<tr><td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $c->subject ?: '(no subject)' ) . '</strong></a></td><td>' . esc_html( self::type_label( $c->type ) ) . '</td><td>' . self::status_badge( $c->status ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $c->started_at ?: $c->scheduled_at ) ) . '</td><td>' . esc_html( $c->total ? "{$c->sent} / {$c->total}" . ( $c->failed ? " ({$c->failed} failed)" : '' ) : '-' ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 		echo '</tbody></table></div>';
 	}
@@ -220,6 +242,23 @@ class Admin {
 			)
 		);
 		wp_safe_redirect( admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $id ) );
+		exit;
+	}
+
+	public static function handle_new_sale() {
+		self::guard( 'new_sale' );
+		$id = Generator::create_sale_draft();
+		wp_safe_redirect( admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $id . '&tes_msg=' . rawurlencode( 'Black Friday / Holiday Sale draft created.' ) ) );
+		exit;
+	}
+
+	public static function handle_generate_yearly() {
+		self::guard( 'generate_yearly' );
+		$res = Generator::generate_yearly( wp_date( 'Y' ), true );
+		if ( is_wp_error( $res ) ) {
+			self::back( 'tes-mailer-campaigns', array( 'tes_msg' => $res->get_error_message(), 'tes_err' => 1 ) );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $res . '&tes_msg=' . rawurlencode( 'Year in Storm draft built from YouTube.' ) ) );
 		exit;
 	}
 
@@ -275,7 +314,9 @@ class Admin {
 		$preview = wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_preview&id=' . $c->id ), 'tes_mailer_preview' );
 		$local   = $c->scheduled_at ? Campaigns::utc_to_local( $c->scheduled_at, 'Y-m-d\TH:i' ) : '';
 
-		echo '<div class="wrap tes-admin"><h1>' . esc_html( 'newsletter' === $c->type ? 'Newsletter' : 'Announcement' ) . ' ' . self::status_badge( $c->status ) . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		$is_video_digest = in_array( $c->type, array( 'newsletter', 'year_in_review' ), true );
+
+		echo '<div class="wrap tes-admin"><h1>' . esc_html( self::type_label( $c->type ) ) . ' ' . self::status_badge( $c->status ) . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::notice();
 		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns</a></p>';
 		if ( $c->total ) {
@@ -296,12 +337,12 @@ class Admin {
 		echo '<h2>Top of email</h2>';
 		self::field( 'Small label above the logo line', 'd[eyebrow]', $d['eyebrow'] ?? '' );
 		self::field( 'Headline', 'd[headline]', $d['headline'] ?? '' );
-		if ( 'newsletter' === $c->type ) {
+		if ( $is_video_digest || 'sale' === $c->type ) {
 			self::field( 'Subheadline', 'd[subheadline]', $d['subheadline'] ?? '' );
 		}
 		self::field( 'Intro', 'd[intro]', $d['intro'] ?? '', 'textarea' );
 
-		if ( 'newsletter' === $c->type ) {
+		if ( $is_video_digest ) {
 			foreach ( array_values( $d['videos'] ?? array() ) as $i => $v ) {
 				$n = 'd[videos][' . $i . ']';
 				echo '<h2>Video #' . ( $i + 1 ) . '</h2>';
@@ -318,6 +359,14 @@ class Admin {
 				echo '<input type="hidden" name="' . esc_attr( $n . '[id]' ) . '" value="' . esc_attr( $v['id'] ?? '' ) . '"><input type="hidden" name="' . esc_attr( $n . '[deck]' ) . '" value="' . esc_attr( $v['deck'] ?? '' ) . '">';
 				self::product_select( 'Sideboard guide button', $n . '[guide_id]', $v['guide_id'] ?? 0, Settings::get( 'guides_category' ) );
 			}
+		} elseif ( 'sale' === $c->type ) {
+			echo '<h2>Promo Code Box</h2>';
+			self::field( 'Promo code', 'd[coupon_code]', $d['coupon_code'] ?? Settings::get( 'sale_coupon_code' ) );
+			self::field( 'Label above code', 'd[coupon_label]', $d['coupon_label'] ?? '' );
+			self::field( 'Note below code', 'd[coupon_note]', $d['coupon_note'] ?? '', 'textarea' );
+			self::field( 'Button label', 'd[button]', $d['button'] ?? 'Shop TES Merch — 25% Off' );
+			self::field( 'Button URL', 'd[button_url]', $d['button_url'] ?? Coupons::shop_url(), 'url' );
+			self::field( 'Extra body text (optional)', 'd[body]', $d['body'] ?? '', 'textarea' );
 		} else {
 			self::field( 'Body', 'd[body]', $d['body'] ?? '', 'textarea' );
 			self::product_select( 'Featured product', 'd[product_id]', $d['product_id'] ?? 0 );
@@ -325,7 +374,7 @@ class Admin {
 		}
 
 		echo '<h2>Sideboard guides row</h2>';
-		if ( 'newsletter' === $c->type ) {
+		if ( $is_video_digest || 'sale' === $c->type ) {
 			self::field( 'Section title', 'd[guides_title]', $d['guides_title'] ?? '' );
 			self::field( 'Section text', 'd[guides_text]', $d['guides_text'] ?? '' );
 		}
@@ -333,7 +382,7 @@ class Admin {
 			self::product_select( 'Guide ' . ( $i + 1 ), 'd[guides][' . $i . ']', $d['guides'][ $i ] ?? 0, Settings::get( 'guides_category' ) );
 		}
 		self::review_select( $d['review_id'] ?? 0 );
-		if ( 'newsletter' === $c->type ) {
+		if ( $is_video_digest || 'sale' === $c->type ) {
 			echo '<h2>Featured product</h2>';
 			self::field( 'Label', 'd[product_eyebrow]', $d['product_eyebrow'] ?? 'SHOP THE STORM' );
 			self::product_select( 'Product', 'd[product_id]', $d['product_id'] ?? 0 );
@@ -351,7 +400,7 @@ class Admin {
 				echo '<button class="button button-primary" name="do" value="approve">Approve and schedule</button> ';
 			}
 			echo '<button class="button" name="do" value="send_now" data-confirm="Send this to every subscriber now?">Send now</button> ';
-			if ( 'newsletter' === $c->type ) {
+			if ( $is_video_digest ) {
 				echo '<button class="button" name="do" value="regenerate" data-confirm="Replace this draft with fresh YouTube data?">Rebuild from YouTube</button> ';
 			}
 			echo '<button class="button button-link-delete" name="do" value="delete" data-confirm="Delete this campaign?">Delete</button>';
@@ -378,7 +427,7 @@ class Admin {
 			'review_id' => absint( $in['review_id'] ?? 0 ),
 			'product_id'=> absint( $in['product_id'] ?? 0 ),
 		);
-		if ( 'newsletter' === $type ) {
+		if ( in_array( $type, array( 'newsletter', 'year_in_review' ), true ) ) {
 			$out['subheadline']     = sanitize_text_field( $in['subheadline'] ?? '' );
 			$out['guides_title']    = sanitize_text_field( $in['guides_title'] ?? '' );
 			$out['guides_text']     = sanitize_text_field( $in['guides_text'] ?? '' );
@@ -399,6 +448,18 @@ class Admin {
 					'guide_id' => absint( $v['guide_id'] ?? 0 ),
 				);
 			}
+		} elseif ( 'sale' === $type ) {
+			$out['subheadline']     = sanitize_text_field( $in['subheadline'] ?? '' );
+			$out['coupon_code']     = sanitize_text_field( $in['coupon_code'] ?? '' );
+			$out['coupon_label']    = sanitize_text_field( $in['coupon_label'] ?? '' );
+			$out['coupon_note']     = sanitize_textarea_field( $in['coupon_note'] ?? '' );
+			$out['button']          = sanitize_text_field( $in['button'] ?? '' );
+			$out['button_url']      = esc_url_raw( $in['button_url'] ?? '' );
+			$out['body']            = sanitize_textarea_field( $in['body'] ?? '' );
+			$out['guides_title']    = sanitize_text_field( $in['guides_title'] ?? '' );
+			$out['guides_text']     = sanitize_text_field( $in['guides_text'] ?? '' );
+			$out['product_eyebrow'] = sanitize_text_field( $in['product_eyebrow'] ?? '' );
+			$out['product_text']    = sanitize_textarea_field( $in['product_text'] ?? '' );
 		} else {
 			$out['body']   = sanitize_textarea_field( $in['body'] ?? '' );
 			$out['button'] = sanitize_text_field( $in['button'] ?? '' );
@@ -436,7 +497,7 @@ class Admin {
 			self::back( 'tes-mailer-campaigns', array( 'tes_msg' => 'Campaign deleted.' ) );
 		}
 		if ( 'regenerate' === $do && $c->period ) {
-			$res = Generator::generate( $c->period, true );
+			$res = 'year_in_review' === $c->type ? Generator::generate_yearly( $c->period, true ) : Generator::generate( $c->period, true );
 			$go( is_wp_error( $res ) ? $res->get_error_message() : 'Draft rebuilt from YouTube.', is_wp_error( $res ) );
 		}
 
@@ -448,7 +509,7 @@ class Admin {
 				'preheader'    => sanitize_text_field( wp_unslash( $_POST['preheader'] ?? '' ) ),
 				'data'         => self::clean_data( $_POST['d'] ?? array(), $c->type ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 				'scheduled_at' => $send_at ? Campaigns::local_to_utc( str_replace( 'T', ' ', $send_at ) ) : null,
-				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( 'newsletter' === $c->type ? 'review' : 'draft' ),
+				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( in_array( $c->type, array( 'newsletter', 'year_in_review', 'sale' ), true ) ? 'review' : 'draft' ),
 			)
 		);
 		$c = Campaigns::get( $id );
@@ -681,6 +742,12 @@ class Admin {
 				'featured_product_id'  => array( 'Featured product ID', 'number', 'Default: Mini-Token Combo Pack.' ),
 				'featured_product_text'=> array( 'Featured product blurb', 'textarea', 'Blank = the product short description.' ),
 				'yt_api_key'           => array( 'YouTube API key (blank = theme key)', 'password' ),
+				'yearly_enabled'       => array( 'Build the annual "Year in Storm" recap in December', 'checkbox' ),
+				'yearly_gen_day'       => array( 'Build Year in Storm draft on December day', 'number', 'Default: 20 (December 20).' ),
+				'yearly_send_day'      => array( 'Planned Year in Storm send on December day', 'number', 'Default: 28 (December 28).' ),
+				'yearly_subject'       => array( 'Year in Storm subject line', 'text', 'Tokens: {YEAR}, {Year}' ),
+				'yearly_headline'      => array( 'Year in Storm headline', 'text' ),
+				'yearly_intro'         => array( 'Year in Storm intro text', 'textarea' ),
 			),
 			'Welcome and 10% popup' => array(
 				'welcome_enabled'    => array( 'Send the welcome email', 'checkbox' ),
@@ -693,6 +760,9 @@ class Admin {
 				'coupon_first_order' => array( 'Code works on a first order only', 'checkbox' ),
 				'coupon_categories'  => array( 'Code works on these categories (slugs)', 'text', 'Comma-separated. Default: merchandise.' ),
 				'coupon_exclude_categories' => array( 'Code never works on these categories (slugs)', 'text', 'Comma-separated. Default: sideboard-guides.' ),
+				'coupon_reminder_enabled'   => array( 'Send a reminder before the welcome code expires', 'checkbox' ),
+				'coupon_reminder_days_left' => array( 'Send reminder when N days are left', 'number', 'Default: 5 (Day 25 on a 30-day code).' ),
+				'coupon_reminder_subject'   => array( 'Welcome code reminder subject', 'text' ),
 				'popup_enabled'      => array( 'Show the popup to first-time visitors', 'checkbox' ),
 				'popup_delay'        => array( 'Show after (seconds)', 'number' ),
 				'popup_scroll'       => array( 'Or after scrolling (%)', 'number' ),
@@ -713,6 +783,11 @@ class Admin {
 				'checkout_optin_enabled' => array( 'Show the newsletter checkbox at checkout', 'checkbox' ),
 				'checkout_optin_label'   => array( 'Checkbox text', 'text' ),
 				'guide_announce_enabled' => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),
+				'guide_update_enabled'   => array( 'Email past buyers when a new version is added to a sideboard guide', 'checkbox' ),
+				'guide_update_subject'   => array( 'Sideboard guide update subject', 'text', 'Tokens: {deck}, {version}, {first_name}' ),
+				'sale_coupon_code'       => array( 'Black Friday / Holiday promo code', 'text', 'Default: STORM25SAVE.' ),
+				'sale_coupon_percent'    => array( 'Black Friday / Holiday discount (%)', 'number', 'Default: 25.' ),
+				'sale_end_label'         => array( 'Black Friday / Holiday sale end date label', 'text', 'Default: December 31.' ),
 			),
 			'Advanced'              => array(
 				'bounce_email' => array( 'Bounce address (Return-Path)', 'email', 'A mailbox only for bounces, for example bounces@theepicstorm.com.' ),

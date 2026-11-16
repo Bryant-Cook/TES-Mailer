@@ -84,6 +84,83 @@ class Coupons {
 		return count( $ids );
 	}
 
+	/**
+	 * Return the expiration timestamp of a welcome coupon if it is still valid and unused, or 0.
+	 */
+	public static function active_welcome_expires( $code ) {
+		if ( ! $code || ! function_exists( 'wc_get_coupon_id_by_code' ) ) {
+			return 0;
+		}
+		$id = wc_get_coupon_id_by_code( $code );
+		if ( ! $id ) {
+			return 0;
+		}
+		$c = new \WC_Coupon( $id );
+		if ( ! $c->get_id() || (int) $c->get_usage_count() > 0 ) {
+			return 0;
+		}
+		$dt = $c->get_date_expires();
+		$ts = $dt ? $dt->getTimestamp() : 0;
+		return ( $ts > time() ) ? $ts : 0;
+	}
+
+	/**
+	 * Queue a Day-25 reminder (5 days before expiry) for subscribers whose welcome
+	 * code has not been used yet and who still have not placed a first order.
+	 */
+	public static function scan_reminders() {
+		if ( ! Settings::get( 'coupon_reminder_enabled' ) ) {
+			return 0;
+		}
+		global $wpdb;
+		$subs      = DB::table( 'subscribers' );
+		$now       = time();
+		$days_left = max( 1, (int) Settings::get( 'coupon_reminder_days_left' ) );
+		$window    = $now + $days_left * DAY_IN_SECONDS;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT s.id, s.email, s.coupon_code, CAST(e.meta_value AS UNSIGNED) AS expires_ts
+				FROM {$subs} s
+				INNER JOIN {$wpdb->posts} p ON p.post_type = 'shop_coupon' AND p.post_status = 'publish' AND p.post_title = s.coupon_code
+				INNER JOIN {$wpdb->postmeta} e ON e.post_id = p.ID AND e.meta_key = 'date_expires'
+				LEFT JOIN {$wpdb->postmeta} u ON u.post_id = p.ID AND u.meta_key = 'usage_count'
+				WHERE s.status = 'subscribed'
+				  AND s.coupon_code <> ''
+				  AND CAST(e.meta_value AS UNSIGNED) > %d
+				  AND CAST(e.meta_value AS UNSIGNED) <= %d
+				  AND COALESCE(CAST(u.meta_value AS UNSIGNED), 0) = 0
+				LIMIT 100",
+				$now,
+				$window
+			)
+		);
+
+		$queued = 0;
+		foreach ( $rows as $r ) {
+			if ( self::is_past_customer( $r->email ) ) {
+				continue;
+			}
+			$ok = Queue::enqueue(
+				'coupon_reminder',
+				$r->email,
+				array(
+					'ref_id'        => (int) $r->id,
+					'subscriber_id' => (int) $r->id,
+					'priority'      => 3,
+					'payload'       => array(
+						'code'    => $r->coupon_code,
+						'expires' => (int) $r->expires_ts,
+					),
+				)
+			);
+			if ( $ok ) {
+				++$queued;
+			}
+		}
+		return $queued;
+	}
+
 	/** Product category IDs from a comma-separated list of slugs. */
 	public static function term_ids( $slugs ) {
 		$ids = array();

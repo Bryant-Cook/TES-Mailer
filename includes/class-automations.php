@@ -10,6 +10,9 @@ defined( 'ABSPATH' ) || exit;
 
 class Automations {
 
+	/** @var array<int, string[]> Pre-save version names keyed by product ID. */
+	private static $version_snapshots = array();
+
 	public static function hooks() {
 		if ( Settings::get( 'checkout_optin_enabled' ) ) {
 			add_action( 'woocommerce_review_order_before_submit', array( __CLASS__, 'optin_field' ) );
@@ -18,6 +21,12 @@ class Automations {
 		add_action( 'woocommerce_order_status_completed', array( __CLASS__, 'queue_post_purchase' ) );
 		add_action( 'woocommerce_order_status_processing', array( __CLASS__, 'queue_post_purchase' ) );
 		add_action( 'transition_post_status', array( __CLASS__, 'guide_published' ), 10, 3 );
+
+		// Snapshot existing Sideboard Guide versions before ACF/WooCommerce save, then check for a newly added version row after.
+		add_action( 'pre_post_update', array( __CLASS__, 'snapshot_guide_versions' ), 5 );
+		add_action( 'acf/save_post', array( __CLASS__, 'snapshot_guide_versions' ), 5 );
+		add_action( 'acf/save_post', array( __CLASS__, 'maybe_queue_guide_update' ), 30 );
+		add_action( 'woocommerce_process_product_meta', array( __CLASS__, 'maybe_queue_guide_update' ), 105 );
 
 		if ( Settings::get( 'style_wc_emails' ) ) {
 			WC_Emails::hooks();
@@ -111,5 +120,120 @@ class Automations {
 		);
 		Notify::push( sprintf( 'New sideboard guide published (%s). An announcement email draft is ready in TES Mailer.', $name ) );
 		return $id;
+	}
+
+	/* Sideboard guide version update -> email past buyers ----------------- */
+
+	/** Capture version names on a Sideboard Guide before ACF overwrites postmeta. */
+	public static function snapshot_guide_versions( $post_id ) {
+		$post_id = is_numeric( $post_id ) ? (int) $post_id : 0;
+		if ( $post_id <= 0 || isset( self::$version_snapshots[ $post_id ] ) || 'product' !== get_post_type( $post_id ) ) {
+			return;
+		}
+		$saved = get_post_meta( $post_id, '_tes_mailer_guide_versions', true );
+		$names = is_array( $saved ) ? $saved : array();
+		foreach ( Products::guide_versions( $post_id ) as $v ) {
+			if ( ! empty( $v['version_name'] ) ) {
+				$names[] = strtolower( trim( $v['version_name'] ) );
+			}
+		}
+		self::$version_snapshots[ $post_id ] = array_values( array_unique( array_filter( $names ) ) );
+	}
+
+	/** Detect when a new version row has been added to an existing Sideboard Guide. */
+	public static function maybe_queue_guide_update( $post_id ) {
+		$post_id = is_numeric( $post_id ) ? (int) $post_id : 0;
+		if ( $post_id <= 0 || 'product' !== get_post_type( $post_id ) || 'publish' !== get_post_status( $post_id ) ) {
+			return;
+		}
+		if ( ! has_term( Settings::get( 'guides_category' ), 'product_cat', $post_id ) ) {
+			return;
+		}
+		$versions = Products::guide_versions( $post_id );
+		if ( empty( $versions ) ) {
+			return;
+		}
+		$current_names = array();
+		foreach ( $versions as $v ) {
+			if ( ! empty( $v['version_name'] ) ) {
+				$current_names[] = strtolower( trim( $v['version_name'] ) );
+			}
+		}
+		$current_names = array_values( array_unique( array_filter( $current_names ) ) );
+		$before_names  = self::$version_snapshots[ $post_id ] ?? array();
+		if ( empty( $before_names ) ) {
+			$saved = get_post_meta( $post_id, '_tes_mailer_guide_versions', true );
+			if ( is_array( $saved ) ) {
+				$before_names = $saved;
+			}
+		}
+
+		// Record the updated list of known versions on the product.
+		$merged = array_values( array_unique( array_merge( $before_names, $current_names ) ) );
+		update_post_meta( $post_id, '_tes_mailer_guide_versions', $merged );
+		self::$version_snapshots[ $post_id ] = $merged;
+
+		// Only trigger when the guide already had at least one prior version AND the newest version (row 0) is brand-new.
+		$latest_version = trim( (string) ( $versions[0]['version_name'] ?? '' ) );
+		if ( ! $latest_version || empty( $before_names ) || in_array( strtolower( $latest_version ), $before_names, true ) ) {
+			return;
+		}
+		if ( ! Settings::get( 'guide_update_enabled' ) ) {
+			return;
+		}
+		self::queue_guide_update( $post_id, $latest_version );
+	}
+
+	/**
+	 * Queue a Sideboard Guide update email to every past buyer of that guide.
+	 *
+	 * @param int    $product_id   Sideboard Guide product ID.
+	 * @param string $version_name New version label (e.g. "November 2026 (v15.4)").
+	 * @return int Number of buyers queued.
+	 */
+	public static function queue_guide_update( $product_id, $version_name ) {
+		$product_id   = (int) $product_id;
+		$version_name = trim( (string) $version_name );
+		if ( $product_id <= 0 || '' === $version_name ) {
+			return 0;
+		}
+		$buyers = Products::buyers_of( $product_id );
+		if ( ! $buyers ) {
+			return 0;
+		}
+		// Deterministic ref_id per (product_id, version_name) so a buyer never gets two emails for the same version.
+		$ref_id = abs( crc32( $product_id . ':' . strtolower( $version_name ) ) );
+		$now    = DB::now();
+		$queued = 0;
+
+		foreach ( $buyers as $b ) {
+			$sub = Subscribers::ensure_contact( $b['email'], $b['first_name'], $b['last_name'], $b['user_id'] );
+			if ( ! $sub || in_array( $sub->status, array( 'unsubscribed', 'cleaned' ), true ) ) {
+				continue;
+			}
+			$ok = Queue::enqueue(
+				'guide_update',
+				$sub->email,
+				array(
+					'ref_id'        => $ref_id,
+					'subscriber_id' => (int) $sub->id,
+					'priority'      => 4,
+					'payload'       => array(
+						'product_id' => $product_id,
+						'version'    => $version_name,
+						'queued_at'  => $now,
+					),
+				)
+			);
+			if ( $ok ) {
+				++$queued;
+			}
+		}
+
+		if ( $queued > 0 ) {
+			$deck = Products::short_name( get_the_title( $product_id ) );
+			Notify::push( sprintf( 'Sideboard guide updated (%s — %s). Update email queued for %d past buyers.', $deck, $version_name, $queued ) );
+		}
+		return $queued;
 	}
 }

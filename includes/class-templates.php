@@ -427,8 +427,8 @@ class Templates {
 		if ( $videos ) {
 			$rows .= self::video_hero( $videos[0] );
 		}
-		if ( count( $videos ) > 1 ) {
-			$rows .= self::video_pair( array_slice( $videos, 1, 2 ) );
+		for ( $offset = 1; $offset < count( $videos ); $offset += 2 ) {
+			$rows .= self::video_pair( array_slice( $videos, $offset, 2 ), $offset + 1 );
 		}
 		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube', 'outline', true ) . '</p>', null, '0 32px 28px' );
 
@@ -479,6 +479,55 @@ class Templates {
 				'title'     => $c->subject ?? '',
 				'preheader' => $c->preheader ?? '',
 				'eyebrow'   => $d['eyebrow'] ?? '',
+			)
+		);
+	}
+
+	/** Promotional sale campaign (Black Friday, Cyber Monday, Holiday Sale). */
+	public static function sale( $d, $c = null ) {
+		$rows  = '';
+		$inner = self::h1( $d['headline'] ?? '25% OFF ALL TES MERCH' );
+		if ( ! empty( $d['subheadline'] ) ) {
+			$inner .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>';
+		}
+		if ( ! empty( $d['intro'] ) ) {
+			$inner .= self::p( $d['intro'] );
+		}
+		$rows .= self::row( $inner, null, '32px 32px 8px' );
+
+		$code       = trim( (string) ( $d['coupon_code'] ?? Settings::get( 'sale_coupon_code' ) ) );
+		$code_label = trim( (string) ( $d['coupon_label'] ?? 'Use code at checkout · Valid Nov 27 – Dec 31' ) );
+		$code_note  = trim( (string) ( $d['coupon_note'] ?? 'Save 25% on all TES Merch: the Mini-Token Combo Pack, Goldsabertooth tokens, shirts, stickers, and more. Valid through December 31 at midnight EST.' ) );
+		$btn_label  = trim( (string) ( $d['button'] ?? 'Shop TES Merch — 25% Off' ) );
+		$btn_url    = ! empty( $d['button_url'] ) ? $d['button_url'] : Coupons::shop_url();
+
+		if ( $code ) {
+			$box   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:26px 20px;">';
+			$box  .= self::label( $code_label );
+			$box  .= '<p style="margin:8px 0 12px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:36px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
+			$box  .= $code_note ? self::p( $code_note, true, 14 ) : '';
+			$box  .= self::button( $btn_url, $btn_label, 'red', true );
+			$box  .= '</td></tr></table>';
+			$rows .= self::row( $box, null, '8px 32px 24px' );
+		}
+
+		if ( ! empty( $d['body'] ) ) {
+			$rows .= self::row( self::p( $d['body'] ), null, '0 32px 20px' );
+		}
+		if ( ! empty( $d['product_id'] ) ) {
+			$rows .= self::product_feature( (int) $d['product_id'], $d['product_eyebrow'] ?? 'HOLIDAY FAVORITE', 'Grab the Token Pack', $d['product_text'] ?? '' );
+		}
+		if ( ! empty( $d['guides'] ) ) {
+			$rows .= self::divider() . self::product_grid( $d['guides'], $d['guides_title'] ?? 'Best-Selling Sideboard Guides', $d['guides_text'] ?? 'Level up your matchup plans for your next league or tournament.' );
+		}
+		$rows .= self::quote( $d['review_id'] ?? 0 );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => $c->subject ?? 'The EPIC Storm Holiday Sale',
+				'preheader' => $c->preheader ?? ( $code ? 'Use code ' . $code . ' for 25% off all TES Merch!' : '' ),
+				'eyebrow'   => $d['eyebrow'] ?? 'BLACK FRIDAY & HOLIDAY SALE',
 			)
 		);
 	}
@@ -606,6 +655,82 @@ class Templates {
 				'title'     => 'How did we do?',
 				'preheader' => 'Tap a star to rate your order. It takes about a minute.',
 				'reason'    => 'You are getting this email because you ordered from The EPIC Storm.',
+			)
+		);
+	}
+
+	/** Day-25 reminder before the subscriber's welcome coupon expires. */
+	public static function coupon_reminder( $sub, $code, $expires_ts = 0 ) {
+		$expires_ts = $expires_ts ? (int) $expires_ts : ( time() + (int) Settings::get( 'coupon_reminder_days_left' ) * DAY_IN_SECONDS );
+		$expires    = wp_date( 'F j, Y', $expires_ts );
+		$pct        = (int) Settings::get( 'coupon_percent' );
+
+		$rows   = '';
+		$intro  = self::h1( "Don't Miss Your {$pct}% Off" );
+		$intro .= self::p( 'Hey {{first_name}},' );
+		$intro .= self::p( "Just a quick heads-up that your one-time {$pct}% welcome code for TES merch expires on {$expires}. If you had your eye on the Mini-Token Combo Pack, Goldsabertooth tokens, or a TES shirt, you can still use your code at checkout." );
+		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+		$box   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
+		$box  .= self::label( 'Expires ' . $expires . ' · ' . $pct . '% off TES merch' );
+		$box  .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
+		$box  .= self::p( 'Valid on TES merch: the Mini-Token Combo Pack, shirts, stickers, and more. Enter it at checkout before ' . $expires . '. One use, on your first order.', true, 14 );
+		$box  .= self::button( Coupons::shop_url(), 'Use My ' . $pct . '% Code', 'red', true );
+		$box  .= '</td></tr></table>';
+		$rows .= self::row( $box, null, '8px 32px 24px' );
+
+		$rows .= self::product_feature( (int) Settings::get( 'featured_product_id' ) );
+		$rows .= self::quote( Reviews::pick_quote_id( false ) );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => Settings::get( 'coupon_reminder_subject' ),
+				'preheader' => 'Your ' . $pct . '% TES merch code (' . $code . ') expires ' . $expires . '.',
+				'eyebrow'   => 'WELCOME CODE REMINDER',
+			)
+		);
+	}
+
+	/** Sideboard Guide version update alert sent to past buyers of that guide. */
+	public static function guide_update( $product_id, $version_name, $email = '' ) {
+		$card = Products::card( (int) $product_id, 1072 );
+		$deck = $card ? $card['short'] : Products::short_name( get_the_title( (int) $product_id ) );
+		$rows = '';
+
+		$intro  = self::h1( $deck . ' Updated' );
+		$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">NEW VERSION: ' . self::e( strtoupper( $version_name ) ) . '</p>';
+		$intro .= self::p( 'Hey {{first_name}},' );
+		$intro .= self::p( 'Because you previously picked up the ' . $deck . ' Sideboard Guide, we wanted you to be the first to know that a brand-new version (' . $version_name . ') just went live with the latest decklist and matchup-by-matchup plans.' );
+		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+		if ( $card ) {
+			$p  = $card['image'] ? self::img( $card['image'], $card['name'], 536, $card['url'] ) : '';
+			$p .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
+			$p .= self::h2( $card['name'], 22 );
+			if ( $card['desc'] ) {
+				$p .= self::p( $card['desc'] );
+			}
+			$p .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:#ffffff;">' . self::e( $card['price'] ) . '</p>';
+			$p .= self::button( $card['url'], 'Get the Updated Guide', 'blue' );
+			$rows .= self::row( $p );
+		}
+
+		$owned   = $email ? Products::owned_by( $email ) : array();
+		$exclude = array_unique( array_merge( array( (int) $product_id ), $owned ) );
+		$recs    = Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, $exclude );
+		if ( $recs ) {
+			$rows .= self::divider() . self::product_grid( $recs, 'More Sideboard Guides', 'Matchup plans for the other decks we play the most.' );
+		}
+		$rows .= self::quote( Reviews::pick_quote_id( false ) );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => strtr( (string) Settings::get( 'guide_update_subject' ), array( '{deck}' => $deck, '{version}' => $version_name ) ),
+				'preheader' => 'New version (' . $version_name . ') of the ' . $deck . ' Sideboard Guide is now live.',
+				'eyebrow'   => 'SIDEBOARD GUIDE UPDATE',
+				'reason'    => 'You are getting this email because you previously purchased the ' . $deck . ' Sideboard Guide at theepicstorm.com.',
 			)
 		);
 	}

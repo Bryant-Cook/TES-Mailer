@@ -5,14 +5,16 @@ TES Mailer is a WordPress plugin for theepicstorm.com. It replaces Mailchimp. It
 ## What it does
 
 - Monthly newsletter. On the 27th, it ranks the last month of long-form videos by views and builds a draft with the top 3. Each video gets a title and a blurb from the video description's DECK DESCRIPTION section. If a guide matches the deck, the video also gets a Sideboard Guide button. The draft also gets best-selling guides, a 5-star review quote, and the featured token pack. You get a Mac push. You approve it, and it sends on the 1st at 10am.
+- Year in Storm (Annual wrap-up). On December 20, it ranks the last 365 days of long-form videos by views and builds a draft with the top 5 videos of the year, top sideboard guides of the year, a 5-star review quote, and the featured token pack, scheduled for December 28 at 10am.
+- Black Friday & Holiday Sale. One-click draft builder for the annual 25% off TES Merch sale (`STORM25SAVE`, Nov 27 – Dec 31).
 - Subscriber manager. You can add, unsubscribe, delete, import Mailchimp CSVs, and export CSV.
-- Welcome email. Each new subscriber gets a one-time 10% code. The code is locked to their email, works once, works on a first order only, and expires after 30 days.
+- Welcome email + Day-25 reminder. Each new subscriber gets a one-time 10% code (`STORM-XXXXXX`). The code is locked to their email, works once, works on a first order only, and expires after 30 days. If the code is unused after 25 days (5 days left), an automated reminder email goes out.
 - 10% popup. First-time visitors see it after 15 seconds or 40% scroll. After someone closes it, the popup stays hidden for 30 days.
 - Abandoned checkout. When a shopper types an email at checkout and does not finish, reminders go out after 1 hour and 24 hours. The link rebuilds the cart.
 - Review request. Seven days after an order, the buyer gets star links for each item they have not reviewed. The review page works for guest buyers, because the link carries the order's secret key. Reviews get the Verified Owner badge.
 - WooCommerce emails. Order receipts and other store emails use the same header, footer, and colors.
 - Checkout opt-in. A newsletter checkbox appears at checkout.
-- New guide announcement. Publishing a sideboard guide creates an announcement draft and sends a push.
+- New guide announcement & guide version updates. Publishing a new sideboard guide creates a full-list announcement draft and sends a push. Adding a new version row to an existing sideboard guide's `sideboard_guide_versions` repeater automatically queues an update alert to past buyers of that guide.
 
 ## How sending works
 
@@ -34,7 +36,9 @@ W="/usr/local/php83/bin/php /usr/local/wp/php/boot-fs.php"
 $W tes-mailer status                     # counts, queue, DNS checks
 $W tes-mailer tick                       # one queue run
 $W tes-mailer generate --force           # rebuild next month's draft
-$W tes-mailer test <campaign-id|welcome|abandoned|post_purchase|wc> --to=you@example.com
+$W tes-mailer generate --yearly --force  # build/rebuild the Year in Storm annual recap
+$W tes-mailer generate --sale            # create a Black Friday / Holiday Sale draft
+$W tes-mailer test <campaign-id|welcome|coupon_reminder|abandoned|post_purchase|guide_update|wc> --to=you@example.com
 $W tes-mailer import <file.csv> [--status=subscribed]
 $W tes-mailer dns                        # DNS records to add
 ```

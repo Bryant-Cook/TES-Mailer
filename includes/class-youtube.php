@@ -37,7 +37,7 @@ class YouTube {
 		$playlist = 'UU' . substr( Settings::get( 'yt_channel_id' ), 2 );
 		$ids      = array();
 		$token    = '';
-		for ( $page = 0; $page < 5; $page++ ) {
+		for ( $page = 0; $page < 15; $page++ ) {
 			$params = array(
 				'part'       => 'contentDetails',
 				'playlistId' => $playlist,

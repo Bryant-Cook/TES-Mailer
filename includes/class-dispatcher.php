@@ -25,10 +25,14 @@ class Dispatcher {
 				return self::campaign( $row );
 			case 'welcome':
 				return self::welcome( $row );
+			case 'coupon_reminder':
+				return self::coupon_reminder( $row, $payload );
 			case 'abandoned':
 				return self::abandoned( $row, $payload );
 			case 'post_purchase':
 				return self::post_purchase( $row );
+			case 'guide_update':
+				return self::guide_update( $row, $payload );
 		}
 		return self::skip( 'unknown kind' );
 	}
@@ -117,6 +121,62 @@ class Dispatcher {
 			$sub->email,
 			Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub ),
 			Tracking::wrap( Templates::personalize( Templates::post_purchase( $order, $items ), $sub ), 'post_purchase', $order->get_id(), $sub->id, 'review-request' ),
+			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+		);
+	}
+
+	private static function coupon_reminder( $row, $payload ) {
+		if ( ! Settings::get( 'coupon_reminder_enabled' ) ) {
+			return self::skip( 'disabled' );
+		}
+		$sub = $row->subscriber_id ? Subscribers::get( $row->subscriber_id ) : Subscribers::get_by_email( $row->email );
+		if ( ! $sub || 'subscribed' !== $sub->status ) {
+			return self::skip( 'not subscribed' );
+		}
+		if ( class_exists( 'WooCommerce' ) && Coupons::is_past_customer( $sub->email ) ) {
+			return self::skip( 'already ordered' );
+		}
+		$code       = trim( (string) ( $payload['code'] ?? $sub->coupon_code ) );
+		$expires_ts = Coupons::active_welcome_expires( $code );
+		if ( ! $expires_ts ) {
+			return self::skip( 'coupon used or expired' );
+		}
+		return Mailer::send(
+			$sub->email,
+			Templates::personalize_text( Settings::get( 'coupon_reminder_subject' ), $sub ),
+			Tracking::wrap( Templates::personalize( Templates::coupon_reminder( $sub, $code, $expires_ts ), $sub ), 'coupon_reminder', $sub->id, $sub->id, 'welcome-coupon-reminder' ),
+			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+		);
+	}
+
+	private static function guide_update( $row, $payload ) {
+		if ( ! Settings::get( 'guide_update_enabled' ) ) {
+			return self::skip( 'disabled' );
+		}
+		$product_id = (int) ( $payload['product_id'] ?? 0 );
+		$version    = trim( (string) ( $payload['version'] ?? '' ) );
+		if ( $product_id <= 0 || '' === $version || 'publish' !== get_post_status( $product_id ) ) {
+			return self::skip( 'missing guide' );
+		}
+		$sub = $row->subscriber_id ? Subscribers::get( $row->subscriber_id ) : Subscribers::get_by_email( $row->email );
+		if ( ! $sub || in_array( $sub->status, array( 'unsubscribed', 'cleaned' ), true ) ) {
+			return self::skip( 'opted out' );
+		}
+		if ( ! empty( $payload['queued_at'] ) && Products::bought_since( $sub->email, $product_id, $payload['queued_at'] ) ) {
+			return self::skip( 'already bought update' );
+		}
+		$deck    = Products::short_name( get_the_title( $product_id ) );
+		$subject = strtr(
+			(string) Settings::get( 'guide_update_subject' ),
+			array(
+				'{deck}'    => $deck,
+				'{version}' => $version,
+			)
+		);
+		return Mailer::send(
+			$sub->email,
+			Templates::personalize_text( $subject, $sub ),
+			Tracking::wrap( Templates::personalize( Templates::guide_update( $product_id, $version, $sub->email ), $sub ), 'guide_update', $product_id, $sub->id, 'guide-update-' . $product_id ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}

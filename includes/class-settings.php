@@ -65,6 +65,22 @@ class Settings {
 			// Same scope as the store's other coupons: TES merch only. Never sideboard guides. Card singles are outside merchandise already, except the Goldsabertooth token set, which Bryant wants included. Tutoring is not merch either.
 			'coupon_categories'      => 'merchandise',
 			'coupon_exclude_categories' => 'sideboard-guides',
+			'coupon_reminder_enabled'   => 1,
+			'coupon_reminder_days_left' => 5, // 5 days before expiry = Day 25 on a 30-day welcome code.
+			'coupon_reminder_subject'   => '5 days left on your 10% TES merch code, {first_name} ⚡',
+
+			// Black Friday / Holiday sale defaults.
+			'sale_coupon_code'       => 'STORM25SAVE',
+			'sale_coupon_percent'    => 25,
+			'sale_end_label'         => 'December 31',
+
+			// Year in Storm (Annual wrap-up).
+			'yearly_enabled'         => 1,
+			'yearly_gen_day'         => 20, // December 20.
+			'yearly_send_day'        => 28, // December 28.
+			'yearly_subject'         => 'YOUR {YEAR} YEAR IN STORM 🔥 The 5 most-watched decks of the year!',
+			'yearly_headline'        => '{YEAR} YEAR IN STORM',
+			'yearly_intro'           => 'What a year for combo! Here are the five most-watched videos on The EPIC Storm channel from {Year}, along with the sideboard guides players grabbed the most.',
 
 			// Popup.
 			'popup_enabled'          => 1,
@@ -91,8 +107,10 @@ class Settings {
 			'checkout_optin_enabled' => 1,
 			'checkout_optin_label'   => 'Send me the monthly newsletter with top videos, new sideboard guides, and deals.',
 
-			// New sideboard guide announcement drafts.
+			// New sideboard guide announcement drafts + guide version updates.
 			'guide_announce_enabled' => 1,
+			'guide_update_enabled'   => 1,
+			'guide_update_subject'    => 'UPDATED: The {deck} Sideboard Guide ({version}) is live ⚡',
 
 			// Cache purge for new reviews (optional).
 			'cf_zone'                => '',
