@@ -772,7 +772,7 @@ class Templates {
 				$tiers[] = '<strong style="color:#ffffff;">' . self::e( $t['name'] ) . '</strong>' . ( $t['price'] > 0 ? ': ' . self::e( self::money( $t['price'] ) ) : '' );
 			}
 			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:22px 22px;">';
-			$box .= self::label( $d['cta_label'] ?? 'Donation decks', '#3d86c2' );
+			$box .= self::label( $d['cta_label'] ?? 'Donation decks', '#ffffff' ); // White: the blue was hard to read on the dark card.
 			$box .= '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:22px;line-height:28px;color:' . self::RED_TXT . ';text-transform:uppercase;">' . self::e( $d['cta_title'] ?? 'Want your deck on the channel?' ) . '</h2>';
 			$box .= ! empty( $d['cta_text'] ) ? self::p( $d['cta_text'], false, 15 ) : '';
 			if ( null !== $q['slotsLeft'] ) {
