@@ -69,7 +69,26 @@ class Frontend {
 		if ( function_exists( 'is_cart' ) && ( is_cart() || is_checkout() || is_account_page() ) ) {
 			return false;
 		}
-		return ! isset( $_GET['tes_review'] ) && ! isset( $_GET['tes_email'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( isset( $_GET['tes_review'] ) || isset( $_GET['tes_email'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return false;
+		}
+		// Logged-in pages are never page-cached, so this per-user check is safe.
+		if ( is_user_logged_in() && self::is_known_customer( wp_get_current_user() ) ) {
+			return false;
+		}
+		return true;
+	}
+
+	/** A logged-in user who is already a subscriber or has a paid order. */
+	private static function is_known_customer( $user ) {
+		$sub = Subscribers::get_by_email( $user->user_email );
+		if ( $sub && 'subscribed' === $sub->status ) {
+			return true;
+		}
+		if ( function_exists( 'wc_get_customer_order_count' ) && wc_get_customer_order_count( $user->ID ) > 0 ) {
+			return true;
+		}
+		return (bool) get_user_meta( $user->ID, 'paying_customer', true );
 	}
 
 	public static function enqueue() {

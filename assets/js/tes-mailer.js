@@ -116,6 +116,8 @@
 
 	/* First-visit popup. */
 	function setupPopup() {
+		// Visitors who arrive from one of our emails are subscribers: never show them the popup.
+		if (/[?&]utm_source=tes-mailer\b/.test(window.location.search)) { store.set('tes_mailer_subscribed', '1'); }
 		var dlg = document.getElementById('tes-mailer-popup');
 		if (!dlg || !cfg.popup || typeof dlg.showModal !== 'function') { return; }
 		if (store.get('tes_mailer_subscribed')) { return; }
