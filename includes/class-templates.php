@@ -21,7 +21,7 @@ class Templates {
 	const LINE    = '#2a2a2a';
 	const TEXT    = '#e8e8e8';
 	const MUTED   = '#a3a3a3';
-	const RED     = '#EB0400';
+	const RED     = '#f34022';
 	const RED_TXT = '#f34022';
 	const BLUE    = '#3d86c2';
 	const GOLD    = '#f6b83f';
