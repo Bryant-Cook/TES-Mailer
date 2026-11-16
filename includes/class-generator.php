@@ -366,6 +366,9 @@ class Generator {
 		$now  = time();
 		foreach ( array( (int) wp_date( 'Y' ), (int) wp_date( 'Y' ) + 1 ) as $year ) {
 			for ( $q = 1; $q <= 4; $q++ ) {
+				if ( ! Settings::get( 'sleeves_q' . $q ) ) {
+					continue; // This quarter is switched off in Settings.
+				}
 				$send = strtotime( Campaigns::planned_sleeves_send_utc( $year, $q ) . ' UTC' );
 				if ( $send <= $now || $send - $now > $lead * DAY_IN_SECONDS ) {
 					continue;
@@ -384,6 +387,45 @@ class Generator {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Apply the Settings switches to upcoming Sleeve Reports: unschedule the ones
+	 * that are switched off, put back the ones switched on again, and move send
+	 * times when the months or day change.
+	 *
+	 * @return string[] One line per change, for the admin notice.
+	 */
+	public static function sync_sleeves() {
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE type = 'sleeves' AND status IN ('scheduled','review') AND scheduled_at > UTC_TIMESTAMP()" );
+		$log  = array();
+		foreach ( $rows as $r ) {
+			$c = Campaigns::get( $r->id );
+			if ( ! $c || ! preg_match( '/^(\d{4})-Q([1-4])$/', $c->period, $m ) ) {
+				continue;
+			}
+			$q    = (int) $m[2];
+			$on   = Settings::get( 'sleeves_enabled' ) && Settings::get( 'sleeves_q' . $q );
+			$when = Campaigns::planned_sleeves_send_utc( (int) $m[1], $q );
+			if ( ! $on && 'scheduled' === $c->status ) {
+				Campaigns::unschedule( $c->id );
+				$d                       = $c->d;
+				$d['paused_by_settings'] = 1;
+				Campaigns::update( $c->id, array( 'data' => $d ) );
+				$log[] = sprintf( 'Q%d %s unscheduled', $q, $m[1] );
+			} elseif ( $on && 'review' === $c->status && ! empty( $c->d['paused_by_settings'] ) ) {
+				$d = $c->d;
+				unset( $d['paused_by_settings'] );
+				Campaigns::update( $c->id, array( 'data' => $d, 'scheduled_at' => $when ) );
+				Campaigns::schedule( $c->id, $when );
+				$log[] = sprintf( 'Q%d %s scheduled again for %s', $q, $m[1], Campaigns::utc_to_local( $when ) );
+			} elseif ( $on && 'scheduled' === $c->status && $c->scheduled_at !== $when ) {
+				Campaigns::update( $c->id, array( 'scheduled_at' => $when ) );
+				$log[] = sprintf( 'Q%d %s moved to %s', $q, $m[1], Campaigns::utc_to_local( $when ) );
+			}
+		}
+		return $log;
 	}
 
 	/**

@@ -50,6 +50,10 @@ class Settings {
 			'intro'                  => "Here are the three most-watched videos on the channel from the past month. If you missed any of them, now is a great time to catch up.",
 			// Quarterly Sleeve Report (recurs every year).
 			'sleeves_enabled'        => 1,
+			'sleeves_q1'             => 1,
+			'sleeves_q2'             => 1,
+			'sleeves_q3'             => 1,
+			'sleeves_q4'             => 1,
 			'sleeves_months'         => '1,4,7,10',  // Jan, Apr, Jul, Oct.
 			'sleeves_send_day'       => 15,          // 15th of each of those months, at the newsletter send time.
 			'sleeves_lead_days'      => 14,          // Build and schedule each year's copy this many days ahead.

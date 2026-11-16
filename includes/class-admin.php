@@ -1127,6 +1127,18 @@ class Admin {
 				'yearly_headline'      => array( 'Year in Storm headline', 'text' ),
 				'yearly_intro'         => array( 'Year in Storm intro text', 'textarea' ),
 			),
+			'Sleeve Report (quarterly)' => array(
+				'sleeves_enabled'   => array( 'Send the Sleeve Report every year', 'checkbox', 'Unchecking this unschedules every upcoming Sleeve Report. Checking it again puts them back.' ),
+				'sleeves_q1'        => array( 'Q1 email (New Year, Fresh Sleeves)', 'checkbox' ),
+				'sleeves_q2'        => array( 'Q2 email (Ready for Event Season)', 'checkbox' ),
+				'sleeves_q3'        => array( 'Q3 email (Keep Your Foils Flat)', 'checkbox' ),
+				'sleeves_q4'        => array( 'Q4 email (Stock Up and Save)', 'checkbox' ),
+				'sleeves_months'    => array( 'Send months for Q1 to Q4', 'text', 'Month numbers, comma-separated. Default: 1,4,7,10 (January, April, July, October).' ),
+				'sleeves_send_day'  => array( 'Send on this day of the month', 'number', 'Default: 15. Sends at the newsletter send time.' ),
+				'sleeves_lead_days' => array( 'Schedule next year\'s copy this many days ahead', 'number', 'Default: 14. You get a Mac push when it is scheduled.' ),
+				'sleeves_outer_id'  => array( 'Outer sleeve product ID', 'number', 'Default: 261662 (KMC Hyper Phoenix, Blue).' ),
+				'sleeves_inner_id'  => array( 'Inner sleeve product ID', 'number', 'Default: 261660 (KMC Hard Perfect Fit).' ),
+			),
 			'Welcome and 10% popup' => array(
 				'welcome_enabled'    => array( 'Send the welcome email', 'checkbox' ),
 				'welcome_subject'    => array( 'Welcome subject', 'text' ),
@@ -1216,9 +1228,32 @@ class Admin {
 				echo '</td></tr>';
 			}
 			echo '</tbody></table>';
+			if ( 'Sleeve Report (quarterly)' === $group ) {
+				self::sleeves_schedule_table();
+			}
 		}
 		submit_button( 'Save settings' );
 		echo '</form></div>';
+	}
+
+	/** Upcoming Sleeve Reports, one row per quarter. */
+	private static function sleeves_schedule_table() {
+		global $wpdb;
+		echo '<h3>Upcoming Sleeve Reports</h3><table class="widefat striped tes-table"><thead><tr><th>Quarter</th><th>Next send</th><th>Status</th><th>Email</th></tr></thead><tbody>';
+		for ( $q = 1; $q <= 4; $q++ ) {
+			$id = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE type = 'sleeves' AND period LIKE %s AND status IN ('scheduled','review','sending') ORDER BY scheduled_at ASC LIMIT 1", '%-Q' . $q ) );
+			$c  = $id ? Campaigns::get( $id ) : null;
+			$on = Settings::get( 'sleeves_enabled' ) && Settings::get( 'sleeves_q' . $q );
+			echo '<tr><td>Q' . (int) $q . '</td>';
+			if ( $c ) {
+				echo '<td>' . esc_html( Campaigns::utc_to_local( $c->scheduled_at ) ) . '</td><td>' . self::status_badge( $on ? $c->status : 'off' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+				echo '<td><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $c->id ) ) . '">' . esc_html( Campaigns::subject( $c ) ) . '</a></td>';
+			} else {
+				echo '<td colspan="3">' . ( $on ? 'Next year\'s copy is built and scheduled automatically ' . (int) Settings::get( 'sleeves_lead_days' ) . ' days ahead.' : 'Off' ) . '</td>';
+			}
+			echo '</tr>';
+		}
+		echo '</tbody></table>';
 	}
 
 	public static function handle_settings() {
@@ -1260,6 +1295,7 @@ class Admin {
 		}
 		Settings::update( $out );
 		delete_transient( 'tes_mailer_dkim_ok' );
-		self::back( 'tes-mailer-settings', array( 'tes_msg' => 'Settings saved.' ) );
+		$changes = Generator::sync_sleeves();
+		self::back( 'tes-mailer-settings', array( 'tes_msg' => 'Settings saved.' . ( $changes ? ' Sleeve Report: ' . implode( '; ', $changes ) . '.' : '' ) ) );
 	}
 }
