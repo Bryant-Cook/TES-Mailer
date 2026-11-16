@@ -16,9 +16,117 @@ class WC_Emails {
 
 	const TEMPLATES = array( 'emails/email-header.php', 'emails/email-footer.php' );
 
+	/** @var bool True while rendering order details inside an admin email ($sent_to_admin = true). */
+	private static $in_admin_email = false;
+
+	/** @var array<string, array{fee:float, net:float}> PayPal fee breakdown keyed by PayPal order ID from the live capture HTTP response. */
+	private static $paypal_captures = array();
+
 	public static function hooks() {
 		add_filter( 'woocommerce_locate_template', array( __CLASS__, 'locate' ), 20, 2 );
 		add_filter( 'woocommerce_email_styles', array( __CLASS__, 'styles' ), 99 );
+		add_filter( 'http_response', array( __CLASS__, 'capture_paypal_breakdown' ), 10, 3 );
+		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'before_order_details' ), 5, 2 );
+		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'after_order_details' ), 15 );
+		add_filter( 'woocommerce_get_order_item_totals', array( __CLASS__, 'admin_order_totals' ), 20, 2 );
+	}
+
+	/**
+	 * PayPal calls $wc_order->payment_complete() (which sends the admin New Order email)
+	 * one line before saving _ppcp_paypal_fees to postmeta. Sniff the capture HTTP response
+	 * so the exact fee and net payout are already in memory when the admin email renders.
+	 */
+	public static function capture_paypal_breakdown( $response, $parsed_args, $url ) {
+		if ( ! is_string( $url ) || ! preg_match( '#/v2/checkout/orders/([A-Z0-9]+)/capture$#i', $url, $m ) ) {
+			return $response;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code < 200 || $code >= 300 ) {
+			return $response;
+		}
+		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		$bd   = $body['purchase_units'][0]['payments']['captures'][0]['seller_receivable_breakdown'] ?? null;
+		if ( is_array( $bd ) && isset( $bd['paypal_fee']['value'], $bd['net_amount']['value'] ) ) {
+			self::$paypal_captures[ $m[1] ] = array(
+				'fee' => (float) $bd['paypal_fee']['value'],
+				'net' => (float) $bd['net_amount']['value'],
+			);
+		}
+		return $response;
+	}
+
+	public static function before_order_details( $order, $sent_to_admin ) {
+		self::$in_admin_email = (bool) $sent_to_admin;
+	}
+
+	public static function after_order_details() {
+		self::$in_admin_email = false;
+	}
+
+	/**
+	 * Return array( 'fee' => float, 'net' => float ) for a PayPal or Credit Card order, or null.
+	 */
+	public static function fee_and_net( $order ) {
+		if ( ! $order instanceof \WC_Order ) {
+			return null;
+		}
+		$total = (float) $order->get_total();
+
+		// 1. PayPal (woocommerce-paypal-payments).
+		$pp_fees = $order->get_meta( '_ppcp_paypal_fees', true );
+		if ( is_array( $pp_fees ) && isset( $pp_fees['paypal_fee']['value'] ) ) {
+			$fee = (float) $pp_fees['paypal_fee']['value'];
+			$net = isset( $pp_fees['net_amount']['value'] ) ? (float) $pp_fees['net_amount']['value'] : round( $total - $fee, 2 );
+			return array( 'fee' => $fee, 'net' => $net );
+		}
+		$pp_fee_str = $order->get_meta( 'PayPal Transaction Fee', true );
+		if ( '' !== (string) $pp_fee_str && is_numeric( $pp_fee_str ) ) {
+			$fee = (float) $pp_fee_str;
+			return array( 'fee' => $fee, 'net' => round( $total - $fee, 2 ) );
+		}
+		$pp_order_id = (string) $order->get_meta( '_ppcp_paypal_order_id', true );
+		if ( $pp_order_id && isset( self::$paypal_captures[ $pp_order_id ] ) ) {
+			return self::$paypal_captures[ $pp_order_id ];
+		}
+
+		// 2. WooPayments / Stripe credit & debit cards.
+		$wcpay_fee = $order->get_meta( '_wcpay_transaction_fee', true );
+		$wcpay_net = $order->get_meta( '_wcpay_net', true );
+		if ( '' !== (string) $wcpay_fee && is_numeric( $wcpay_fee ) ) {
+			$fee = (float) $wcpay_fee;
+			$net = ( '' !== (string) $wcpay_net && is_numeric( $wcpay_net ) ) ? (float) $wcpay_net : round( $total - $fee, 2 );
+			return array( 'fee' => $fee, 'net' => $net );
+		}
+		$stripe_fee = $order->get_meta( '_stripe_fee', true );
+		$stripe_net = $order->get_meta( '_stripe_net', true );
+		if ( '' !== (string) $stripe_fee && is_numeric( $stripe_fee ) ) {
+			$fee = (float) $stripe_fee;
+			$net = ( '' !== (string) $stripe_net && is_numeric( $stripe_net ) ) ? (float) $stripe_net : round( $total - $fee, 2 );
+			return array( 'fee' => $fee, 'net' => $net );
+		}
+
+		return null;
+	}
+
+	/** Add Processing fee and Net payout rows to the order totals table in admin emails only. */
+	public static function admin_order_totals( $total_rows, $order ) {
+		if ( ! self::$in_admin_email || ! is_array( $total_rows ) ) {
+			return $total_rows;
+		}
+		$fn = self::fee_and_net( $order );
+		if ( ! $fn ) {
+			return $total_rows;
+		}
+		$currency = $order instanceof \WC_Order ? array( 'currency' => $order->get_currency() ) : array();
+		$total_rows['tes_processing_fee'] = array(
+			'label' => 'Processing fee:',
+			'value' => '-' . wc_price( $fn['fee'], $currency ),
+		);
+		$total_rows['tes_net_payout'] = array(
+			'label' => 'Net payout:',
+			'value' => '<strong>' . wc_price( $fn['net'], $currency ) . '</strong>',
+		);
+		return $total_rows;
 	}
 
 	public static function locate( $template, $name ) {
