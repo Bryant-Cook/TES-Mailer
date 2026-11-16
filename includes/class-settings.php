@@ -22,7 +22,7 @@ class Settings {
 			'reply_to'               => '',
 			'bounce_email'           => '',
 			'test_email'             => get_option( 'admin_email' ),
-			'postal_address'         => "Bryant Cook\nPO Box 843\n26 E Genesee St\nBaldwinsville, NY 13027\nUSA",
+			'postal_address'         => "The EPIC Storm\nPO Box 843\n26 E Genesee St\nBaldwinsville, NY 13027\nUSA",
 			'per_hour'               => 90, // Total emails per hour, all kinds (DreamHost allows about 100).
 			'reserve_per_hour'       => 20, // Kept free each hour for order emails, welcome, and reminders.
 			'per_tick'               => 40,
@@ -136,10 +136,11 @@ class Settings {
 	 * Uses the "postal_address" setting, one line per address line, joined with " · ".
 	 * Falls back to the WooCommerce store address.
 	 */
-	public static function postal_address() {
-		$lines = array_filter( array_map( 'trim', explode( "\n", (string) self::get( 'postal_address' ) ) ) );
+	public static function postal_address( $for_maps = false ) {
+		$lines = array_values( array_filter( array_map( 'trim', explode( "\n", (string) self::get( 'postal_address' ) ) ) ) );
 		if ( $lines ) {
-			return implode( ' · ', $lines );
+			// For a map search, drop the business name (first line).
+			return $for_maps ? implode( ', ', array_slice( $lines, 1 ) ) : implode( ' · ', $lines );
 		}
 		$parts = array_filter(
 			array(

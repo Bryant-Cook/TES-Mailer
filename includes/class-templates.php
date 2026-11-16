@@ -171,9 +171,6 @@ class Templates {
 			@font-face{font-family:\'Bebas Neue\';font-style:normal;font-weight:400 700;src:url(' . esc_url( self::asset( 'assets/fonts/bebas-neue.woff2' ) ) . ') format(\'woff2\');}
 			body{margin:0!important;padding:0!important;background:' . self::BG . ';}
 			a{color:' . self::BLUE . ';}
-			/* Gmail and Apple Mail turn addresses and domains into links. Keep those the footer grey. */
-			.fine a, .fine a[href]{color:#8a8a8a!important;text-decoration:none!important;}
-			a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important;font-size:inherit!important;font-family:inherit!important;font-weight:inherit!important;line-height:inherit!important;}
 			@media only screen and (max-width:620px){
 				.container{width:100%!important;}
 				.px{padding-left:18px!important;padding-right:18px!important;}
@@ -183,7 +180,9 @@ class Templates {
 				.gimg{width:200px!important;height:200px!important;}
 				.hide-sm{display:none!important;}
 			}
-		</style></head>';
+		</style>';
+		// Apple Mail data-detector links: own block, because Gmail drops any block with selectors it does not support.
+		$html .= '<style>a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important;font-size:inherit!important;font-family:inherit!important;font-weight:inherit!important;line-height:inherit!important;}</style></head>';
 		$html .= '<body style="margin:0;padding:0;background:' . self::BG . ';">';
 		$html .= '<div class="preheader" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:' . self::BG . ';opacity:0;">' . $preheader . $pad . '</div>';
 		// Token-collage background from links.theepicstorm.com/bryant, pre-darkened (60-80% black) because
@@ -256,6 +255,11 @@ class Templates {
 		return $out;
 	}
 
+	/** A link styled like the footer text, so Gmail and Apple Mail do not add their own blue links. */
+	private static function grey_link( $url, $text ) {
+		return '<a href="' . esc_url( $url ) . '" style="color:#8a8a8a;text-decoration:none;">' . self::e( $text ) . '</a>';
+	}
+
 	public static function footer( $o = array() ) {
 		$reason = $o['reason'] ?? 'You are getting this email because you joined The EPIC Storm newsletter at theepicstorm.com.';
 		$small  = 'font-family:' . self::F_BODY . ';font-size:12px;line-height:19px;color:#8a8a8a;';
@@ -267,11 +271,11 @@ class Templates {
 		if ( ! empty( $o['transactional'] ) ) {
 			$reason = $o['reason'] ?? 'You are getting this email about your order at The EPIC Storm. Questions? Reply to this email.';
 		}
-		$out .= '<p class="fine" style="margin:18px 0 8px;' . $small . '">' . self::e( $reason ) . '</p>';
+		$out .= '<p style="margin:18px 0 8px;' . $small . '">' . str_replace( 'theepicstorm.com', self::grey_link( home_url( '/' ), 'theepicstorm.com' ), self::e( $reason ) ) . '</p>';
 		if ( empty( $o['transactional'] ) ) {
 			$out .= '<p style="margin:0 0 8px;' . $small . '"><a href="{{prefs_url}}" style="' . $link . '">Email preferences</a> &nbsp;·&nbsp; <a href="{{unsub_url}}" style="' . $link . '">Unsubscribe</a></p>';
 		}
-		$out .= '<p class="fine" style="margin:0 0 8px;' . $small . '">' . self::e( Settings::postal_address() ) . '</p>';
+		$out .= '<p style="margin:0 0 8px;' . $small . '">' . self::grey_link( 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( Settings::postal_address( true ) ), Settings::postal_address() ) . '</p>';
 		$out .= '<p style="margin:0;' . $small . 'color:#6f6f6f;">&copy; ' . gmdate( 'Y' ) . ' The EPIC Storm. Magic: The Gathering is a trademark of Wizards of the Coast LLC. The EPIC Storm is not affiliated with or sponsored by Wizards of the Coast.</p>';
 		return $out . '</td></tr>';
 	}
