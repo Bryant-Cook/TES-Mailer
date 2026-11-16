@@ -54,7 +54,7 @@ class WC_Emails {
 		#body_content .text, #body_content .email-introduction, #body_content .email-additional-content { color:' . $t::TEXT . '; }
 		#body_content .email-order-item-meta, #body_content .order-item-meta { color:' . $t::MUTED . '; }
 		#body_content img { border:none; border-radius:6px; height:auto; max-width:100%; }
-		#body_content .button, #body_content a.button, #body_content .email-button { display:inline-block; background:' . $t::RED . '; color:#ffffff; border-radius:6px; padding:12px 22px; font-family:' . $t::F_HEAD . '; font-weight:900; font-size:14px; letter-spacing:.5px; text-decoration:none; text-transform:uppercase; }
+		#body_content .button, #body_content a.button, #body_content .email-button { display:inline-block; background:#0078BA; color:#ffffff; border-radius:6px; padding:12px 22px; font-family:' . $t::F_HEAD . '; font-weight:900; font-size:14px; letter-spacing:.5px; text-decoration:none; text-transform:uppercase; }
 		#body_content .woocommerce-Price-amount { color:' . $t::TEXT . '; }
 		#body_content hr { border:0; border-top:1px solid ' . $t::LINE . '; }
 		';

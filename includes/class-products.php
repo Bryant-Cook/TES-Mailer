@@ -114,7 +114,7 @@ class Products {
 	}
 
 	/** Everything a template needs to show one product. */
-	public static function card( $id, $img_width = 560 ) {
+	public static function card( $id, $img_width = 560, $square = false ) {
 		$p = function_exists( 'wc_get_product' ) ? wc_get_product( $id ) : null;
 		if ( ! $p || 'publish' !== $p->get_status() ) {
 			return null;
@@ -129,7 +129,7 @@ class Products {
 			// Deck name only: "Ruby Storm (Boros) — Modern" -> "Ruby Storm (Boros)", so grid names fit one line.
 			'deck'  => trim( preg_replace( '/\s+[—–-]\s+\S.*$/u', '', self::short_name( $p->get_name() ) ) ),
 			'url'   => $p->get_permalink(),
-			'image' => $img ? Thumbs::email_image( $img, $img_width ) : '',
+			'image' => $img ? Thumbs::email_image( $img, $img_width, $square ) : '',
 			'price' => html_entity_decode( wp_strip_all_tags( wc_price( (float) $p->get_price() ) ), ENT_QUOTES, 'UTF-8' ),
 			'desc'  => YouTube::trim_sentences( trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $text ) ) ), 220 ),
 			'guide' => has_term( Settings::get( 'guides_category' ), 'product_cat', $p->get_id() ),

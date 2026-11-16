@@ -73,7 +73,7 @@ class Reviews {
 		return $wpdb->get_col(
 			"SELECT c.comment_ID FROM {$wpdb->comments} c
 			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value = '5'
-			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND CHAR_LENGTH(c.comment_content) BETWEEN 40 AND 600
+			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND CHAR_LENGTH(c.comment_content) BETWEEN 40 AND 1500
 			ORDER BY c.comment_date_gmt DESC LIMIT 25"
 		);
 	}
@@ -112,7 +112,8 @@ class Reviews {
 		$name  = $parts[0] . ( isset( $parts[1] ) ? ' ' . mb_substr( $parts[1], 0, 1 ) . '.' : '' );
 		return array(
 			'rating'  => max( 1, min( 5, (int) get_comment_meta( $id, 'rating', true ) ) ),
-			'text'    => YouTube::trim_sentences( $text, 280 ),
+			'text'    => YouTube::trim_sentences( $text, 600 ), // Full quote unless very long.
+			'cut'     => mb_strlen( $text ) > 600,
 			'author'  => $name,
 			'product' => Products::short_name( get_the_title( $c->comment_post_ID ) ),
 			'url'     => get_permalink( $c->comment_post_ID ) . '#reviews',

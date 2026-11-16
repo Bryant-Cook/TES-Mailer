@@ -74,8 +74,9 @@ class Templates {
 	 * @param string $variant red, blue (website tertiary), or outline.
 	 * @param bool   $center  Center the button in its cell.
 	 * @param bool   $small   Smaller text and padding for narrow columns.
+	 * @param bool   $play    Add a rounded play triangle (video buttons only).
 	 */
-	public static function button( $url, $label, $variant = 'red', $center = false, $small = false ) {
+	public static function button( $url, $label, $variant = 'red', $center = false, $small = false, $play = false ) {
 		$bg     = 'red' === $variant ? self::RED : ( 'blue' === $variant ? '#0078BA' : 'transparent' );
 		$border = 'outline' === $variant ? '2px solid #5a5a5a' : '2px solid ' . $bg;
 		$table  = $center
@@ -83,7 +84,7 @@ class Templates {
 			: '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;margin:0 6px 8px 0;">';
 		$size   = $small ? 'padding:11px 12px;font-size:13px;' : 'padding:13px 20px;font-size:15px;';
 		return $table . '<tr><td align="center" style="border-radius:6px;background:' . $bg . ';border:' . $border . ';">'
-			. '<a href="' . esc_url( $url ) . '" style="display:block;' . $size . 'font-family:' . self::F_HEAD . ';font-weight:900;letter-spacing:.5px;line-height:18px;color:#ffffff;text-decoration:none;text-transform:uppercase;">' . self::e( $label ) . '</a>'
+			. '<a href="' . esc_url( $url ) . '" style="display:block;' . $size . 'font-family:' . self::F_HEAD . ';font-weight:900;letter-spacing:.5px;line-height:18px;color:#ffffff;text-decoration:none;text-transform:uppercase;">' . ( $play ? '<img src="' . esc_url( TES_MAILER_URL . 'assets/img/play-white.png' ) . '" width="10" height="12" alt="" style="display:inline-block;width:10px;height:12px;border:0;margin:0 8px 0 0;vertical-align:-1px;">' : '' ) . self::e( $label ) . '</a>'
 			. '</td></tr></table>';
 	}
 
@@ -281,7 +282,7 @@ class Templates {
 			return '';
 		}
 		$card = Products::card( (int) $v['guide_id'] );
-		return $card ? self::button( $card['url'], 'Sideboard Guide ›', 'outline' ) : '';
+		return $card ? self::button( $card['url'], 'Sideboard Guide', 'blue' ) : '';
 	}
 
 	/** #1 video: full width. */
@@ -294,7 +295,7 @@ class Templates {
 		if ( ! empty( $v['blurb'] ) ) {
 			$out .= self::p( $v['blurb'] );
 		}
-		$out .= self::button( $v['url'], 'Watch Now ›', 'blue' ) . self::guide_button( $v );
+		$out .= self::button( $v['url'], 'Watch Now', 'red', false, false, true ) . self::guide_button( $v );
 		return self::row( $out );
 	}
 
@@ -311,7 +312,7 @@ class Templates {
 			if ( ! empty( $v['blurb'] ) ) {
 				$inner .= self::p( YouTube::trim_sentences( $v['blurb'], 150 ), true, 14 );
 			}
-			$inner .= self::button( $v['url'], 'Watch ›', 'blue' );
+			$inner .= self::button( $v['url'], 'Watch', 'red', false, false, true );
 			$cells .= '<td class="col" width="50%" valign="top" style="' . $pad . '">' . $inner . '</td>';
 		}
 		if ( 1 === count( $videos ) ) {
@@ -322,7 +323,7 @@ class Templates {
 
 	/** Up to 3 product cards in a row. */
 	public static function product_grid( $ids, $title = '', $text = '', $button = 'Get the Guide' ) {
-		$cards = array_filter( array_map( array( Products::class, 'card' ), (array) $ids ) );
+		$cards = array_filter( array_map( static fn( $id ) => Products::card( $id, 340, true ), (array) $ids ) );
 		if ( ! $cards ) {
 			return '';
 		}
@@ -332,7 +333,7 @@ class Templates {
 			$inner  = $c['image'] ? self::img( $c['image'], $c['name'], 170, $c['url'], 'gimg' ) : '';
 			$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:14px;line-height:19px;color:#ffffff;text-align:center;">' . self::e( $c['deck'] ) . '</p>';
 			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';text-align:center;">' . self::e( $c['price'] ) . '</p>';
-			$inner .= self::button( $c['url'], $button . ' ›', 'red', true, true );
+			$inner .= self::button( $c['url'], $button, 'blue', true, true );
 			$pad    = 'padding:0 ' . ( $i < $n - 1 ? '8px' : '0' ) . ' 0 ' . ( $i > 0 ? '8px' : '0' ) . ';';
 			$cells .= '<td class="col" width="' . (int) floor( 100 / $n ) . '%" valign="top" align="center" style="' . $pad . 'text-align:center;">' . $inner . '</td>';
 		}
@@ -359,7 +360,7 @@ class Templates {
 		$text  = self::label( $eyebrow ) . self::h2( $c['name'], 22 );
 		$text .= $blurb ? self::p( $blurb, true, 15 ) : '';
 		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:#ffffff;">' . self::e( $c['price'] ) . '</p>';
-		$text .= self::button( $c['url'], $button . ' ›' );
+		$text .= self::button( $c['url'], $button, 'blue' );
 		$table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr>'
 			. '<td class="col" width="45%" valign="middle" style="padding:18px 9px 18px 18px;">' . self::img( $c['image'], $c['name'], 230, $c['url'] ) . '</td>'
 			. '<td class="col" width="55%" valign="middle" style="padding:18px 18px 18px 9px;">' . $text . '</td>'
@@ -377,7 +378,8 @@ class Templates {
 		$out  .= self::label( 'What players are saying', self::GOLD );
 		$out  .= '<p style="margin:0 0 10px;font-size:22px;letter-spacing:3px;color:' . self::GOLD . ';" aria-label="' . (int) $r['rating'] . ' out of 5 stars">' . $stars . '</p>';
 		$out  .= '<p style="margin:0 0 12px;font-family:Georgia,serif;font-style:italic;font-size:17px;line-height:27px;color:' . self::TEXT . ';">“' . self::e( $r['text'] ) . '”</p>';
-		$out  .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">' . self::e( $r['product'] ) . '</a></p>';
+		$out  .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">' . self::e( $r['product'] ) . '</a>'
+			. ( ! empty( $r['cut'] ) ? ' · <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">Read the full review</a>' : '' ) . '</p>';
 		$out  .= '</td></tr></table>';
 		return self::row( $out );
 	}
@@ -402,7 +404,7 @@ class Templates {
 		if ( count( $videos ) > 1 ) {
 			$rows .= self::video_pair( array_slice( $videos, 1, 2 ) );
 		}
-		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube ›', 'outline', true ) . '</p>', null, '0 32px 28px' );
+		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube', 'outline', true ) . '</p>', null, '0 32px 28px' );
 
 		$rows .= self::divider();
 		$rows .= self::product_grid( $d['guides'] ?? array(), $d['guides_title'] ?? '', $d['guides_text'] ?? '' );
@@ -435,7 +437,7 @@ class Templates {
 			$p .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
 			$p .= self::h2( $card['name'], 22 );
 			$p .= ! empty( $d['body'] ) ? self::p( $d['body'] ) : ( $card['desc'] ? self::p( $card['desc'] ) : '' );
-			$p .= self::button( $card['url'], ( $d['button'] ?? 'Get It Now' ) . ' ›' );
+			$p .= self::button( $card['url'], $d['button'] ?? 'Get It Now', 'blue' );
 			$rows .= self::row( $p );
 		} elseif ( ! empty( $d['body'] ) ) {
 			$rows .= self::row( self::p( $d['body'] ) );
@@ -469,7 +471,7 @@ class Templates {
 			$box    .= self::label( 'Your ' . (int) Settings::get( 'coupon_percent' ) . '% off code' );
 			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
 			$box    .= self::p( 'Enter it at checkout by ' . $expires . '. One use, on your first order.', true, 14 );
-			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping ›', 'red', true );
+			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping', 'blue', true );
 			$box    .= '</td></tr></table>';
 			$rows   .= self::row( $box, null, '8px 32px 28px' );
 		}
@@ -482,7 +484,7 @@ class Templates {
 
 		$community  = self::label( 'Join the community' ) . self::h2( 'Come hang out', 22 );
 		$community .= self::p( 'New videos land on YouTube every week, and the Discord is where the Stormtroopers talk lists, matchups, and everything else.', true, 15 );
-		$community .= self::button( 'https://www.youtube.com/c/theepicstorm?sub_confirmation=1', 'YouTube ›' ) . self::button( 'https://discord.com/invite/ARxKtQX', 'Discord ›', 'blue' );
+		$community .= self::button( 'https://www.youtube.com/c/theepicstorm?sub_confirmation=1', 'YouTube', 'red', false, false, true ) . self::button( 'https://discord.com/invite/ARxKtQX', 'Discord', 'blue' );
 		$rows      .= self::row( $community );
 
 		return self::layout(
@@ -522,7 +524,7 @@ class Templates {
 			$inner .= self::p( 'Your cart is still saved, {{first_name}}. If something went wrong at checkout, reply to this email and we will sort it out.' );
 		}
 		$rows .= self::row( $inner, null, '32px 32px 8px' );
-		$rows .= self::row( self::cart_items( $items ) . '<div style="height:20px;line-height:20px;font-size:0;">&nbsp;</div>' . self::button( $url, 'Return to Checkout ›' ), null, '8px 32px 28px' );
+		$rows .= self::row( self::cart_items( $items ) . '<div style="height:20px;line-height:20px;font-size:0;">&nbsp;</div>' . self::button( $url, 'Return to Checkout', 'blue' ), null, '8px 32px 28px' );
 		$rows .= self::quote( Reviews::pick_quote_id( false ) );
 
 		return self::layout(

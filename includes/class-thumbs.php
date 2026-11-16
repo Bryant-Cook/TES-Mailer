@@ -1,6 +1,6 @@
 <?php
 /**
- * Email thumbnails: the YouTube thumbnail with a white chevron drawn on top,
+ * Email thumbnails: the YouTube thumbnail with a YouTube-style play button drawn on top,
  * saved to uploads/tes-mailer/thumbs/ so the email does not depend on YouTube.
  */
 
@@ -19,8 +19,8 @@ class Thumbs {
 		}
 		$up   = wp_upload_dir();
 		$dir  = trailingslashit( $up['basedir'] ) . 'tes-mailer/thumbs';
-		$file = $dir . '/' . sanitize_file_name( $video_id ) . '-c.jpg';
-		$url  = trailingslashit( $up['baseurl'] ) . 'tes-mailer/thumbs/' . sanitize_file_name( $video_id ) . '-c.jpg';
+		$file = $dir . '/' . sanitize_file_name( $video_id ) . '-yt.jpg';
+		$url  = trailingslashit( $up['baseurl'] ) . 'tes-mailer/thumbs/' . sanitize_file_name( $video_id ) . '-yt.jpg';
 
 		if ( file_exists( $file ) && filemtime( $file ) > time() - 7 * DAY_IN_SECONDS ) {
 			return $url;
@@ -43,7 +43,7 @@ class Thumbs {
 		$img   = imagecreatetruecolor( self::W, self::H );
 		imagecopyresampled( $img, $src, 0, 0, (int) ( ( $sw - $cw ) / 2 ), (int) ( ( $sh - $ch ) / 2 ), self::W, self::H, $cw, $ch );
 
-		self::draw_chevron( $img );
+		self::draw_youtube_play( $img );
 
 		wp_mkdir_p( $dir );
 		imagejpeg( $img, $file, 84 );
@@ -56,12 +56,12 @@ class Thumbs {
 	 * JPEG copy of a site image at a fixed width. Outlook cannot show WebP,
 	 * and full-size product photos are too heavy for email.
 	 */
-	public static function email_image( $src_url, $width = 600 ) {
+	public static function email_image( $src_url, $width = 600, $square = false ) {
 		if ( ! $src_url || ! function_exists( 'imagecreatefromstring' ) ) {
 			return $src_url;
 		}
 		$up   = wp_upload_dir();
-		$name = md5( $src_url . '|' . $width ) . '.jpg';
+		$name = md5( $src_url . '|' . $width . ( $square ? '|sq2' : '' ) ) . '.jpg';
 		$file = trailingslashit( $up['basedir'] ) . 'tes-mailer/img/' . $name;
 		$url  = trailingslashit( $up['baseurl'] ) . 'tes-mailer/img/' . $name;
 		if ( file_exists( $file ) ) {
@@ -78,13 +78,24 @@ class Thumbs {
 		if ( ! $src ) {
 			return $src_url;
 		}
-		$sw  = imagesx( $src );
-		$sh  = imagesy( $src );
-		$w   = min( $width, $sw );
+		$sw = imagesx( $src );
+		$sh = imagesy( $src );
+		$sx = 0;
+		$sy = 0;
+		if ( $square ) {
+			// Center-crop to a square so every card in a row is the same size.
+			$side = min( $sw, $sh );
+			$sx   = (int) ( ( $sw - $side ) / 2 );
+			$sy   = (int) ( ( $sh - $side ) / 2 );
+			$sw   = $side;
+			$sh   = $side;
+		}
+		// Squares always come out at exactly $width so every card matches. Others never upscale.
+		$w   = $square ? $width : min( $width, $sw );
 		$h   = (int) round( $sh * $w / $sw );
 		$img = imagecreatetruecolor( $w, $h );
 		imagefill( $img, 0, 0, imagecolorallocate( $img, 255, 255, 255 ) );
-		imagecopyresampled( $img, $src, 0, 0, 0, 0, $w, $h, $sw, $sh );
+		imagecopyresampled( $img, $src, 0, 0, $sx, $sy, $w, $h, $sw, $sh );
 		wp_mkdir_p( dirname( $file ) );
 		imagejpeg( $img, $file, 85 );
 		imagedestroy( $img );
@@ -92,37 +103,43 @@ class Thumbs {
 		return $url;
 	}
 
-	/** Soft dark circle with a plain white chevron, drawn at 4x and scaled down for smooth edges. */
-	private static function draw_chevron( $img ) {
-		$size = 132;
-		$big  = $size * 4;
-		$b    = imagecreatetruecolor( $big, $big );
+	/** YouTube-style play button: red rounded rectangle, white triangle. Drawn at 4x for smooth edges. */
+	private static function draw_youtube_play( $img ) {
+		$w  = 136;
+		$h  = 96;
+		$k  = 4;
+		$bw = $w * $k;
+		$bh = $h * $k;
+		$r  = (int) ( $bh * 0.28 ); // Corner radius.
+		$b  = imagecreatetruecolor( $bw, $bh );
 		imagesavealpha( $b, true );
 		imagealphablending( $b, false );
 		imagefill( $b, 0, 0, imagecolorallocatealpha( $b, 0, 0, 0, 127 ) );
 		imagealphablending( $b, true );
 
-		imagefilledellipse( $b, $big / 2, $big / 2, $big - 4, $big - 4, imagecolorallocatealpha( $b, 0, 0, 0, 60 ) );
-
-		// A ">" shape with flat ends. Units are relative to the circle center.
-		$c = $big / 2 + $big * 0.03; // Nudge right so it looks centered.
-		$u = $big * 0.20;
-		$pts = array( array( -0.42, -1.0 ), array( -0.02, -1.0 ), array( 0.58, 0.0 ), array( -0.02, 1.0 ), array( -0.42, 1.0 ), array( 0.18, 0.0 ) );
-		$poly = array();
-		foreach ( $pts as $pt ) {
-			$poly[] = (int) round( $c + $pt[0] * $u );
-			$poly[] = (int) round( $big / 2 + $pt[1] * $u );
+		$red = imagecolorallocate( $b, 255, 0, 0 );
+		imagefilledrectangle( $b, $r, 0, $bw - $r - 1, $bh - 1, $red );
+		imagefilledrectangle( $b, 0, $r, $bw - 1, $bh - $r - 1, $red );
+		foreach ( array( array( $r, $r ), array( $bw - $r - 1, $r ), array( $r, $bh - $r - 1 ), array( $bw - $r - 1, $bh - $r - 1 ) ) as $c ) {
+			imagefilledellipse( $b, $c[0], $c[1], $r * 2, $r * 2, $red );
 		}
-		imagefilledpolygon( $b, $poly, imagecolorallocate( $b, 255, 255, 255 ) );
+		$cx = $bw / 2 + $bw * 0.02;
+		$cy = $bh / 2;
+		$t  = $bh * 0.22;
+		imagefilledpolygon(
+			$b,
+			array( (int) ( $cx - $t * 0.85 ), (int) ( $cy - $t ), (int) ( $cx - $t * 0.85 ), (int) ( $cy + $t ), (int) ( $cx + $t * 0.9 ), (int) $cy ),
+			imagecolorallocate( $b, 255, 255, 255 )
+		);
 
-		$small = imagecreatetruecolor( $size, $size );
+		$small = imagecreatetruecolor( $w, $h );
 		imagesavealpha( $small, true );
 		imagealphablending( $small, false );
 		imagefill( $small, 0, 0, imagecolorallocatealpha( $small, 0, 0, 0, 127 ) );
-		imagecopyresampled( $small, $b, 0, 0, 0, 0, $size, $size, $big, $big );
+		imagecopyresampled( $small, $b, 0, 0, 0, 0, $w, $h, $bw, $bh );
 
 		imagealphablending( $img, true );
-		imagecopy( $img, $small, (int) ( ( self::W - $size ) / 2 ), (int) ( ( self::H - $size ) / 2 ), 0, 0, $size, $size );
+		imagecopy( $img, $small, (int) ( ( self::W - $w ) / 2 ), (int) ( ( self::H - $h ) / 2 ), 0, 0, $w, $h );
 		imagedestroy( $b );
 		imagedestroy( $small );
 	}
