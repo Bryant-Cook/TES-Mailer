@@ -13,6 +13,9 @@ defined( 'ABSPATH' ) || exit;
 
 class Mailer {
 
+	/** @var \PHPMailer\PHPMailer\SMTP|null Shared SMTP connection across a batch. */
+	private static $smtp = null;
+
 	public static function hooks() {
 		// Sign all other site email (WooCommerce receipts, etc.) with our DKIM key too.
 		add_action( 'phpmailer_init', array( __CLASS__, 'sign_site_mail' ), 9999 );
@@ -48,6 +51,11 @@ class Mailer {
 		$m = new PHPMailer_Ext( true );
 
 		if ( 'smtp' === $s['transport'] && $s['smtp_host'] ) {
+			if ( null === self::$smtp ) {
+				self::$smtp = new \PHPMailer\PHPMailer\SMTP();
+			}
+			$m->setSMTPInstance( self::$smtp );
+			$m->SMTPKeepAlive = true;
 			$m->isSMTP();
 			$m->Host       = $s['smtp_host'];
 			$m->Port       = (int) $s['smtp_port'];
