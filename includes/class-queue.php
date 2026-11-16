@@ -231,6 +231,12 @@ class Queue {
 		// Retry once, then give up so nobody gets two copies.
 		$wpdb->query( "UPDATE {$t} SET status = IF(attempts >= 2, 'failed', 'queued'), error = IF(attempts >= 2, 'stuck', error), claim = '' WHERE status = 'sending'" );
 
+		// Master switch. While paused, nothing in the queue is sent. Rows wait until sending is turned on.
+		if ( Settings::get( 'sending_paused' ) ) {
+			$result['paused'] = true;
+			return $result;
+		}
+
 		$budget = min( $per_tick, $all_left );
 		if ( $budget <= 0 ) {
 			return $result;

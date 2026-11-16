@@ -26,8 +26,11 @@ class Templates {
 	const BLUE    = '#3d86c2';
 	const GOLD    = '#f6b83f';
 
-	const F_HEAD  = "'Alfa Slab One', Georgia, 'Times New Roman', serif";
-	const F_LABEL = "'Bebas Neue', 'Arial Narrow', Impact, sans-serif";
+	// Alfa Slab One and Bebas Neue load from our server (assets/fonts) in clients that allow web
+	// fonts (Apple Mail, iOS Mail). Gmail strips web fonts, so each stack falls back by weight:
+	// headings to Arial Black / bold sans, labels to bold Arial.
+	const F_HEAD  = "'Alfa Slab One', 'Arial Black', 'Helvetica Neue', Arial, sans-serif";
+	const F_LABEL = "'Bebas Neue', 'Arial Narrow', Arial, sans-serif";
 	const F_BODY  = "Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 
 	/* ------------------------------------------------------------------
@@ -64,27 +67,37 @@ class Templates {
 		return esc_html( (string) $s );
 	}
 
-	/** Bulletproof button (table-based, works in Outlook). */
-	public static function button( $url, $label, $variant = 'red', $full = false ) {
+	/**
+	 * Bulletproof button (table-based, works in Outlook). Same look as the
+	 * website's .btn: heading font, uppercase, white text.
+	 *
+	 * @param string $variant red, blue (website tertiary), or outline.
+	 * @param bool   $center  Center the button in its cell.
+	 * @param bool   $small   Smaller text and padding for narrow columns.
+	 */
+	public static function button( $url, $label, $variant = 'red', $center = false, $small = false ) {
 		$bg     = 'red' === $variant ? self::RED : ( 'blue' === $variant ? '#0078BA' : 'transparent' );
 		$border = 'outline' === $variant ? '2px solid #5a5a5a' : '2px solid ' . $bg;
-		$width  = $full ? ' width="100%"' : '';
-		return '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' . $width . ' style="border-collapse:separate;display:inline-table;margin:0 6px 8px 0;"><tr><td align="center" style="border-radius:6px;background:' . $bg . ';border:' . $border . ';">'
-			. '<a href="' . esc_url( $url ) . '" style="display:block;padding:12px 22px;font-family:' . self::F_LABEL . ';font-size:19px;letter-spacing:1.5px;line-height:20px;color:#ffffff;text-decoration:none;text-transform:uppercase;white-space:nowrap;">' . self::e( $label ) . '</a>'
+		$table  = $center
+			? '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;margin:0 auto 8px;">'
+			: '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;margin:0 6px 8px 0;">';
+		$size   = $small ? 'padding:11px 12px;font-size:13px;' : 'padding:13px 20px;font-size:15px;';
+		return $table . '<tr><td align="center" style="border-radius:6px;background:' . $bg . ';border:' . $border . ';">'
+			. '<a href="' . esc_url( $url ) . '" style="display:block;' . $size . 'font-family:' . self::F_HEAD . ';font-weight:900;letter-spacing:.5px;line-height:18px;color:#ffffff;text-decoration:none;text-transform:uppercase;">' . self::e( $label ) . '</a>'
 			. '</td></tr></table>';
 	}
 
 	public static function label( $text, $color = null ) {
 		$color = $color ? $color : self::RED_TXT;
-		return '<p style="margin:0 0 6px;font-family:' . self::F_LABEL . ';font-size:18px;letter-spacing:3px;line-height:22px;color:' . $color . ';text-transform:uppercase;">' . self::e( $text ) . '</p>';
+		return '<p style="margin:0 0 6px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:18px;letter-spacing:3px;line-height:22px;color:' . $color . ';text-transform:uppercase;">' . self::e( $text ) . '</p>';
 	}
 
 	public static function h1( $text ) {
-		return '<h1 style="margin:0 0 8px;font-family:' . self::F_HEAD . ';font-weight:normal;font-size:34px;line-height:40px;color:' . self::RED_TXT . ';text-transform:uppercase;" class="h1">' . self::e( $text ) . '</h1>';
+		return '<h1 style="margin:0 0 8px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;line-height:40px;color:' . self::RED_TXT . ';text-transform:uppercase;" class="h1">' . self::e( $text ) . '</h1>';
 	}
 
 	public static function h2( $text, $size = 24 ) {
-		return '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:normal;font-size:' . (int) $size . 'px;line-height:' . (int) ( $size * 1.25 ) . 'px;color:#ffffff;">' . self::e( $text ) . '</h2>';
+		return '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:' . (int) $size . 'px;line-height:' . (int) ( $size * 1.25 ) . 'px;color:#ffffff;">' . self::e( $text ) . '</h2>';
 	}
 
 	public static function p( $text, $muted = false, $size = 16 ) {
@@ -101,8 +114,8 @@ class Templates {
 		return '<tr><td style="padding:0 32px;background:' . self::PANEL . ';" class="px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid ' . self::LINE . ';font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>';
 	}
 
-	public static function img( $src, $alt, $width, $link = '' ) {
-		$tag = '<img src="' . esc_url( $src ) . '" width="' . (int) $width . '" alt="' . esc_attr( $alt ) . '" style="display:block;width:100%;max-width:' . (int) $width . 'px;height:auto;border:0;border-radius:8px;outline:none;text-decoration:none;" class="fluid">';
+	public static function img( $src, $alt, $width, $link = '', $class = 'fluid' ) {
+		$tag = '<img src="' . esc_url( $src ) . '" width="' . (int) $width . '" alt="' . esc_attr( $alt ) . '" style="display:block;margin:0 auto;width:100%;max-width:' . (int) $width . 'px;height:auto;border:0;border-radius:8px;outline:none;text-decoration:none;" class="' . esc_attr( $class ) . '">';
 		return $link ? '<a href="' . esc_url( $link ) . '" style="text-decoration:none;">' . $tag . '</a>' : $tag;
 	}
 
@@ -128,8 +141,10 @@ class Templates {
 		$html .= '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">';
 		$html .= '<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">';
 		$html .= '<title>' . $title . '</title>';
-		$html .= '<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bebas+Neue&family=Roboto:wght@400;700&display=swap" rel="stylesheet">';
+		$fonts = TES_MAILER_URL . 'assets/fonts/';
 		$html .= '<style>
+			@font-face{font-family:\'Alfa Slab One\';font-style:normal;font-weight:400 900;src:url(' . esc_url( $fonts . 'alfa-slab-one.woff2' ) . ') format(\'woff2\');}
+			@font-face{font-family:\'Bebas Neue\';font-style:normal;font-weight:400 700;src:url(' . esc_url( $fonts . 'bebas-neue.woff2' ) . ') format(\'woff2\');}
 			body{margin:0!important;padding:0!important;background:' . self::BG . ';}
 			a{color:' . self::BLUE . ';}
 			@media only screen and (max-width:620px){
@@ -138,6 +153,7 @@ class Templates {
 				.col{display:block!important;width:100%!important;max-width:100%!important;padding:0 0 22px 0!important;}
 				.h1{font-size:28px!important;line-height:34px!important;}
 				.fluid{width:100%!important;max-width:100%!important;}
+				.gimg{width:100%!important;max-width:200px!important;}
 				.hide-sm{display:none!important;}
 			}
 		</style></head>';
@@ -159,7 +175,7 @@ class Templates {
 		$out  = '<tr><td align="center" style="background:#000000;padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
 		$out .= '<a href="' . esc_url( home_url( '/' ) ) . '" style="text-decoration:none;"><img src="' . esc_url( $logo ) . '" width="230" alt="The EPIC Storm" style="display:block;width:230px;max-width:100%;height:auto;border:0;"></a>';
 		if ( $eyebrow ) {
-			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p>';
+			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p>';
 		}
 		return $out . '</td></tr>';
 	}
@@ -210,22 +226,31 @@ class Templates {
 		return $out;
 	}
 
+	/**
+	 * Stop Gmail and iOS from turning addresses and domains into blue links:
+	 * a zero-width space inside each number and before ".com" breaks their detection.
+	 */
+	private static function no_autolink( $html ) {
+		$html = preg_replace( '/(\d)(\d+)/', '$1&#8203;$2', $html );
+		return str_replace( '.com', '&#8203;.com', $html );
+	}
+
 	public static function footer( $o = array() ) {
 		$reason = $o['reason'] ?? 'You are getting this email because you joined The EPIC Storm newsletter at theepicstorm.com.';
 		$small  = 'font-family:' . self::F_BODY . ';font-size:12px;line-height:19px;color:#8a8a8a;';
 		$link   = 'color:#bdbdbd;text-decoration:underline;';
 
 		$out  = '<tr><td align="center" class="px" style="background:#000000;padding:30px 32px 34px;border-top:4px solid ' . self::RED . ';">';
-		$out .= '<p style="margin:0 0 14px;font-family:' . self::F_LABEL . ';font-size:18px;letter-spacing:3px;color:#ffffff;">KEEP STORMING!</p>';
+		$out .= '<p style="margin:0 0 14px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:18px;letter-spacing:3px;color:#ffffff;">KEEP STORMING!</p>';
 		$out .= '<div>' . self::socials() . '</div>';
 		if ( ! empty( $o['transactional'] ) ) {
 			$reason = $o['reason'] ?? 'You are getting this email about your order at The EPIC Storm. Questions? Reply to this email.';
 		}
-		$out .= '<p style="margin:18px 0 8px;' . $small . '">' . self::e( $reason ) . '</p>';
+		$out .= '<p style="margin:18px 0 8px;' . $small . '">' . self::no_autolink( self::e( $reason ) ) . '</p>';
 		if ( empty( $o['transactional'] ) ) {
 			$out .= '<p style="margin:0 0 8px;' . $small . '"><a href="{{prefs_url}}" style="' . $link . '">Email preferences</a> &nbsp;·&nbsp; <a href="{{unsub_url}}" style="' . $link . '">Unsubscribe</a></p>';
 		}
-		$out .= '<p style="margin:0 0 8px;' . $small . '">The EPIC Storm · ' . self::e( Settings::postal_address() ) . '</p>';
+		$out .= '<p style="margin:0 0 8px;' . $small . '">' . self::no_autolink( self::e( Settings::postal_address() ) ) . '</p>';
 		$out .= '<p style="margin:0;' . $small . 'color:#6f6f6f;">&copy; ' . gmdate( 'Y' ) . ' The EPIC Storm. Magic: The Gathering is a trademark of Wizards of the Coast LLC. The EPIC Storm is not affiliated with or sponsored by Wizards of the Coast.</p>';
 		return $out . '</td></tr>';
 	}
@@ -242,12 +267,13 @@ class Templates {
 				$v['duration'] ?? '',
 			)
 		);
-		return '<p style="margin:0 0 10px;font-family:' . self::F_LABEL . ';font-size:16px;letter-spacing:1.5px;color:' . self::MUTED . ';">' . self::e( implode( '  ·  ', $bits ) ) . '</p>';
+		return '<p style="margin:0 0 10px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:1.5px;color:' . self::MUTED . ';">' . self::e( implode( '  ·  ', $bits ) ) . '</p>';
 	}
 
 	public static function rank_pill( $rank ) {
 		$text = 1 === $rank ? '#1 MOST WATCHED' : '#' . $rank;
-		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:' . self::RED . ';border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-size:16px;letter-spacing:2px;color:#ffffff;">' . self::e( $text ) . '</td></tr></table>';
+		// Dark-mode grey from the site ($quaternary_color_extra_dark_theme), so it does not look like a button.
+		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:#333333;border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:2px;color:#ffffff;">' . self::e( $text ) . '</td></tr></table>';
 	}
 
 	public static function guide_button( $v ) {
@@ -255,7 +281,7 @@ class Templates {
 			return '';
 		}
 		$card = Products::card( (int) $v['guide_id'] );
-		return $card ? self::button( $card['url'], 'Sideboard Guide', 'outline' ) : '';
+		return $card ? self::button( $card['url'], 'Sideboard Guide ›', 'outline' ) : '';
 	}
 
 	/** #1 video: full width. */
@@ -268,7 +294,7 @@ class Templates {
 		if ( ! empty( $v['blurb'] ) ) {
 			$out .= self::p( $v['blurb'] );
 		}
-		$out .= self::button( $v['url'], '▶ Watch Now' ) . self::guide_button( $v );
+		$out .= self::button( $v['url'], 'Watch Now ›', 'blue' ) . self::guide_button( $v );
 		return self::row( $out );
 	}
 
@@ -280,12 +306,12 @@ class Templates {
 			$inner  = self::img( $v['thumb'], 'Watch: ' . $v['title'], 256, $v['url'] );
 			$inner .= '<div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>';
 			$inner .= self::rank_pill( $start_rank + $i );
-			$inner .= '<h2 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:normal;font-size:17px;line-height:23px;color:#ffffff;">' . self::e( $v['title'] ) . '</h2>';
+			$inner .= '<h2 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:#ffffff;">' . self::e( $v['title'] ) . '</h2>';
 			$inner .= self::video_meta( $v );
 			if ( ! empty( $v['blurb'] ) ) {
 				$inner .= self::p( YouTube::trim_sentences( $v['blurb'], 150 ), true, 14 );
 			}
-			$inner .= self::button( $v['url'], '▶ Watch' );
+			$inner .= self::button( $v['url'], 'Watch ›', 'blue' );
 			$cells .= '<td class="col" width="50%" valign="top" style="' . $pad . '">' . $inner . '</td>';
 		}
 		if ( 1 === count( $videos ) ) {
@@ -303,10 +329,10 @@ class Templates {
 		$cells = '';
 		$n     = count( $cards );
 		foreach ( array_values( $cards ) as $i => $c ) {
-			$inner  = $c['image'] ? self::img( $c['image'], $c['name'], 170, $c['url'] ) : '';
-			$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-size:15px;line-height:20px;color:#ffffff;">' . self::e( $c['short'] ) . '</p>';
-			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">' . self::e( $c['price'] ) . '</p>';
-			$inner .= self::button( $c['url'], $button, 'red' );
+			$inner  = $c['image'] ? self::img( $c['image'], $c['name'], 170, $c['url'], 'gimg' ) : '';
+			$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:14px;line-height:19px;color:#ffffff;text-align:center;">' . self::e( $c['deck'] ) . '</p>';
+			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';text-align:center;">' . self::e( $c['price'] ) . '</p>';
+			$inner .= self::button( $c['url'], $button . ' ›', 'red', true, true );
 			$pad    = 'padding:0 ' . ( $i < $n - 1 ? '8px' : '0' ) . ' 0 ' . ( $i > 0 ? '8px' : '0' ) . ';';
 			$cells .= '<td class="col" width="' . (int) floor( 100 / $n ) . '%" valign="top" align="center" style="' . $pad . 'text-align:center;">' . $inner . '</td>';
 		}
@@ -332,8 +358,8 @@ class Templates {
 		$blurb = $blurb ? $blurb : $c['desc'];
 		$text  = self::label( $eyebrow ) . self::h2( $c['name'], 22 );
 		$text .= $blurb ? self::p( $blurb, true, 15 ) : '';
-		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-size:20px;color:#ffffff;">' . self::e( $c['price'] ) . '</p>';
-		$text .= self::button( $c['url'], $button );
+		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:#ffffff;">' . self::e( $c['price'] ) . '</p>';
+		$text .= self::button( $c['url'], $button . ' ›' );
 		$table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr>'
 			. '<td class="col" width="45%" valign="middle" style="padding:18px 9px 18px 18px;">' . self::img( $c['image'], $c['name'], 230, $c['url'] ) . '</td>'
 			. '<td class="col" width="55%" valign="middle" style="padding:18px 18px 18px 9px;">' . $text . '</td>'
@@ -366,7 +392,7 @@ class Templates {
 		$rows   = '';
 
 		$intro  = self::h1( $d['headline'] ?? '' );
-		$intro .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$intro .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
 		$intro .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
 		$rows  .= self::row( $intro, null, '32px 32px 8px' );
 
@@ -376,7 +402,7 @@ class Templates {
 		if ( count( $videos ) > 1 ) {
 			$rows .= self::video_pair( array_slice( $videos, 1, 2 ) );
 		}
-		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube', 'outline' ) . '</p>', null, '0 32px 28px' );
+		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube ›', 'outline', true ) . '</p>', null, '0 32px 28px' );
 
 		$rows .= self::divider();
 		$rows .= self::product_grid( $d['guides'] ?? array(), $d['guides_title'] ?? '', $d['guides_text'] ?? '' );
@@ -409,7 +435,7 @@ class Templates {
 			$p .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
 			$p .= self::h2( $card['name'], 22 );
 			$p .= ! empty( $d['body'] ) ? self::p( $d['body'] ) : ( $card['desc'] ? self::p( $card['desc'] ) : '' );
-			$p .= self::button( $card['url'], $d['button'] ?? 'Get It Now' );
+			$p .= self::button( $card['url'], ( $d['button'] ?? 'Get It Now' ) . ' ›' );
 			$rows .= self::row( $p );
 		} elseif ( ! empty( $d['body'] ) ) {
 			$rows .= self::row( self::p( $d['body'] ) );
@@ -441,9 +467,9 @@ class Templates {
 			$expires = wp_date( 'F j, Y', time() + (int) Settings::get( 'coupon_days' ) * DAY_IN_SECONDS );
 			$box     = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
 			$box    .= self::label( 'Your ' . (int) Settings::get( 'coupon_percent' ) . '% off code' );
-			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
+			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
 			$box    .= self::p( 'Enter it at checkout by ' . $expires . '. One use, on your first order.', true, 14 );
-			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping' );
+			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping ›', 'red', true );
 			$box    .= '</td></tr></table>';
 			$rows   .= self::row( $box, null, '8px 32px 28px' );
 		}
@@ -456,7 +482,7 @@ class Templates {
 
 		$community  = self::label( 'Join the community' ) . self::h2( 'Come hang out', 22 );
 		$community .= self::p( 'New videos land on YouTube every week, and the Discord is where the Stormtroopers talk lists, matchups, and everything else.', true, 15 );
-		$community .= self::button( 'https://www.youtube.com/c/theepicstorm?sub_confirmation=1', 'YouTube' ) . self::button( 'https://discord.com/invite/ARxKtQX', 'Discord', 'blue' );
+		$community .= self::button( 'https://www.youtube.com/c/theepicstorm?sub_confirmation=1', 'YouTube ›' ) . self::button( 'https://discord.com/invite/ARxKtQX', 'Discord ›', 'blue' );
 		$rows      .= self::row( $community );
 
 		return self::layout(
@@ -496,7 +522,7 @@ class Templates {
 			$inner .= self::p( 'Your cart is still saved, {{first_name}}. If something went wrong at checkout, reply to this email and we will sort it out.' );
 		}
 		$rows .= self::row( $inner, null, '32px 32px 8px' );
-		$rows .= self::row( self::cart_items( $items ) . '<div style="height:20px;line-height:20px;font-size:0;">&nbsp;</div>' . self::button( $url, 'Return to Checkout' ), null, '8px 32px 28px' );
+		$rows .= self::row( self::cart_items( $items ) . '<div style="height:20px;line-height:20px;font-size:0;">&nbsp;</div>' . self::button( $url, 'Return to Checkout ›' ), null, '8px 32px 28px' );
 		$rows .= self::quote( Reviews::pick_quote_id( false ) );
 
 		return self::layout(
@@ -534,7 +560,7 @@ class Templates {
 			$list .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 14px;"><tr>';
 			$list .= '<td width="100" valign="middle" style="padding:16px 0 16px 16px;">' . ( $c['image'] ? self::img( $c['image'], $c['name'], 84, $c['url'] ) : '' ) . '</td>';
 			$list .= '<td valign="middle" style="padding:16px;">';
-			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-size:16px;line-height:21px;color:#ffffff;">' . self::e( $c['name'] ) . '</p>';
+			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:#ffffff;">' . self::e( $c['name'] ) . '</p>';
 			$list .= '<p style="margin:0;">' . self::star_links( $order, $pid ) . '</p>';
 			$list .= '</td></tr></table>';
 		}

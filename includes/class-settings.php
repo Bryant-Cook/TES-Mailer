@@ -16,11 +16,13 @@ class Settings {
 	public static function defaults() {
 		return array(
 			// Sending.
+			'sending_paused'         => 1, // Master switch: nothing in the queue sends until Bryant turns this off.
 			'from_name'              => 'The EPIC Storm',
 			'from_email'             => 'info@theepicstorm.com',
 			'reply_to'               => '',
 			'bounce_email'           => '',
 			'test_email'             => get_option( 'admin_email' ),
+			'postal_address'         => "Bryant Cook\nPO Box 843\n26 E Genesee St\nBaldwinsville, NY 13027\nUSA",
 			'per_hour'               => 90, // Total emails per hour, all kinds (DreamHost allows about 100).
 			'reserve_per_hour'       => 20, // Kept free each hour for order emails, welcome, and reminders.
 			'per_tick'               => 40,
@@ -129,8 +131,16 @@ class Settings {
 		return $key;
 	}
 
-	/** Physical mailing address. US law (CAN-SPAM) requires one in marketing email. */
+	/**
+	 * Mailing address for the email footer. US law (CAN-SPAM) requires one in marketing email.
+	 * Uses the "postal_address" setting, one line per address line, joined with " · ".
+	 * Falls back to the WooCommerce store address.
+	 */
 	public static function postal_address() {
+		$lines = array_filter( array_map( 'trim', explode( "\n", (string) self::get( 'postal_address' ) ) ) );
+		if ( $lines ) {
+			return implode( ' · ', $lines );
+		}
 		$parts = array_filter(
 			array(
 				get_option( 'woocommerce_store_address' ),

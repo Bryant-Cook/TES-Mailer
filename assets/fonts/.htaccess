@@ -1,0 +1,4 @@
+# Email apps load these fonts from another origin, so allow cross-origin requests.
+<IfModule mod_headers.c>
+	Header set Access-Control-Allow-Origin "*"
+</IfModule>

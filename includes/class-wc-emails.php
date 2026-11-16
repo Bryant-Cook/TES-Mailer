@@ -40,9 +40,9 @@ class WC_Emails {
 		}
 		#body_content p { margin:0 0 16px; }
 		#body_content a, a { color:' . $t::BLUE . '; text-decoration:underline; }
-		#body_content h1 { font-family:' . $t::F_HEAD . '; font-weight:normal; font-size:30px; line-height:36px; color:' . $t::RED_TXT . '; text-transform:uppercase; margin:0 0 16px; }
-		#body_content h2, #body_content h2 a { font-family:' . $t::F_HEAD . '; font-weight:normal; font-size:20px; line-height:26px; color:#ffffff; margin:24px 0 12px; text-decoration:none; }
-		#body_content h3 { font-family:' . $t::F_LABEL . '; font-weight:normal; font-size:19px; letter-spacing:2px; color:' . $t::RED_TXT . '; margin:20px 0 8px; text-transform:uppercase; }
+		#body_content h1 { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:30px; line-height:36px; color:' . $t::RED_TXT . '; text-transform:uppercase; margin:0 0 16px; }
+		#body_content h2, #body_content h2 a { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:20px; line-height:26px; color:#ffffff; margin:24px 0 12px; text-decoration:none; }
+		#body_content h3 { font-family:' . $t::F_LABEL . '; font-weight:700; font-size:19px; letter-spacing:2px; color:' . $t::RED_TXT . '; margin:20px 0 8px; text-transform:uppercase; }
 		#body_content h3.wc-product-name { font-family:' . $t::F_BODY . '; font-size:15px; font-weight:bold; letter-spacing:0; line-height:22px; color:#ffffff; text-transform:none; margin:0; }
 		#body_content table.td, #body_content .email-order-details { width:100%; background:' . $t::CARD . '; border:1px solid ' . $t::LINE . '; border-collapse:collapse; border-radius:8px; }
 		#body_content .td, #body_content th.td, #body_content td.td { color:' . $t::TEXT . '; border:1px solid ' . $t::LINE . '; padding:12px; vertical-align:middle; }
@@ -54,7 +54,7 @@ class WC_Emails {
 		#body_content .text, #body_content .email-introduction, #body_content .email-additional-content { color:' . $t::TEXT . '; }
 		#body_content .email-order-item-meta, #body_content .order-item-meta { color:' . $t::MUTED . '; }
 		#body_content img { border:none; border-radius:6px; height:auto; max-width:100%; }
-		#body_content .button, #body_content a.button, #body_content .email-button { display:inline-block; background:' . $t::RED . '; color:#ffffff; border-radius:6px; padding:12px 22px; font-family:' . $t::F_LABEL . '; font-size:19px; letter-spacing:1.5px; text-decoration:none; text-transform:uppercase; }
+		#body_content .button, #body_content a.button, #body_content .email-button { display:inline-block; background:' . $t::RED . '; color:#ffffff; border-radius:6px; padding:12px 22px; font-family:' . $t::F_HEAD . '; font-weight:900; font-size:14px; letter-spacing:.5px; text-decoration:none; text-transform:uppercase; }
 		#body_content .woocommerce-Price-amount { color:' . $t::TEXT . '; }
 		#body_content hr { border:0; border-top:1px solid ' . $t::LINE . '; }
 		';

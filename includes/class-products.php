@@ -126,6 +126,8 @@ class Products {
 			'id'    => $p->get_id(),
 			'name'  => html_entity_decode( $p->get_name(), ENT_QUOTES, 'UTF-8' ),
 			'short' => self::short_name( $p->get_name() ),
+			// Deck name only: "Ruby Storm (Boros) — Modern" -> "Ruby Storm (Boros)", so grid names fit one line.
+			'deck'  => trim( preg_replace( '/\s+[—–-]\s+\S.*$/u', '', self::short_name( $p->get_name() ) ) ),
 			'url'   => $p->get_permalink(),
 			'image' => $img ? Thumbs::email_image( $img, $img_width ) : '',
 			'price' => html_entity_decode( wp_strip_all_tags( wc_price( (float) $p->get_price() ) ), ENT_QUOTES, 'UTF-8' ),

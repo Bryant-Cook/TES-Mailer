@@ -621,10 +621,12 @@ class Admin {
 	private static function setting_groups() {
 		return array(
 			'Sending'               => array(
+				'sending_paused'   => array( 'Pause all sending (master switch)', 'checkbox', 'While checked, the queue sends nothing. Newsletters, welcome, cart, and review emails wait.' ),
 				'from_name'        => array( 'From name', 'text' ),
 				'from_email'       => array( 'From email', 'email' ),
 				'reply_to'         => array( 'Reply-to (optional)', 'email' ),
 				'test_email'       => array( 'Send test emails to', 'email' ),
+				'postal_address'   => array( 'Mailing address in the email footer', 'textarea', 'One line per address line. US law requires an address in marketing email.' ),
 				'per_hour'         => array( 'Emails per hour, all kinds', 'number', 'DreamHost allows about 100 per hour.' ),
 				'reserve_per_hour' => array( 'Kept free each hour for order emails', 'number', 'The newsletter never uses these.' ),
 				'transport'        => array( 'Send through', 'select', '', array( 'mail' => 'This server (PHP mail)', 'smtp' => 'An SMTP mailbox' ) ),
