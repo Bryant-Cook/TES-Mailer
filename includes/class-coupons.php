@@ -61,8 +61,8 @@ class Coupons {
 	}
 
 	/**
-	 * Delete welcome codes that expired more than 30 days ago and were never used.
-	 * The subscriber keeps their coupon_code value, so they never get a second code.
+	 * Delete any coupon that expired more than 30 days ago.
+	 * Subscribers keep their coupon_code value in the subscribers table, so they never get a second welcome code.
 	 *
 	 * @return int Number deleted.
 	 */
@@ -71,12 +71,10 @@ class Coupons {
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
 				"SELECT p.ID FROM {$wpdb->posts} p
-				INNER JOIN {$wpdb->postmeta} e ON e.post_id = p.ID AND e.meta_key = 'date_expires' AND e.meta_value <> '' AND e.meta_value < %d
-				LEFT JOIN {$wpdb->postmeta} u ON u.post_id = p.ID AND u.meta_key = 'usage_count'
-				WHERE p.post_type = 'shop_coupon' AND p.post_excerpt LIKE %s AND COALESCE(u.meta_value, '0') = '0'
+				INNER JOIN {$wpdb->postmeta} e ON e.post_id = p.ID AND e.meta_key = 'date_expires' AND e.meta_value <> '' AND CAST(e.meta_value AS UNSIGNED) > 0 AND CAST(e.meta_value AS UNSIGNED) < %d
+				WHERE p.post_type = 'shop_coupon'
 				LIMIT 200",
-				time() - 30 * DAY_IN_SECONDS,
-				$wpdb->esc_like( 'TES Mailer welcome code' ) . '%'
+				time() - 30 * DAY_IN_SECONDS
 			)
 		);
 		foreach ( $ids as $id ) {
