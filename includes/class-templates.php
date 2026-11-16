@@ -496,8 +496,8 @@ class Templates {
 			$box     = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
 			$box    .= self::label( 'Your ' . (int) Settings::get( 'coupon_percent' ) . '% off code' );
 			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
-			$box    .= self::p( 'Enter it at checkout by ' . $expires . '. One use, on your first order.', true, 14 );
-			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping', 'red', true );
+			$box    .= self::p( 'Good on TES merch: the Mini-Token Combo Pack, shirts, stickers, and more. Enter it at checkout by ' . $expires . '. One use, on your first order.', true, 14 );
+			$box    .= self::button( Coupons::shop_url(), 'Shop TES Merch', 'red', true );
 			$box    .= '</td></tr></table>';
 			$rows   .= self::row( $box, null, '8px 32px 28px' );
 		}
@@ -517,7 +517,7 @@ class Templates {
 			$rows,
 			array(
 				'title'     => Settings::get( 'welcome_subject' ),
-				'preheader' => $code ? 'Your 10% code is inside: ' . $code : 'Thanks for joining The EPIC Storm newsletter.',
+				'preheader' => $code ? 'Your 10% TES merch code is inside: ' . $code : 'Thanks for joining The EPIC Storm newsletter.',
 			)
 		);
 	}

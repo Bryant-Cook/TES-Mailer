@@ -689,6 +689,8 @@ class Admin {
 				'coupon_percent'     => array( 'Discount (%)', 'number' ),
 				'coupon_days'        => array( 'Code expires after (days)', 'number' ),
 				'coupon_first_order' => array( 'Code works on a first order only', 'checkbox' ),
+				'coupon_categories'  => array( 'Code works on these categories (slugs)', 'text', 'Comma-separated. Default: merchandise.' ),
+				'coupon_exclude_categories' => array( 'Code never works on these categories (slugs)', 'text', 'Comma-separated. Default: sideboard-guides.' ),
 				'popup_enabled'      => array( 'Show the popup to first-time visitors', 'checkbox' ),
 				'popup_delay'        => array( 'Show after (seconds)', 'number' ),
 				'popup_scroll'       => array( 'Or after scrolling (%)', 'number' ),

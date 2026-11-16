@@ -33,11 +33,33 @@ class Coupons {
 		$c->set_usage_limit_per_user( 1 );
 		$c->set_email_restrictions( array( $email ) );
 		$c->set_date_expires( time() + (int) Settings::get( 'coupon_days' ) * DAY_IN_SECONDS );
+		// Limit the code to the same categories as the store's other coupons.
+		$c->set_product_categories( self::term_ids( Settings::get( 'coupon_categories' ) ) );
+		$c->set_excluded_product_categories( self::term_ids( Settings::get( 'coupon_exclude_categories' ) ) );
 		if ( Settings::get( 'coupon_first_order' ) ) {
 			$c->update_meta_data( self::META_FIRST, 1 );
 		}
 		$c->save();
 		return $c->get_id() ? $code : '';
+	}
+
+	/** Product category IDs from a comma-separated list of slugs. */
+	public static function term_ids( $slugs ) {
+		$ids = array();
+		foreach ( array_filter( array_map( 'trim', explode( ',', (string) $slugs ) ) ) as $slug ) {
+			$term = get_term_by( 'slug', $slug, 'product_cat' );
+			if ( $term ) {
+				$ids[] = (int) $term->term_id;
+			}
+		}
+		return $ids;
+	}
+
+	/** Shop link for the code's categories (first category page, or the shop). */
+	public static function shop_url() {
+		$first = trim( explode( ',', (string) Settings::get( 'coupon_categories' ) )[0] );
+		$link  = $first ? get_term_link( $first, 'product_cat' ) : '';
+		return ( $link && ! is_wp_error( $link ) ) ? $link : home_url( '/shop/' );
 	}
 
 	/** Reject the code for customers who already have a paid order. */

@@ -54,19 +54,22 @@ class Settings {
 
 			// Welcome + coupon.
 			'welcome_enabled'        => 1,
-			'welcome_subject'        => 'Welcome to the Storm! Here is 10% off your first order ⚡',
-			'welcome_intro'          => "Thanks for joining The EPIC Storm newsletter! Once a month you will get the most-watched videos from the channel, new sideboard guides, and the occasional deal. To say thanks, here is 10% off your first order.",
+			'welcome_subject'        => 'Welcome to the Storm! Here is 10% off TES merch ⚡',
+			'welcome_intro'          => "Thanks for joining The EPIC Storm newsletter! Once a month you will get the most-watched videos from the channel, new sideboard guides, and the occasional deal. To say thanks, here is 10% off TES merch: the Mini-Token Combo Pack, shirts, stickers, and more.",
 			'coupon_percent'         => 10,
 			'coupon_days'            => 30,
 			'coupon_first_order'     => 1,
+			// Same scope as the store's other coupons: TES merch only. Never sideboard guides. Card singles are outside merchandise already, except the Goldsabertooth token set, which Bryant wants included. Tutoring is not merch either.
+			'coupon_categories'      => 'merchandise',
+			'coupon_exclude_categories' => 'sideboard-guides',
 
 			// Popup.
 			'popup_enabled'          => 1,
 			'popup_delay'            => 15,
 			'popup_scroll'           => 40,
 			'popup_days'             => 30,
-			'popup_headline'         => 'Take 10% Off Your First Order',
-			'popup_text'             => 'Join the newsletter for the top storm videos every month, new sideboard guides, and a one-time 10% code.',
+			'popup_headline'         => 'Take 10% Off TES Merch',
+			'popup_text'             => 'Join the newsletter for the top storm videos every month, new sideboard guides, and a one-time 10% code for TES merch.',
 
 			// Abandoned checkout.
 			'abandoned_enabled'      => 1,
