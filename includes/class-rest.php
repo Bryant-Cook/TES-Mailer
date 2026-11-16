@@ -95,7 +95,7 @@ class Rest {
 				$msg = 'Welcome back! You are subscribed again.';
 				break;
 			default:
-				$msg = Settings::get( 'welcome_enabled' ) ? 'You are in! Check your inbox for your 10% TES merch code.' : 'You are in! Thanks for subscribing.';
+				$msg = ( Settings::get( 'welcome_enabled' ) && ! Coupons::is_past_customer( $email ) ) ? 'You are in! Check your inbox for your 10% TES merch code.' : 'You are in! Thanks for subscribing.';
 		}
 		return new \WP_REST_Response( array( 'ok' => true, 'message' => $msg ) );
 	}

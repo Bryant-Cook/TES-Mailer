@@ -488,7 +488,7 @@ class Templates {
 		$rows   = '';
 		$intro  = self::h1( 'Welcome to the Storm' );
 		$intro .= self::p( 'Hey {{first_name}},' );
-		$intro .= self::p( (string) Settings::get( 'welcome_intro' ) );
+		$intro .= self::p( (string) Settings::get( $code ? 'welcome_intro' : 'welcome_intro_nocode' ) );
 		$rows  .= self::row( $intro, null, '32px 32px 8px' );
 
 		if ( $code ) {
@@ -516,7 +516,7 @@ class Templates {
 		return self::layout(
 			$rows,
 			array(
-				'title'     => Settings::get( 'welcome_subject' ),
+				'title'     => Settings::get( $code ? 'welcome_subject' : 'welcome_subject_nocode' ),
 				'preheader' => $code ? 'Your 10% TES merch code is inside: ' . $code : 'Thanks for joining The EPIC Storm newsletter.',
 			)
 		);

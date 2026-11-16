@@ -26,6 +26,7 @@ class Daily {
 		}
 		if ( class_exists( 'WooCommerce' ) ) {
 			Carts::expire_old();
+			Coupons::cleanup_expired();
 		}
 	}
 

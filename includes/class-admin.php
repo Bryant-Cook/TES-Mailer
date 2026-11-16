@@ -686,6 +686,8 @@ class Admin {
 				'welcome_enabled'    => array( 'Send the welcome email', 'checkbox' ),
 				'welcome_subject'    => array( 'Welcome subject', 'text' ),
 				'welcome_intro'      => array( 'Welcome text', 'textarea' ),
+				'welcome_subject_nocode' => array( 'Welcome subject for past customers (no code)', 'text' ),
+				'welcome_intro_nocode'   => array( 'Welcome text for past customers (no code)', 'textarea' ),
 				'coupon_percent'     => array( 'Discount (%)', 'number' ),
 				'coupon_days'        => array( 'Code expires after (days)', 'number' ),
 				'coupon_first_order' => array( 'Code works on a first order only', 'checkbox' ),

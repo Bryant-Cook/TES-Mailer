@@ -62,7 +62,8 @@ class Dispatcher {
 			return self::skip( 'not subscribed' );
 		}
 		$code = $sub->coupon_code;
-		if ( ! $code && class_exists( 'WooCommerce' ) ) {
+		// Past customers get the welcome email without a code: it only works on a first order.
+		if ( ! $code && class_exists( 'WooCommerce' ) && ! Coupons::is_past_customer( $sub->email ) ) {
 			$code = Coupons::create_welcome( $sub->email );
 			if ( $code ) {
 				Subscribers::update( $sub->id, array( 'coupon_code' => $code ) );
@@ -70,7 +71,7 @@ class Dispatcher {
 		}
 		return Mailer::send(
 			$sub->email,
-			Templates::personalize_text( Settings::get( 'welcome_subject' ), $sub ),
+			Templates::personalize_text( Settings::get( $code ? 'welcome_subject' : 'welcome_subject_nocode' ), $sub ),
 			Tracking::wrap( Templates::personalize( Templates::welcome( $sub, $code ), $sub ), 'welcome', 0, $sub->id, 'welcome' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);

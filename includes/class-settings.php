@@ -56,6 +56,9 @@ class Settings {
 			'welcome_enabled'        => 1,
 			'welcome_subject'        => 'Welcome to the Storm! Here is 10% off TES merch ⚡',
 			'welcome_intro'          => "Thanks for joining The EPIC Storm newsletter! Once a month you will get the most-watched videos from the channel, new sideboard guides, and the occasional deal. To say thanks, here is 10% off TES merch: the Mini-Token Combo Pack, shirts, stickers, and more.",
+			// Version for past customers, who get no code (it only works on a first order).
+			'welcome_subject_nocode' => 'Welcome to The EPIC Storm newsletter ⚡',
+			'welcome_intro_nocode'   => "Thanks for joining The EPIC Storm newsletter, and thanks for being a customer! Once a month you will get the most-watched videos from the channel, new sideboard guides, and the occasional deal.",
 			'coupon_percent'         => 10,
 			'coupon_days'            => 30,
 			'coupon_first_order'     => 1,
