@@ -5,10 +5,12 @@
 .tes-card-value { font-size: 26px; font-weight: 600; margin: 0 0 4px; }
 .tes-card-label { margin: 0; color: #50575e; }
 .tes-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #dcdcde; color: #1d2327; vertical-align: middle; }
-.tes-badge--subscribed, .tes-badge--sent, .tes-badge--ordered { background: #d1f0d6; color: #0a5c1b; }
+.tes-badge--subscribed, .tes-badge--sent, .tes-badge--ordered, .tes-badge--active { background: #d1f0d6; color: #0a5c1b; }
 .tes-badge--review, .tes-badge--scheduled, .tes-badge--open { background: #fff1c2; color: #6b4d00; }
 .tes-badge--sending { background: #d5e8f7; color: #0b4a75; }
-.tes-badge--unsubscribed, .tes-badge--cleaned, .tes-badge--paused, .tes-badge--expired { background: #f7d7d7; color: #8a1f1f; }
+.tes-badge--unsubscribed, .tes-badge--cleaned, .tes-badge--paused, .tes-badge--expired, .tes-badge--off { background: #f7d7d7; color: #8a1f1f; }
+.tes-section-head { margin: 28px 0 8px; }
+.tes-section-desc { margin: 0 0 12px; color: #50575e; }
 .tes-ok { color: #0a7a2a; font-weight: 600; }
 .tes-bad { color: #b32d2e; font-weight: 600; }
 .tes-table td { vertical-align: top; }

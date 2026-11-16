@@ -15,7 +15,7 @@ class Admin {
 	public static function hooks() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
-		foreach ( array( 'save_campaign', 'preview', 'sub_action', 'add_sub', 'import', 'export', 'settings', 'generate', 'generate_yearly', 'run', 'new_campaign', 'new_sale' ) as $a ) {
+		foreach ( array( 'save_campaign', 'preview', 'save_trigger', 'preview_trigger', 'sub_action', 'add_sub', 'import', 'export', 'settings', 'generate', 'generate_yearly', 'run', 'new_campaign', 'new_sale' ) as $a ) {
 			add_action( 'admin_post_tes_mailer_' . $a, array( __CLASS__, 'handle_' . $a ) );
 		}
 	}
@@ -204,6 +204,10 @@ class Admin {
 			self::campaign_editor( Campaigns::get( absint( $_GET['id'] ?? 0 ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 			return;
 		}
+		if ( 'trigger' === $action ) {
+			self::trigger_editor( sanitize_key( $_GET['trigger'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+			return;
+		}
 		echo '<div class="wrap tes-admin"><h1 class="wp-heading-inline">Campaigns</h1> ';
 		echo '<form method="post" action="' . self::post_url( 'new_campaign' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::hidden( 'new_campaign' );
@@ -219,6 +223,32 @@ class Admin {
 		foreach ( Campaigns::all() as $c ) {
 			$url = admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . $c->id );
 			echo '<tr><td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $c->subject ?: '(no subject)' ) . '</strong></a></td><td>' . esc_html( self::type_label( $c->type ) ) . '</td><td>' . self::status_badge( $c->status ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $c->started_at ?: $c->scheduled_at ) ) . '</td><td>' . esc_html( $c->total ? "{$c->sent} / {$c->total}" . ( $c->failed ? " ({$c->failed} failed)" : '' ) : '-' ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+		echo '</tbody></table>';
+
+		echo '<h2 class="tes-section-head">Triggers</h2>';
+		echo '<p class="tes-section-desc">Automated emails that send based on subscriber, checkout, or product activity. Click any trigger to edit its settings, preview the design, or send a test.</p>';
+		echo '<table class="widefat striped tes-table"><thead><tr><th>Trigger</th><th>Subject</th><th>When it runs</th><th>Status</th><th>Sent (30d)</th><th>Opened</th><th>Clicked</th><th>Orders</th><th>Revenue</th></tr></thead><tbody>';
+		foreach ( self::triggers() as $key => $t ) {
+			$url    = admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=' . $key );
+			$active = (bool) Settings::get( $t['enable_key'] );
+			$badge  = '<span class="tes-badge tes-badge--' . ( $active ? 'active' : 'off' ) . '">' . ( $active ? 'Active' : 'Off' ) . '</span>';
+			$st     = $t['stats_kind'] ? Tracking::stats( $t['stats_kind'] ) : null;
+			echo '<tr>';
+			echo '<td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $t['title'] ) . '</strong></a></td>';
+			echo '<td><a href="' . esc_url( $url ) . '">' . esc_html( $t['subject'] ) . '</a></td>';
+			echo '<td>' . esc_html( $t['when'] ) . '</td>';
+			echo '<td>' . $badge . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			if ( $st ) {
+				echo '<td>' . (int) $st['sent'] . '</td>';
+				echo '<td>' . esc_html( $st['opens'] . ' (' . Tracking::pct( $st['opens'], $st['sent'] ) . ')' ) . '</td>';
+				echo '<td>' . esc_html( $st['clicks'] . ' (' . Tracking::pct( $st['clicks'], $st['sent'] ) . ')' ) . '</td>';
+				echo '<td>' . (int) $st['orders'] . '</td>';
+				echo '<td>' . esc_html( wp_strip_all_tags( wc_price( $st['revenue'] ) ) ) . '</td>';
+			} else {
+				echo '<td colspan="5"><em>Creates an Announcement draft in Campaigns above</em></td>';
+			}
+			echo '</tr>';
 		}
 		echo '</tbody></table></div>';
 	}
@@ -553,6 +583,302 @@ class Admin {
 		$me = Subscribers::get_by_email( Settings::get( 'test_email' ) ) ?: (object) array( 'email' => Settings::get( 'test_email' ), 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ) );
 		header( 'Content-Type: text/html; charset=utf-8' );
 		echo Templates::personalize( Campaigns::render( $c ), $me ); // phpcs:ignore WordPress.Security.EscapeOutput
+		exit;
+	}
+
+	/* ------------------------------------------------------------------
+	 * Triggers (automated flows under Campaigns)
+	 * ------------------------------------------------------------------ */
+
+	private static function triggers() {
+		$pct       = (int) Settings::get( 'coupon_percent' );
+		$exp_days  = (int) Settings::get( 'coupon_days' );
+		$left_days = (int) Settings::get( 'coupon_reminder_days_left' );
+		$day_num   = max( 1, $exp_days - $left_days );
+		$d1        = (int) Settings::get( 'abandoned_delay1' );
+		$d2_hrs    = (int) round( (int) Settings::get( 'abandoned_delay2' ) / 60 );
+		$pp_days   = (int) Settings::get( 'post_purchase_days' );
+
+		return array(
+			'welcome'         => array(
+				'title'      => "Welcome + {$pct}% Code",
+				'subject'    => (string) Settings::get( 'welcome_subject' ),
+				'when'       => "Immediate on signup ({$pct}% code valid {$exp_days} days; no-code version for past buyers)",
+				'enable_key' => 'welcome_enabled',
+				'stats_kind' => 'welcome',
+				'fields'     => array(
+					'welcome_enabled'           => array( 'Enable welcome email', 'checkbox' ),
+					'welcome_subject'           => array( 'Subject line (new customers with code)', 'text' ),
+					'welcome_intro'             => array( 'Intro text (new customers with code)', 'textarea' ),
+					'welcome_subject_nocode'    => array( 'Subject line (past customers, no code)', 'text' ),
+					'welcome_intro_nocode'      => array( 'Intro text (past customers, no code)', 'textarea' ),
+					'coupon_percent'            => array( 'Discount (%)', 'number' ),
+					'coupon_days'               => array( 'Code expires after (days)', 'number' ),
+					'coupon_first_order'        => array( 'Code works on a first order only', 'checkbox' ),
+					'coupon_categories'         => array( 'Allowed category slugs (comma-separated)', 'text' ),
+					'coupon_exclude_categories' => array( 'Excluded category slugs (comma-separated)', 'text' ),
+				),
+			),
+			'coupon_reminder' => array(
+				'title'      => "Welcome Code Reminder (Day {$day_num})",
+				'subject'    => (string) Settings::get( 'coupon_reminder_subject' ),
+				'when'       => "{$left_days} days before welcome code expires (Day {$day_num}) if unused & no order placed",
+				'enable_key' => 'coupon_reminder_enabled',
+				'stats_kind' => 'coupon_reminder',
+				'fields'     => array(
+					'coupon_reminder_enabled'   => array( 'Enable welcome code reminder', 'checkbox' ),
+					'coupon_reminder_days_left' => array( 'Send when N days are left before expiration', 'number', 'Default: 5 (Day 25 on a 30-day welcome code).' ),
+					'coupon_reminder_subject'   => array( 'Subject line', 'text', 'Use {first_name} to add their name.' ),
+				),
+			),
+			'abandoned_1'     => array(
+				'title'      => 'Abandoned Checkout — Reminder 1',
+				'subject'    => (string) Settings::get( 'abandoned_subject1' ),
+				'when'       => "{$d1} minutes after email entered at checkout without completing order",
+				'enable_key' => 'abandoned_enabled',
+				'stats_kind' => 'abandoned',
+				'fields'     => array(
+					'abandoned_enabled'  => array( 'Enable abandoned checkout reminders', 'checkbox' ),
+					'abandoned_delay1'   => array( 'First reminder after (minutes)', 'number' ),
+					'abandoned_subject1' => array( 'First reminder subject line', 'text', 'Use {first_name} to add their name.' ),
+				),
+			),
+			'abandoned_2'     => array(
+				'title'      => 'Abandoned Checkout — Reminder 2',
+				'subject'    => (string) Settings::get( 'abandoned_subject2' ),
+				'when'       => "{$d2_hrs} hours after checkout abandoned if cart is still open & unclicked",
+				'enable_key' => 'abandoned_enabled',
+				'stats_kind' => 'abandoned',
+				'fields'     => array(
+					'abandoned_enabled'  => array( 'Enable abandoned checkout reminders', 'checkbox' ),
+					'abandoned_delay2'   => array( 'Second reminder after (minutes)', 'number', '1440 = 24 hours.' ),
+					'abandoned_subject2' => array( 'Second reminder subject line', 'text', 'Use {first_name} to add their name.' ),
+				),
+			),
+			'post_purchase'   => array(
+				'title'      => "Post-Purchase Review Request (Day {$pp_days})",
+				'subject'    => (string) Settings::get( 'post_purchase_subject' ),
+				'when'       => "{$pp_days} days after order is processing/completed (for unreviewed items)",
+				'enable_key' => 'post_purchase_enabled',
+				'stats_kind' => 'post_purchase',
+				'fields'     => array(
+					'post_purchase_enabled' => array( 'Enable post-purchase review request', 'checkbox' ),
+					'post_purchase_days'    => array( 'Send after (days)', 'number' ),
+					'post_purchase_subject' => array( 'Subject line', 'text', 'Use {first_name} to add their name.' ),
+					'reviews_auto_approve'  => array( 'Auto-approve verified buyer reviews', 'checkbox' ),
+				),
+			),
+			'guide_update'    => array(
+				'title'      => 'Sideboard Guide Version Update (Past Buyers)',
+				'subject'    => (string) Settings::get( 'guide_update_subject' ),
+				'when'       => 'When a new version row is added to an existing Sideboard Guide (sends to past buyers of that guide)',
+				'enable_key' => 'guide_update_enabled',
+				'stats_kind' => 'guide_update',
+				'fields'     => array(
+					'guide_update_enabled' => array( 'Email past buyers when a new version row is added to a Sideboard Guide', 'checkbox' ),
+					'guide_update_subject' => array( 'Subject line', 'text', 'Tokens: {deck}, {version}, {first_name}' ),
+				),
+			),
+			'guide_announce'  => array(
+				'title'      => 'New Sideboard Guide Published (Draft Builder)',
+				'subject'    => 'NEW: The {deck} Sideboard Guide is here 🔥',
+				'when'       => 'When a brand-new Sideboard Guide product is published (creates an Announcement draft + Mac push)',
+				'enable_key' => 'guide_announce_enabled',
+				'stats_kind' => '',
+				'fields'     => array(
+					'guide_announce_enabled' => array( 'Automatically create an Announcement draft when a new Sideboard Guide product is published', 'checkbox' ),
+				),
+			),
+		);
+	}
+
+	/** Build sample subject + HTML for a trigger preview or test email. */
+	private static function render_trigger_sample( $key, $sub ) {
+		switch ( $key ) {
+			case 'welcome':
+				return array(
+					'subject' => Templates::personalize_text( (string) Settings::get( 'welcome_subject' ), $sub ),
+					'html'    => Templates::personalize( Templates::welcome( $sub, 'STORM-TEST01' ), $sub ),
+				);
+			case 'coupon_reminder':
+				$left = max( 1, (int) Settings::get( 'coupon_reminder_days_left' ) );
+				return array(
+					'subject' => Templates::personalize_text( (string) Settings::get( 'coupon_reminder_subject' ), $sub ),
+					'html'    => Templates::personalize( Templates::coupon_reminder( $sub, 'STORM-TEST01', time() + $left * DAY_IN_SECONDS ), $sub ),
+				);
+			case 'abandoned_1':
+			case 'abandoned_2':
+				$step  = 'abandoned_2' === $key ? 2 : 1;
+				$items = array();
+				foreach ( Products::best_sellers( Settings::get( 'guides_category' ), 2 ) as $pid ) {
+					$items[] = array( 'product_id' => $pid, 'variation_id' => 0, 'quantity' => 1, 'variation' => array() );
+				}
+				$cart = (object) array( 'items' => wp_json_encode( $items ), 'token' => str_repeat( '0', 32 ) );
+				return array(
+					'subject' => Templates::personalize_text( (string) Settings::get( 'abandoned_subject' . $step ), $sub ),
+					'html'    => Templates::personalize( Templates::abandoned( $cart, $step ), $sub ),
+				);
+			case 'post_purchase':
+				$ids   = function_exists( 'wc_get_orders' ) ? wc_get_orders( array( 'limit' => 1, 'status' => array( 'completed', 'processing' ), 'return' => 'ids' ) ) : array();
+				$order = $ids ? wc_get_order( $ids[0] ) : null;
+				if ( ! $order ) {
+					return array( 'subject' => 'No sample order found', 'html' => '<p style="color:#fff;font-family:sans-serif;padding:24px;">No completed order found for preview.</p>' );
+				}
+				$items = array_unique( array_map( static fn( $i ) => (int) $i->get_product_id(), array_values( $order->get_items() ) ) );
+				return array(
+					'subject' => Templates::personalize_text( (string) Settings::get( 'post_purchase_subject' ), $sub ),
+					'html'    => Templates::personalize( Templates::post_purchase( $order, $items ), $sub ),
+				);
+			case 'guide_update':
+				$guides  = Products::best_sellers( Settings::get( 'guides_category' ), 1 );
+				$pid     = $guides ? $guides[0] : 255182;
+				$vers    = Products::guide_versions( $pid );
+				$ver_str = ! empty( $vers[0]['version_name'] ) ? $vers[0]['version_name'] : wp_date( 'F Y' );
+				$deck    = Products::short_name( get_the_title( $pid ) );
+				$subj    = strtr( (string) Settings::get( 'guide_update_subject' ), array( '{deck}' => $deck, '{version}' => $ver_str ) );
+				return array(
+					'subject' => Templates::personalize_text( $subj, $sub ),
+					'html'    => Templates::personalize( Templates::guide_update( $pid, $ver_str, $sub->email ), $sub ),
+				);
+			case 'guide_announce':
+				$guides = Products::best_sellers( Settings::get( 'guides_category' ), 1 );
+				$pid    = $guides ? $guides[0] : 255182;
+				$deck   = Products::short_name( get_the_title( $pid ) );
+				$subj   = 'NEW: The ' . $deck . ' Sideboard Guide is here 🔥';
+				$d      = array(
+					'eyebrow'    => 'NEW SIDEBOARD GUIDE',
+					'headline'   => 'New Guide: ' . $deck,
+					'intro'      => 'The ' . $deck . ' sideboard guide just went live.',
+					'product_id' => $pid,
+					'button'     => 'Get the Guide',
+					'guides'     => Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, array( $pid ) ),
+					'review_id'  => Reviews::pick_quote_id( false ),
+				);
+				$c_obj  = (object) array( 'subject' => $subj, 'preheader' => 'Every matchup, card by card.' );
+				return array(
+					'subject' => $subj,
+					'html'    => Templates::personalize( Templates::announcement( $d, $c_obj ), $sub ),
+				);
+		}
+		return null;
+	}
+
+	private static function trigger_editor( $key ) {
+		$all = self::triggers();
+		if ( ! isset( $all[ $key ] ) ) {
+			echo '<div class="wrap"><p>Trigger not found.</p></div>';
+			return;
+		}
+		$t       = $all[ $key ];
+		$s       = Settings::all();
+		$active  = (bool) Settings::get( $t['enable_key'] );
+		$badge   = '<span class="tes-badge tes-badge--' . ( $active ? 'active' : 'off' ) . '">' . ( $active ? 'Active' : 'Off' ) . '</span>';
+		$preview = wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_preview_trigger&trigger=' . $key ), 'tes_mailer_preview_trigger' );
+
+		echo '<div class="wrap tes-admin"><h1>Trigger: ' . esc_html( $t['title'] ) . ' ' . $badge . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::notice();
+		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns & triggers</a></p>';
+		echo '<p><strong>When it runs:</strong> ' . esc_html( $t['when'] ) . '</p>';
+
+		if ( $t['stats_kind'] ) {
+			$st = Tracking::stats( $t['stats_kind'] );
+			echo '<p><strong>Last 30 days:</strong> ' . (int) $st['sent'] . ' sent.</p>';
+			self::stats_cards( $st );
+		}
+
+		echo '<div class="tes-editor"><form method="post" action="' . self::post_url( 'save_trigger' ) . '" class="tes-editor-form">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		self::hidden( 'save_trigger' );
+		echo '<input type="hidden" name="trigger" value="' . esc_attr( $key ) . '">';
+		echo '<h2>Trigger Settings</h2>';
+		foreach ( $t['fields'] as $fkey => $f ) {
+			$val  = $s[ $fkey ] ?? '';
+			$type = $f[1];
+			$help = $f[2] ?? '';
+			if ( 'checkbox' === $type ) {
+				$id = 'f-' . md5( $fkey );
+				echo '<p class="tes-field"><input type="hidden" name="s[' . esc_attr( $fkey ) . ']" value="0"><label for="' . esc_attr( $id ) . '"><input type="checkbox" id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $fkey ) . ']" value="1"' . checked( (int) $val, 1, false ) . '> <strong>' . esc_html( $f[0] ) . '</strong></label>';
+				if ( $help ) {
+					echo '<span class="description">' . esc_html( $help ) . '</span>';
+				}
+				echo '</p>';
+			} else {
+				self::field( $f[0], 's[' . $fkey . ']', $val, $type, $help );
+			}
+		}
+
+		echo '<div class="tes-actions">';
+		echo '<button class="button button-primary" name="do" value="save">Save</button> ';
+		echo '<button class="button" name="do" value="test">Save and send test to ' . esc_html( Settings::get( 'test_email' ) ) . '</button>';
+		echo '</div></form>';
+
+		echo '<aside class="tes-preview"><h2>Preview</h2><iframe title="Trigger email preview" src="' . esc_url( $preview ) . '"></iframe><p><a href="' . esc_url( $preview ) . '" target="_blank" rel="noopener">Open preview in a new tab</a></p></aside></div></div>';
+	}
+
+	public static function handle_preview_trigger() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( 'Not allowed.' );
+		}
+		check_admin_referer( 'tes_mailer_preview_trigger' );
+		$key = sanitize_key( $_GET['trigger'] ?? '' );
+		$me  = Subscribers::get_by_email( Settings::get( 'test_email' ) ) ?: (object) array( 'email' => Settings::get( 'test_email' ), 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ) );
+		$out = self::render_trigger_sample( $key, $me );
+		if ( ! $out ) {
+			wp_die( 'Trigger not found.' );
+		}
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo $out['html']; // phpcs:ignore WordPress.Security.EscapeOutput
+		exit;
+	}
+
+	public static function handle_save_trigger() {
+		self::guard( 'save_trigger' );
+		$key = sanitize_key( $_POST['trigger'] ?? '' );
+		$all = self::triggers();
+		if ( ! isset( $all[ $key ] ) ) {
+			self::back( 'tes-mailer-campaigns', array( 'tes_msg' => 'Trigger not found.', 'tes_err' => 1 ) );
+		}
+		$in  = wp_unslash( $_POST['s'] ?? array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$out = array();
+		foreach ( $all[ $key ]['fields'] as $fkey => $f ) {
+			if ( ! array_key_exists( $fkey, $in ) ) {
+				continue;
+			}
+			$v = $in[ $fkey ];
+			switch ( $f[1] ) {
+				case 'checkbox':
+					$out[ $fkey ] = $v ? 1 : 0;
+					break;
+				case 'number':
+					$out[ $fkey ] = absint( $v );
+					break;
+				case 'textarea':
+					$out[ $fkey ] = sanitize_textarea_field( $v );
+					break;
+				default:
+					$out[ $fkey ] = sanitize_text_field( $v );
+			}
+		}
+		if ( $out ) {
+			Settings::update( $out );
+		}
+		$do   = sanitize_key( $_POST['do'] ?? 'save' );
+		$edit = admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=' . $key );
+
+		if ( 'test' === $do ) {
+			$to     = Settings::get( 'test_email' );
+			$sub    = Subscribers::get_by_email( $to ) ?: (object) array( 'id' => 0, 'email' => $to, 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ) );
+			$sample = self::render_trigger_sample( $key, $sub );
+			$res    = Mailer::send(
+				$to,
+				'[TEST] ' . $sample['subject'],
+				Tracking::wrap( $sample['html'], 'test', 0, 0, 'test-' . $key ),
+				array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+			);
+			$msg = is_wp_error( $res ) ? 'Test failed: ' . $res->get_error_message() : 'Saved. Test sent to ' . $to . '.';
+			wp_safe_redirect( add_query_arg( array( 'tes_msg' => rawurlencode( $msg ), 'tes_err' => is_wp_error( $res ) ? 1 : 0 ), $edit ) );
+			exit;
+		}
+		wp_safe_redirect( add_query_arg( 'tes_msg', rawurlencode( 'Trigger settings saved.' ), $edit ) );
 		exit;
 	}
 
