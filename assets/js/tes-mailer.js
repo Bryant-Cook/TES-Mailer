@@ -249,11 +249,14 @@
 			if (data.tiers.length) {
 				var tl = el('ul', 'tes-queue-tiers');
 				data.tiers.forEach(function (t) {
-					tl.appendChild(el('li', '', t.price > 0 ? t.name + ': $' + t.price.toFixed(2) : t.name));
+					var li = el('li');
+					li.appendChild(el('strong', '', t.name));
+					if (t.price > 0) { li.appendChild(document.createTextNode(': $' + t.price.toFixed(2))); }
+					tl.appendChild(li);
 				});
 				cta.appendChild(tl);
 			}
-			cta.appendChild(link(data.donateUrl, 'btn tes-mailer-btn bg-color-tertiary-1 color-white font-header-stack text-uppercase', 'See donation tiers'));
+			cta.appendChild(link(data.donateUrl, 'btn tes-mailer-btn bg-color-tertiary-1 color-white font-header-stack text-uppercase', 'Submit a deck'));
 			box.appendChild(cta);
 		}
 	}

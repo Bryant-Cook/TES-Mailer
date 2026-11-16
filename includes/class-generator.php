@@ -429,12 +429,12 @@ class Generator {
 			'cta_label'   => 'Donation decks',
 			'cta_title'   => 'Want your deck on the channel?',
 			'cta_text'    => 'Donate a deck and I will play it on the channel. It is the best way to see your brew in action, and it supports the channel too.',
-			'cta_button'  => 'See Donation Tiers',
+			'cta_button'  => 'Submit a Deck',
 		);
 		$data['eyebrow'] = 'COMING UP ON THE CHANNEL · ' . $label;
 
 		$fields = array(
-			'subject'      => $last ? $last->subject : 'Coming up on the channel: {NEXT_DECK} and more 🎥',
+			'subject'      => $last ? $last->subject : 'Coming up on the channel: {NEXT_DECK} and more!',
 			'preheader'    => $last ? $last->preheader : '{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.',
 			'data'         => $data,
 			'status'       => 'review',

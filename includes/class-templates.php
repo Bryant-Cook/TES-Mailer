@@ -768,19 +768,20 @@ class Templates {
 		if ( $q['donateUrl'] ) {
 			$tiers = array();
 			foreach ( $q['tiers'] as $t ) {
-				$tiers[] = $t['price'] > 0 ? $t['name'] . ': ' . self::money( $t['price'] ) : $t['name'];
+				// Bold tier name, then the price (free tiers show the name only).
+				$tiers[] = '<strong style="color:#ffffff;">' . self::e( $t['name'] ) . '</strong>' . ( $t['price'] > 0 ? ': ' . self::e( self::money( $t['price'] ) ) : '' );
 			}
 			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:22px 22px;">';
 			$box .= self::label( $d['cta_label'] ?? 'Donation decks', '#3d86c2' );
-			$box .= self::h2( $d['cta_title'] ?? 'Want your deck on the channel?', 22 );
+			$box .= '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:22px;line-height:28px;color:' . self::RED_TXT . ';text-transform:uppercase;">' . self::e( $d['cta_title'] ?? 'Want your deck on the channel?' ) . '</h2>';
 			$box .= ! empty( $d['cta_text'] ) ? self::p( $d['cta_text'], false, 15 ) : '';
 			if ( null !== $q['slotsLeft'] ) {
 				$box .= self::p( sprintf( 'Only %d recording %s left this month.', $q['slotsLeft'], 1 === $q['slotsLeft'] ? 'slot' : 'slots' ), false, 15 );
 			}
 			if ( $tiers ) {
-				$box .= '<p style="margin:0 0 14px;font-family:' . self::F_BODY . ';font-size:14px;line-height:22px;color:' . self::MUTED . ';">' . implode( '<br>', array_map( array( __CLASS__, 'e' ), $tiers ) ) . '</p>';
+				$box .= '<p style="margin:0 0 14px;font-family:' . self::F_BODY . ';font-size:14px;line-height:22px;color:' . self::MUTED . ';">' . implode( '<br>', $tiers ) . '</p>';
 			}
-			$box .= self::button( $q['donateUrl'], $d['cta_button'] ?? 'See Donation Tiers', 'blue' );
+			$box .= self::button( $q['donateUrl'], $d['cta_button'] ?? 'Submit a Deck', 'blue' );
 			$box .= '</td></tr></table>';
 			$rows .= self::row( $box, null, '8px 32px 28px' );
 		}
