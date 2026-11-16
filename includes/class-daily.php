@@ -12,13 +12,13 @@ class Daily {
 
 	public static function maybe_run() {
 		$today = wp_date( 'Y-m-d' );
+		self::maybe_purge_banner_cache( $today );
 		if ( get_option( 'tes_mailer_daily' ) === $today || (int) wp_date( 'G' ) < 8 ) {
 			return; // Already ran today, or too early in the morning for a push.
 		}
 		update_option( 'tes_mailer_daily', $today, false );
 		Generator::maybe_generate();
 		self::review_reminders();
-		self::maybe_purge_banner_cache( $today );
 		Queue::prune();
 		// Keep the server cron log (written by the crontab line) under 1 MB.
 		$log = dirname( Notify::file() ) . '/cron.log';
@@ -48,12 +48,13 @@ class Daily {
 		}
 	}
 
-	/** Purge page caches on Black Friday (Nov 27) and New Year's Day (Jan 1) so the top holiday banner appears and disappears across cached pages. */
+	/** Purge page caches at midnight on Black Friday (Nov 27) and New Year's Day (Jan 1) so the top holiday banner appears and disappears across cached pages. */
 	private static function maybe_purge_banner_cache( $today ) {
 		$md = substr( (string) $today, 5 );
-		if ( ! in_array( $md, array( '11-27', '01-01' ), true ) ) {
+		if ( ! in_array( $md, array( '11-27', '01-01' ), true ) || get_option( 'tes_mailer_banner_purged' ) === $today ) {
 			return;
 		}
+		update_option( 'tes_mailer_banner_purged', $today, false );
 		if ( function_exists( 'wp_cache_clear_cache' ) ) {
 			wp_cache_clear_cache();
 		}
