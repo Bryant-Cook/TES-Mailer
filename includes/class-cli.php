@@ -135,11 +135,9 @@ class CLI {
 		} elseif ( 'guide_update' === $what ) {
 			$guides  = Products::best_sellers( Settings::get( 'guides_category' ), 1 );
 			$pid     = $guides ? $guides[0] : 255182;
-			$vers    = Products::guide_versions( $pid );
-			$ver_str = ! empty( $vers[0]['version_name'] ) ? $vers[0]['version_name'] : wp_date( 'F Y' );
-			$deck    = Products::short_name( get_the_title( $pid ) );
-			$subject = '[TEST] ' . Templates::personalize_text( strtr( (string) Settings::get( 'guide_update_subject' ), array( '{deck}' => $deck, '{version}' => $ver_str ) ), $sub );
-			$html    = Templates::personalize( Templates::guide_update( $pid, $ver_str, $to ), $sub );
+			$items   = array( array( 'product_id' => $pid, 'version' => wp_date( 'F Y' ) ) );
+			$subject = '[TEST] ' . Templates::personalize_text( Templates::guide_update_subject( $items ), $sub );
+			$html    = Templates::personalize( Templates::guide_update( $items, $to ), $sub );
 		} elseif ( 'abandoned' === $what ) {
 			$items = array();
 			foreach ( Products::best_sellers( Settings::get( 'guides_category' ), 2 ) as $pid ) {
