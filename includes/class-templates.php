@@ -533,6 +533,157 @@ class Templates {
 		);
 	}
 
+	/* ------------------------------------------------------------------
+	 * Sleeve Report (quarterly)
+	 * ------------------------------------------------------------------ */
+
+	private static function money( $n ) {
+		return html_entity_decode( wp_strip_all_tags( wc_price( $n ) ), ENT_QUOTES, 'UTF-8' );
+	}
+
+	/**
+	 * Bulk-savings chart: one bar per tier, sized by price per pack, so the
+	 * bars get shorter as the price drops. Plain tables, so it works in every
+	 * email app. Every value is also written out as text.
+	 */
+	public static function bulk_chart( $t, $title ) {
+		if ( ! $t || count( $t['tiers'] ) < 2 ) {
+			return '';
+		}
+		$max  = max( wp_list_pluck( $t['tiers'], 'per_pack' ) );
+		$best = $t['max_save'];
+		$rows = '';
+		foreach ( $t['tiers'] as $tier ) {
+			$is_best = $best > 0 && $tier['save'] === $best;
+			$pct     = max( 6, (int) round( 100 * $tier['per_pack'] / $max ) );
+			$color   = $is_best ? self::RED : '#0078BA';
+			$unit    = self::money( $tier['per_pack'] ) . ' / pack' . ( $tier['per_sleeve'] ? ' · ' . number_format( $tier['per_sleeve'] * 100, 1 ) . '¢ per sleeve' : '' );
+			$pill    = $tier['save'] > 0
+				? '<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:4px;background:' . ( $is_best ? self::RED : '#333333' ) . ';font-family:' . self::F_LABEL . ';font-weight:700;font-size:13px;letter-spacing:1px;color:#ffffff;white-space:nowrap;">' . ( $is_best ? 'BEST VALUE · ' : '' ) . 'SAVE ' . (int) $tier['save'] . '%</span>'
+				: '';
+			$rows .= '<tr><td style="padding:12px 16px 5px;font-family:' . self::F_BODY . ';">'
+				. '<a href="' . esc_url( $tier['url'] ) . '" style="font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">' . self::e( $tier['label'] ) . '</a>'
+				. '<span style="font-size:14px;color:' . self::MUTED . ';"> &nbsp;' . self::e( self::money( $tier['price'] ) ) . '</span>' . $pill
+				. '</td></tr>';
+			$rows .= '<tr><td style="padding:0 16px 4px;">'
+				. '<table role="presentation" width="' . $pct . '%" cellpadding="0" cellspacing="0" style="width:' . $pct . '%;"><tr><td style="height:14px;background:' . $color . ';border-radius:4px;font-size:0;line-height:0;">&nbsp;</td></tr></table>'
+				. '</td></tr>';
+			$rows .= '<tr><td style="padding:0 16px 10px;font-family:' . self::F_BODY . ';font-size:13px;color:' . self::MUTED . ';">' . self::e( $unit ) . '</td></tr>';
+		}
+		$out  = self::label( 'Buy in bulk, save up to ' . (int) $t['max_save'] . '%' );
+		$out .= self::h2( $title, 20 );
+		$out .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;">' . $rows . '</table>';
+		$out .= '<p style="margin:8px 0 0;font-family:' . self::F_BODY . ';font-size:12px;color:' . self::MUTED . ';">Bars show the price per pack. A shorter bar means you pay less per pack. Tap any option to shop it.</p>';
+		return self::row( $out, null, '20px 32px 12px' );
+	}
+
+	/** Two product cards side by side (stacked on phones). */
+	private static function sleeve_pair( $outer, $inner, $d ) {
+		$cards = array(
+			array( $outer, $d['outer_role'] ?? '', 'Shop Hyper Phoenix' ),
+			array( $inner, $d['inner_role'] ?? '', 'Shop Hard Perfects' ),
+		);
+		$cells = '';
+		foreach ( $cards as $i => $card ) {
+			list( $t, $role, $btn ) = $card;
+			if ( ! $t ) {
+				continue;
+			}
+			$from   = min( wp_list_pluck( $t['tiers'], 'per_pack' ) );
+			$inner  = $t['image'] ? '<a href="' . esc_url( $t['url'] ) . '" style="text-decoration:none;"><img src="' . esc_url( $t['image'] ) . '" width="230" alt="' . esc_attr( $t['name'] ) . '" class="fluid" style="display:block;margin:0 auto;width:100%;max-width:230px;height:auto;border:0;border-radius:8px;"></a>' : '';
+			$inner .= '<p style="margin:14px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:22px;color:#ffffff;text-align:center;">' . self::e( $t['name'] ) . '</p>';
+			if ( $role ) {
+				$inner .= '<p style="margin:0 0 8px;font-family:' . self::F_BODY . ';font-size:14px;line-height:21px;color:' . self::MUTED . ';text-align:center;">' . self::e( $role ) . '</p>';
+			}
+			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:#ffffff;text-align:center;">From <strong>' . self::e( self::money( $from ) ) . '</strong> a pack in bulk</p>';
+			$inner .= self::button( $t['url'], $btn, 'blue', true, true );
+			$pad    = 0 === $i ? 'padding:0 10px 0 0;' : 'padding:0 0 0 10px;';
+			$cells .= '<td class="col" width="268" valign="top" style="width:268px;' . $pad . '">' . $inner . '</td>';
+		}
+		return self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>' . $cells . '</tr></table>', null, '8px 32px 20px' );
+	}
+
+	/** Bryant's endorsement with a checklist. */
+	private static function sleeve_story( $d ) {
+		$items = array_filter( array_map( 'trim', explode( "\n", (string) ( $d['story_points'] ?? '' ) ) ) );
+		$out   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-left:4px solid ' . self::RED . ';border-radius:6px;"><tr><td style="padding:22px 24px;">';
+		$out  .= self::label( $d['story_label'] ?? 'Why I swear by them' );
+		$out  .= '<p style="margin:0 0 14px;font-family:Georgia,serif;font-style:italic;font-size:18px;line-height:28px;color:' . self::TEXT . ';">“' . self::e( $d['story'] ?? '' ) . '”</p>';
+		if ( $items ) {
+			$out .= '<table role="presentation" cellpadding="0" cellspacing="0">';
+			foreach ( $items as $item ) {
+				$out .= '<tr><td valign="top" style="padding:0 10px 8px 0;font-family:' . self::F_BODY . ';font-size:16px;font-weight:700;color:' . self::RED . ';">✓</td><td style="padding:0 0 8px;font-family:' . self::F_BODY . ';font-size:15px;line-height:22px;color:' . self::TEXT . ';">' . self::e( $item ) . '</td></tr>';
+			}
+			$out .= '</table>';
+		}
+		$out .= '<p style="margin:6px 0 0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— Bryant Cook, The EPIC Storm</p>';
+		$out .= '</td></tr></table>';
+		return self::row( $out, null, '8px 32px 20px' );
+	}
+
+	/** "One deck, double-sleeved" tip, with pack counts worked out from the pack sizes. */
+	private static function sleeve_tip( $outer, $inner ) {
+		if ( ! $outer || ! $inner || ! $outer['pack_size'] || ! $inner['pack_size'] ) {
+			return '';
+		}
+		$cards = 75;
+		$in_n  = (int) ceil( $cards / $inner['pack_size'] );
+		$out_n = (int) ceil( $cards / $outer['pack_size'] );
+		$text  = sprintf(
+			'A 75-card deck (60 cards plus a 15-card sideboard) takes %d %s of Hard Perfects (%d sleeves each) for the inside and %d %s of Hyper Phoenix (%d sleeves each) for the outside.',
+			$in_n,
+			1 === $in_n ? 'pack' : 'packs',
+			$inner['pack_size'],
+			$out_n,
+			1 === $out_n ? 'pack' : 'packs',
+			$outer['pack_size']
+		);
+		$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:18px 20px;">';
+		$box .= self::label( 'One deck, double-sleeved', '#3d86c2' );
+		$box .= self::p( $text, false, 15 );
+		$box .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">Sleeving more than one deck? The bulk options below bring the price per pack down.</p>';
+		$box .= '</td></tr></table>';
+		return self::row( $box, null, '0 32px 16px' );
+	}
+
+	/** Quarterly Sleeve Report: Hyper Phoenix (outer) + KMC Hard Perfect Fit (inner). */
+	public static function sleeves( $d, $c = null ) {
+		foreach ( $d as $k => $v ) {
+			if ( is_string( $v ) ) {
+				$d[ $k ] = Campaigns::fill( $c, $v );
+			}
+		}
+		$outer = Products::tiers( (int) ( $d['outer_id'] ?? Settings::get( 'sleeves_outer_id' ) ) );
+		$inner = Products::tiers( (int) ( $d['inner_id'] ?? Settings::get( 'sleeves_inner_id' ) ) );
+
+		$rows  = '';
+		$top   = self::h1( $d['headline'] ?? 'The Sleeve Report' );
+		$top  .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$top  .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
+		$rows .= self::row( $top, null, '32px 32px 8px' );
+		$rows .= self::sleeve_pair( $outer, $inner, $d );
+		$rows .= self::sleeve_story( $d );
+		$rows .= self::sleeve_tip( $outer, $inner );
+		$rows .= self::divider();
+		$rows .= self::bulk_chart( $outer, ( $outer['name'] ?? 'Hyper Phoenix' ) . ' (100 per pack)' );
+		$rows .= self::bulk_chart( $inner, ( $inner['name'] ?? 'Hard Perfect Fit' ) . ' (50 per pack)' );
+		if ( ! empty( $d['closing'] ) ) {
+			$end   = self::p( $d['closing'] );
+			$end  .= ( $outer ? self::button( $outer['url'], 'Shop Hyper Phoenix', 'blue' ) : '' ) . ( $inner ? self::button( $inner['url'], 'Shop Hard Perfects', 'blue' ) : '' );
+			$rows .= self::row( $end, null, '16px 32px 20px' );
+		}
+		$rows .= self::quote( $d['review_id'] ?? 0 );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => $c ? Campaigns::fill( $c, $c->subject ) : 'The Sleeve Report',
+				'preheader' => $c ? Campaigns::fill( $c, $c->preheader ) : '',
+				'eyebrow'   => $d['eyebrow'] ?? 'THE SLEEVE REPORT',
+			)
+		);
+	}
+
 	/** Welcome email with the one-time code. */
 	public static function welcome( $sub, $code ) {
 		$rows   = '';

@@ -141,6 +141,70 @@ class Products {
 		);
 	}
 
+	/**
+	 * Bulk pricing tiers for a variable product whose variations are pack counts
+	 * ("1 Pack", "5 Packs", "1 Case (30 Packs)"). Read live from WooCommerce, so
+	 * emails always show current prices.
+	 *
+	 * @return array{name:string,url:string,image:string,pack_size:int,tiers:array,max_save:int}|null
+	 */
+	public static function tiers( $id ) {
+		$p = function_exists( 'wc_get_product' ) ? wc_get_product( $id ) : null;
+		if ( ! $p || ! $p->is_type( 'variable' ) || 'publish' !== $p->get_status() ) {
+			return null;
+		}
+		// Sleeves per pack, from the "Pack Size: 100 Sleeves" line in the description.
+		$pack_size = preg_match( '/Pack Size:\s*(\d+)/i', wp_strip_all_tags( $p->get_short_description() . ' ' . $p->get_description() ), $m ) ? (int) $m[1] : 0;
+
+		$tiers = array();
+		foreach ( $p->get_available_variations() as $v ) {
+			if ( empty( $v['is_in_stock'] ) ) {
+				continue;
+			}
+			$label = '';
+			$attr  = '';
+			foreach ( $v['attributes'] as $key => $val ) {
+				$label = (string) $val;
+				$attr  = $key;
+			}
+			// "1 Case (30 Packs)" -> 30. "5 Packs" -> 5.
+			$packs = preg_match( '/\((\d+)\s*Packs?\)/i', $label, $mm ) ? (int) $mm[1] : ( preg_match( '/(\d+)/', $label, $mm ) ? (int) $mm[1] : 0 );
+			$price = (float) $v['display_price'];
+			if ( $packs < 1 || $price <= 0 ) {
+				continue;
+			}
+			$tiers[] = array(
+				'label'    => $label,
+				'packs'    => $packs,
+				'price'    => $price,
+				'per_pack' => $price / $packs,
+				'url'      => add_query_arg( $attr, rawurlencode( $label ), $p->get_permalink() ),
+			);
+		}
+		if ( ! $tiers ) {
+			return null;
+		}
+		usort( $tiers, static fn( $a, $b ) => $a['packs'] <=> $b['packs'] );
+		$base     = $tiers[0]['per_pack'];
+		$max_save = 0;
+		foreach ( $tiers as &$t ) {
+			$t['save']      = $base > 0 ? (int) floor( 100 * ( 1 - $t['per_pack'] / $base ) ) : 0;
+			$t['per_sleeve'] = $pack_size ? $t['per_pack'] / $pack_size : 0;
+			$max_save        = max( $max_save, $t['save'] );
+		}
+		unset( $t );
+
+		$img = wp_get_attachment_image_url( $p->get_image_id(), 'full' );
+		return array(
+			'name'      => html_entity_decode( $p->get_name(), ENT_QUOTES, 'UTF-8' ),
+			'url'       => $p->get_permalink(),
+			'image'     => $img ? Thumbs::email_image( $img, 340, true ) : '',
+			'pack_size' => $pack_size,
+			'tiers'     => $tiers,
+			'max_save'  => $max_save,
+		);
+	}
+
 	/** Guide product IDs a customer already bought (by billing email). */
 	public static function owned_by( $email ) {
 		$ids    = array();

@@ -67,6 +67,31 @@ class Campaigns {
 		return $wpdb->delete( DB::table( 'campaigns' ), array( 'id' => (int) $id ) );
 	}
 
+	/**
+	 * Live tokens for a campaign's copy, filled when the email renders or sends:
+	 * {YEAR} = the send year, {MAX_SAVE} = the best current bulk discount on the sleeves.
+	 */
+	public static function fill( $c, $text ) {
+		if ( ! $c || 'sleeves' !== $c->type || false === strpos( (string) $text, '{' ) ) {
+			return (string) $text;
+		}
+		static $max = null;
+		if ( null === $max ) {
+			$max = 0;
+			foreach ( array( Settings::get( 'sleeves_outer_id' ), Settings::get( 'sleeves_inner_id' ) ) as $pid ) {
+				$t   = Products::tiers( (int) $pid );
+				$max = max( $max, $t ? (int) $t['max_save'] : 0 );
+			}
+		}
+		$year = $c->scheduled_at ? wp_date( 'Y', strtotime( $c->scheduled_at . ' UTC' ) ) : wp_date( 'Y' );
+		return strtr( (string) $text, array( '{YEAR}' => $year, '{MAX_SAVE}' => (string) $max ) );
+	}
+
+	/** Subject line with tokens filled. */
+	public static function subject( $c ) {
+		return self::fill( $c, $c->subject );
+	}
+
 	/** Full HTML for a campaign (with placeholders for per-recipient links). */
 	public static function render( $c ) {
 		if ( 'announcement' === $c->type ) {
@@ -74,6 +99,9 @@ class Campaigns {
 		}
 		if ( 'sale' === $c->type ) {
 			return Templates::sale( $c->d, $c );
+		}
+		if ( 'sleeves' === $c->type ) {
+			return Templates::sleeves( $c->d, $c );
 		}
 		return Templates::newsletter( $c->d, $c );
 	}
@@ -91,6 +119,16 @@ class Campaigns {
 		$day  = max( 1, min( 31, (int) Settings::get( 'yearly_send_day' ) ) );
 		$time = preg_match( '/^\d{1,2}:\d{2}$/', Settings::get( 'newsletter_send_time' ) ) ? Settings::get( 'newsletter_send_time' ) : '10:00';
 		$dt   = new \DateTimeImmutable( sprintf( '%d-12-%02d %s:00', (int) $year, $day, $time ), Settings::tz() );
+		return $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+	}
+
+	/** Send time for a quarterly Sleeve Report: quarter 1-4 maps to the configured months. */
+	public static function planned_sleeves_send_utc( $year, $quarter ) {
+		$months = array_values( array_filter( array_map( 'intval', explode( ',', (string) Settings::get( 'sleeves_months' ) ) ) ) );
+		$month  = $months[ $quarter - 1 ] ?? ( 1 + 3 * ( $quarter - 1 ) );
+		$day    = max( 1, min( 28, (int) Settings::get( 'sleeves_send_day' ) ) );
+		$time   = preg_match( '/^\d{1,2}:\d{2}$/', Settings::get( 'newsletter_send_time' ) ) ? Settings::get( 'newsletter_send_time' ) : '10:00';
+		$dt     = new \DateTimeImmutable( sprintf( '%d-%02d-%02d %s:00', (int) $year, $month, $day, $time ), Settings::tz() );
 		return $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
 	}
 
@@ -216,7 +254,7 @@ class Campaigns {
 		}
 		return Mailer::send(
 			$to,
-			'[TEST] ' . Templates::personalize_text( $c->subject, $sub ),
+			'[TEST] ' . Templates::personalize_text( self::subject( $c ), $sub ),
 			Tracking::wrap( Templates::personalize( self::render( $c ), $sub ), 'campaign', $c->id, 0, $c->period ? 'newsletter-' . $c->period : 'campaign-' . $c->id ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);

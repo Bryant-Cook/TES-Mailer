@@ -79,6 +79,25 @@ class Reviews {
 	}
 
 	/**
+	 * Newest 5-star review on any of these products (4-star if none), or 0.
+	 * Used by product emails, so the quote is about the product being shown.
+	 */
+	public static function quote_for_products( array $product_ids ) {
+		global $wpdb;
+		$ids = array_filter( array_map( 'intval', $product_ids ) );
+		if ( ! $ids ) {
+			return 0;
+		}
+		$in = implode( ',', $ids );
+		return (int) $wpdb->get_var(
+			"SELECT c.comment_ID FROM {$wpdb->comments} c
+			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value >= 4
+			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND c.comment_post_ID IN ({$in}) AND CHAR_LENGTH(c.comment_content) BETWEEN 20 AND 1500
+			ORDER BY m.meta_value DESC, c.comment_date_gmt DESC LIMIT 1" // phpcs:ignore WordPress.DB.PreparedSQL -- IDs are cast to int above.
+		);
+	}
+
+	/**
 	 * A 5-star review ID. With $rotate, skips the last 6 used in newsletters.
 	 */
 	public static function pick_quote_id( $rotate = true ) {

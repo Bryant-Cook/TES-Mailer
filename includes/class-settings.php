@@ -48,6 +48,13 @@ class Settings {
 			'headlines'              => "BRINGING THE {MONTH} HEAT\nYOUR {MONTH} STORM REPORT\n{MONTH}'S MOST-WATCHED STORM\nTHE {MONTH} TOP 3",
 			'subjects'               => "BRINGING THE {MONTH} HEAT 🔥 This month's HOTTEST decks!\nYour {Month} Storm Report: the 3 most-watched decks 🌪️\nThe 3 decks everyone watched in {PrevMonth} ⚡\n{Month} is here. These were last month's biggest videos 🔥",
 			'intro'                  => "Here are the three most-watched videos on the channel from the past month. If you missed any of them, now is a great time to catch up.",
+			// Quarterly Sleeve Report (recurs every year).
+			'sleeves_enabled'        => 1,
+			'sleeves_months'         => '1,4,7,10',  // Jan, Apr, Jul, Oct.
+			'sleeves_send_day'       => 15,          // 15th of each of those months, at the newsletter send time.
+			'sleeves_lead_days'      => 14,          // Build and schedule each year's copy this many days ahead.
+			'sleeves_outer_id'       => 261662,      // KMC Hyper Phoenix Sleeves — Blue.
+			'sleeves_inner_id'       => 261660,      // KMC Hard Perfect Fit Sleeves.
 			'featured_product_id'    => 265769,
 			'featured_product_text'  => 'Double-sided tokens built for combo players: Storm Count, every color of mana, Lotus Field copies, Pass the Turn, and more.',
 			'guides_category'        => 'sideboard-guides',

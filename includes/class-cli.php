@@ -39,10 +39,26 @@ class CLI {
 	 * [--sale]
 	 * : Build a Black Friday / Holiday Sale draft (25% off with STORM25SAVE).
 	 *
+	 * [--sleeves]
+	 * : Build the four quarterly Sleeve Report drafts for a year (--period=YYYY, default next year).
+	 *
 	 * [--force]
 	 * : Rebuild the draft even if one exists.
 	 */
 	public function generate( $args, $assoc ) {
+		if ( isset( $assoc['sleeves'] ) ) {
+			$year = (int) ( $assoc['period'] ?? ( (int) wp_date( 'Y' ) + 1 ) );
+			for ( $q = 1; $q <= 4; $q++ ) {
+				$res = Generator::generate_sleeves( $year, $q, false, isset( $assoc['force'] ) );
+				if ( is_wp_error( $res ) ) {
+					\WP_CLI::warning( "Q{$q}: " . $res->get_error_message() );
+					continue;
+				}
+				$c = Campaigns::get( $res );
+				\WP_CLI::log( sprintf( 'Q%d campaign %d (%s) sends %s: %s', $q, $res, $c->status, Campaigns::utc_to_local( $c->scheduled_at ), Campaigns::subject( $c ) ) );
+			}
+			return;
+		}
 		if ( isset( $assoc['sale'] ) ) {
 			$id = Generator::create_sale_draft();
 			$c  = Campaigns::get( $id );
@@ -124,7 +140,7 @@ class CLI {
 			if ( ! $c ) {
 				\WP_CLI::error( 'No campaign with that ID.' );
 			}
-			$subject = '[TEST] ' . Templates::personalize_text( $c->subject, $sub );
+			$subject = '[TEST] ' . Templates::personalize_text( Campaigns::subject( $c ), $sub );
 			$html    = Templates::personalize( Campaigns::render( $c ), $sub );
 		} elseif ( 'welcome' === $what ) {
 			$subject = '[TEST] ' . Settings::get( 'welcome_subject' );

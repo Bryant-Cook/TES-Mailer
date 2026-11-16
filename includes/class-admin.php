@@ -193,6 +193,7 @@ class Admin {
 			'newsletter'     => 'Newsletter',
 			'year_in_review' => 'Year in Storm',
 			'sale'           => 'Sale',
+			'sleeves'        => 'Sleeve Report',
 			'announcement'   => 'Announcement',
 		);
 		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
@@ -367,7 +368,7 @@ class Admin {
 		echo '<h2>Top of email</h2>';
 		self::field( 'Small label above the logo line', 'd[eyebrow]', $d['eyebrow'] ?? '' );
 		self::field( 'Headline', 'd[headline]', $d['headline'] ?? '' );
-		if ( $is_video_digest || 'sale' === $c->type ) {
+		if ( $is_video_digest || in_array( $c->type, array( 'sale', 'sleeves' ), true ) ) {
 			self::field( 'Subheadline', 'd[subheadline]', $d['subheadline'] ?? '' );
 		}
 		self::field( 'Intro', 'd[intro]', $d['intro'] ?? '', 'textarea' );
@@ -389,6 +390,19 @@ class Admin {
 				echo '<input type="hidden" name="' . esc_attr( $n . '[id]' ) . '" value="' . esc_attr( $v['id'] ?? '' ) . '"><input type="hidden" name="' . esc_attr( $n . '[deck]' ) . '" value="' . esc_attr( $v['deck'] ?? '' ) . '">';
 				self::product_select( 'Sideboard guide button', $n . '[guide_id]', $v['guide_id'] ?? 0, Settings::get( 'guides_category' ) );
 			}
+		} elseif ( 'sleeves' === $c->type ) {
+			echo '<p class="description">Tokens: {YEAR} = the send year. {MAX_SAVE} = the best current bulk discount. The bulk-savings charts read live prices when the email sends.</p>';
+			echo '<h2>Products</h2>';
+			self::product_select( 'Outer sleeve', 'd[outer_id]', $d['outer_id'] ?? Settings::get( 'sleeves_outer_id' ) );
+			self::field( 'Outer sleeve text', 'd[outer_role]', $d['outer_role'] ?? '' );
+			self::product_select( 'Inner sleeve', 'd[inner_id]', $d['inner_id'] ?? Settings::get( 'sleeves_inner_id' ) );
+			self::field( 'Inner sleeve text', 'd[inner_role]', $d['inner_role'] ?? '' );
+			echo '<h2>Your endorsement</h2>';
+			self::field( 'Label', 'd[story_label]', $d['story_label'] ?? '' );
+			self::field( 'Quote', 'd[story]', $d['story'] ?? '', 'textarea' );
+			self::field( 'Checklist (one per line)', 'd[story_points]', $d['story_points'] ?? '', 'textarea' );
+			echo '<h2>Closing</h2>';
+			self::field( 'Closing text', 'd[closing]', $d['closing'] ?? '', 'textarea' );
 		} elseif ( 'sale' === $c->type ) {
 			echo '<h2>Promo Code Box</h2>';
 			self::field( 'Promo code', 'd[coupon_code]', $d['coupon_code'] ?? Settings::get( 'sale_coupon_code' ) );
@@ -403,12 +417,14 @@ class Admin {
 			self::field( 'Button label', 'd[button]', $d['button'] ?? 'Get It Now' );
 		}
 
-		echo '<h2>Sideboard guides row</h2>';
+		if ( 'sleeves' !== $c->type ) {
+			echo '<h2>Sideboard guides row</h2>';
+		}
 		if ( $is_video_digest || 'sale' === $c->type ) {
 			self::field( 'Section title', 'd[guides_title]', $d['guides_title'] ?? '' );
 			self::field( 'Section text', 'd[guides_text]', $d['guides_text'] ?? '' );
 		}
-		for ( $i = 0; $i < 3; $i++ ) {
+		for ( $i = 0; 'sleeves' !== $c->type && $i < 3; $i++ ) {
 			self::product_select( 'Guide ' . ( $i + 1 ), 'd[guides][' . $i . ']', $d['guides'][ $i ] ?? 0, Settings::get( 'guides_category' ) );
 		}
 		self::review_select( $d['review_id'] ?? 0 );
@@ -432,6 +448,8 @@ class Admin {
 			echo '<button class="button" name="do" value="send_now" data-confirm="Send this to every subscriber now?">Send now</button> ';
 			if ( $is_video_digest ) {
 				echo '<button class="button" name="do" value="regenerate" data-confirm="Replace this draft with fresh YouTube data?">Rebuild from YouTube</button> ';
+			} elseif ( 'sleeves' === $c->type ) {
+				echo '<button class="button" name="do" value="regenerate" data-confirm="Reset this email to the default copy for its quarter?">Reset to default copy</button> ';
 			}
 			echo '<button class="button button-link-delete" name="do" value="delete" data-confirm="Delete this campaign?">Delete</button>';
 		} elseif ( 'sending' === $c->status ) {
@@ -478,6 +496,17 @@ class Admin {
 					'guide_id' => absint( $v['guide_id'] ?? 0 ),
 				);
 			}
+		} elseif ( 'sleeves' === $type ) {
+			$out['subheadline']  = sanitize_text_field( $in['subheadline'] ?? '' );
+			$out['outer_id']     = absint( $in['outer_id'] ?? 0 );
+			$out['inner_id']     = absint( $in['inner_id'] ?? 0 );
+			$out['outer_role']   = sanitize_text_field( $in['outer_role'] ?? '' );
+			$out['inner_role']   = sanitize_text_field( $in['inner_role'] ?? '' );
+			$out['story_label']  = sanitize_text_field( $in['story_label'] ?? '' );
+			$out['story']        = sanitize_textarea_field( $in['story'] ?? '' );
+			$out['story_points'] = sanitize_textarea_field( $in['story_points'] ?? '' );
+			$out['closing']      = sanitize_textarea_field( $in['closing'] ?? '' );
+			unset( $out['guides'], $out['product_id'] );
 		} elseif ( 'sale' === $type ) {
 			$out['subheadline']     = sanitize_text_field( $in['subheadline'] ?? '' );
 			$out['coupon_code']     = sanitize_text_field( $in['coupon_code'] ?? '' );
@@ -527,6 +556,14 @@ class Admin {
 			self::back( 'tes-mailer-campaigns', array( 'tes_msg' => 'Campaign deleted.' ) );
 		}
 		if ( 'regenerate' === $do && $c->period ) {
+			if ( 'sleeves' === $c->type && preg_match( '/^(\d{4})-Q([1-4])$/', $c->period, $pm ) ) {
+				// Reset to defaults: remove the copy, then rebuild without copying last year's version.
+				Campaigns::delete( $id );
+				$res  = Generator::generate_sleeves( (int) $pm[1], (int) $pm[2], false, true, true );
+				$edit = admin_url( 'admin.php?page=tes-mailer-campaigns&action=edit&id=' . (int) $res );
+				wp_safe_redirect( add_query_arg( 'tes_msg', rawurlencode( 'Reset to the default copy.' ), $edit ) );
+				exit;
+			}
 			$res = 'year_in_review' === $c->type ? Generator::generate_yearly( $c->period, true ) : Generator::generate( $c->period, true );
 			$go( is_wp_error( $res ) ? $res->get_error_message() : 'Draft rebuilt from YouTube.', is_wp_error( $res ) );
 		}
@@ -539,7 +576,7 @@ class Admin {
 				'preheader'    => sanitize_text_field( wp_unslash( $_POST['preheader'] ?? '' ) ),
 				'data'         => self::clean_data( $_POST['d'] ?? array(), $c->type ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 				'scheduled_at' => $send_at ? Campaigns::local_to_utc( str_replace( 'T', ' ', $send_at ) ) : null,
-				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( in_array( $c->type, array( 'newsletter', 'year_in_review', 'sale' ), true ) ? 'review' : 'draft' ),
+				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( in_array( $c->type, array( 'newsletter', 'year_in_review', 'sale', 'sleeves' ), true ) ? 'review' : 'draft' ),
 			)
 		);
 		$c = Campaigns::get( $id );

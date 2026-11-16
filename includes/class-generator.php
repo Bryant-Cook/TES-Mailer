@@ -27,6 +27,9 @@ class Generator {
 				self::generate( $period );
 			}
 		}
+		if ( Settings::get( 'sleeves_enabled' ) ) {
+			self::maybe_generate_sleeves();
+		}
 		if ( Settings::get( 'yearly_enabled' ) && 12 === (int) wp_date( 'n' ) && (int) wp_date( 'j' ) >= (int) Settings::get( 'yearly_gen_day' ) ) {
 			$year = wp_date( 'Y' );
 			if ( ! Campaigns::get_by_period( $year, 'year_in_review' ) ) {
@@ -230,6 +233,157 @@ class Generator {
 			)
 		);
 		return $id;
+	}
+
+	/* ------------------------------------------------------------------
+	 * Quarterly Sleeve Report (recurs every year)
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Default copy for each quarter. {YEAR} and {MAX_SAVE} fill in when the
+	 * email sends, so the year and the bulk discount are always current.
+	 */
+	public static function sleeves_variants() {
+		$shared = array(
+			'outer_role'   => 'The outer sleeve. Matte back with a smooth, non-sticky shuffle. 100 per pack.',
+			'inner_role'   => 'The inner sleeve. Firmer than regular Perfect Fits, acid-free and PVC-free. 50 per pack.',
+			'story_label'  => 'Why I swear by them',
+			'story'        => "I've used KMC Hard Perfects for nearly a decade now, and I swear by them.",
+			'story_points' => "They protect your cards from water damage.\nThey hold up against opponents who shuffle poorly or too hard.\nThey can even help flatten foils.",
+		);
+		return array(
+			1 => array_merge(
+				$shared,
+				array(
+					'subject'     => "New year, fresh sleeves 🛡️ The setup I've used for a decade",
+					'preheader'   => 'KMC Hard Perfects inside, Hyper Phoenix outside, and how to save up to {MAX_SAVE}% in bulk.',
+					'eyebrow'     => 'THE SLEEVE REPORT · WINTER {YEAR}',
+					'headline'    => 'New Year, Fresh Sleeves',
+					'subheadline' => 'The double-sleeve setup I trust at every event',
+					'intro'       => 'A new year is a great excuse to resleeve your main deck. Here is the exact setup I play with: KMC Hard Perfect Fit sleeves on the inside and KMC Hyper Phoenix sleeves on the outside.',
+					'closing'     => 'If your sleeves are scuffed, sticky, or splitting, start the year with a fresh set. Your cards will thank you.',
+				)
+			),
+			2 => array_merge(
+				$shared,
+				array(
+					'subject'     => 'Event season is here. Are your cards protected? 🛡️',
+					'preheader'   => 'Spilled drinks and rough shufflers come with every event. Here is how I protect my decks.',
+					'eyebrow'     => 'THE SLEEVE REPORT · SPRING {YEAR}',
+					'headline'    => 'Ready for Event Season',
+					'subheadline' => 'Long days, crowded tables, and drinks everywhere',
+					'intro'       => 'Spring means more leagues, more tournaments, and more chances for a spilled drink or a rough shuffle. Double-sleeving is the cheapest insurance your deck can have.',
+					'closing'     => 'Sleeve up before your next event, and keep a spare pack in your bag.',
+				)
+			),
+			3 => array_merge(
+				$shared,
+				array(
+					'subject'     => 'Curling foils? This sleeve setup helps ☀️',
+					'preheader'   => 'Summer heat and humidity are rough on foils. A snug inner sleeve helps keep them flat.',
+					'eyebrow'     => 'THE SLEEVE REPORT · SUMMER {YEAR}',
+					'headline'    => 'Keep Your Foils Flat',
+					'subheadline' => 'Summer heat is rough on your cards',
+					'intro'       => 'Heat and humidity are when foils start to curl. A snug inner sleeve inside a sturdy outer sleeve helps keep them flat and protected all summer.',
+					'closing'     => 'Pull out your foil-heavy decks and give them a fresh double sleeve.',
+				)
+			),
+			4 => array_merge(
+				$shared,
+				array(
+					'subject'     => 'Stock up on sleeves and save up to {MAX_SAVE}% 🎁',
+					'preheader'   => 'Bulk packs and full cases bring the price per pack way down. Great for new decks and gifts.',
+					'eyebrow'     => 'THE SLEEVE REPORT · FALL {YEAR}',
+					'headline'    => 'Stock Up and Save',
+					'subheadline' => 'New decks, holiday gifts, and the whole playgroup',
+					'intro'       => 'Building new decks this winter, or shopping for the players on your list? Buying sleeves in bulk is the easiest way to save. A full case brings the price per pack down by up to {MAX_SAVE}%.',
+					'closing'     => 'Grab a case for yourself and split it with your playgroup, or wrap a few packs as gifts.',
+				)
+			),
+		);
+	}
+
+	/**
+	 * Build one quarter's Sleeve Report. Copies last year's version of the same
+	 * quarter when it exists, so Bryant's edits carry forward. Otherwise uses the defaults.
+	 *
+	 * @param int  $year     Send year.
+	 * @param int  $quarter  1-4.
+	 * @param bool $schedule True = schedule it (recurring years). False = leave it for review.
+	 * @return int|\WP_Error Campaign ID.
+	 */
+	public static function generate_sleeves( $year, $quarter, $schedule = false, $force = false, $fresh = false ) {
+		$period   = sprintf( '%d-Q%d', $year, $quarter );
+		$existing = Campaigns::get_by_period( $period, 'sleeves' );
+		if ( $existing && ! $force ) {
+			return (int) $existing->id;
+		}
+		if ( $existing && in_array( $existing->status, array( 'sending', 'sent' ), true ) ) {
+			return new \WP_Error( 'sent', 'That Sleeve Report already went out.' );
+		}
+
+		$prev = $fresh ? null : Campaigns::get_by_period( sprintf( '%d-Q%d', $year - 1, $quarter ), 'sleeves' );
+		if ( $prev ) {
+			$data      = $prev->d;
+			$subject   = $prev->subject;
+			$preheader = $prev->preheader;
+		} else {
+			$v         = self::sleeves_variants()[ $quarter ];
+			$subject   = $v['subject'];
+			$preheader = $v['preheader'];
+			unset( $v['subject'], $v['preheader'] );
+			$data = $v;
+		}
+		$data['outer_id']  = (int) Settings::get( 'sleeves_outer_id' );
+		$data['inner_id']  = (int) Settings::get( 'sleeves_inner_id' );
+		$data['review_id'] = Reviews::quote_for_products( array( 261660, 261662, 262436, 262435 ) );
+
+		$fields = array(
+			'subject'      => $subject,
+			'preheader'    => $preheader,
+			'data'         => $data,
+			'status'       => 'review',
+			'scheduled_at' => Campaigns::planned_sleeves_send_utc( $year, $quarter ),
+		);
+		if ( $existing ) {
+			Campaigns::update( $existing->id, $fields );
+			$id = (int) $existing->id;
+		} else {
+			$id = Campaigns::create( array_merge( $fields, array( 'type' => 'sleeves', 'period' => $period ) ) );
+		}
+		if ( $schedule ) {
+			Campaigns::schedule( $id, $fields['scheduled_at'] );
+		}
+		return $id;
+	}
+
+	/**
+	 * Recurring years: each quarter's Sleeve Report is built and scheduled
+	 * "sleeves_lead_days" before it sends, from last year's approved version.
+	 */
+	public static function maybe_generate_sleeves() {
+		$lead = max( 1, (int) Settings::get( 'sleeves_lead_days' ) );
+		$now  = time();
+		foreach ( array( (int) wp_date( 'Y' ), (int) wp_date( 'Y' ) + 1 ) as $year ) {
+			for ( $q = 1; $q <= 4; $q++ ) {
+				$send = strtotime( Campaigns::planned_sleeves_send_utc( $year, $q ) . ' UTC' );
+				if ( $send <= $now || $send - $now > $lead * DAY_IN_SECONDS ) {
+					continue;
+				}
+				if ( Campaigns::get_by_period( sprintf( '%d-Q%d', $year, $q ), 'sleeves' ) ) {
+					continue;
+				}
+				// Recur only when last year's version was approved (sent or scheduled).
+				$prev = Campaigns::get_by_period( sprintf( '%d-Q%d', $year - 1, $q ), 'sleeves' );
+				if ( ! $prev || ! in_array( $prev->status, array( 'sent', 'scheduled', 'sending' ), true ) ) {
+					continue;
+				}
+				$id = self::generate_sleeves( $year, $q, true );
+				if ( ! is_wp_error( $id ) ) {
+					Notify::push( sprintf( 'Sleeve Report Q%d is scheduled for %s. Edit or unschedule it in WP Admin > TES Mailer.', $q, Campaigns::utc_to_local( Campaigns::planned_sleeves_send_utc( $year, $q ) ) ) );
+				}
+			}
+		}
 	}
 
 	/**
