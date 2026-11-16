@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class DB {
 
-	const VERSION = '1.0.0';
+	const VERSION = '1.1.0';
 
 	public static function table( $name ) {
 		global $wpdb;
@@ -129,6 +129,23 @@ class DB {
 			UNIQUE KEY token (token),
 			KEY email_status (email,status),
 			KEY status_updated (status,updated_at)
+			) {$c};"
+		);
+
+		// Opens and clicks from tracked emails (see class-tracking.php).
+		$events = self::table( 'events' );
+		dbDelta(
+			"CREATE TABLE {$events} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			type varchar(10) NOT NULL,
+			kind varchar(30) NOT NULL,
+			ref_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			subscriber_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			url varchar(500) NOT NULL DEFAULT '',
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY kind_ref_type (kind,ref_id,type),
+			KEY created_at (created_at)
 			) {$c};"
 		);
 

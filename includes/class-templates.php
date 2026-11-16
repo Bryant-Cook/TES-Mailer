@@ -63,6 +63,12 @@ class Templates {
 	 * Building blocks
 	 * ------------------------------------------------------------------ */
 
+	/** Plugin asset URL with a version from the file's change time (busts Gmail's image cache). */
+	public static function asset( $path ) {
+		$file = TES_MAILER_DIR . $path;
+		return TES_MAILER_URL . $path . ( file_exists( $file ) ? '?v=' . filemtime( $file ) : '' );
+	}
+
 	private static function e( $s ) {
 		return esc_html( (string) $s );
 	}
@@ -71,20 +77,37 @@ class Templates {
 	 * Bulletproof button (table-based, works in Outlook). Same look as the
 	 * website's .btn: heading font, uppercase, white text.
 	 *
-	 * @param string $variant red, blue (website tertiary), or outline.
+	 * @param string $variant red, blue (website tertiary), outline, youtube, or discord.
 	 * @param bool   $center  Center the button in its cell.
 	 * @param bool   $small   Smaller text and padding for narrow columns.
 	 * @param bool   $play    Add a rounded play triangle (video buttons only).
 	 */
 	public static function button( $url, $label, $variant = 'red', $center = false, $small = false, $play = false ) {
-		$bg     = 'red' === $variant ? self::RED : ( 'blue' === $variant ? '#0078BA' : 'transparent' );
+		$colors = array(
+			'red'     => self::RED,
+			'blue'    => '#0078BA',
+			'youtube' => '#FF0000', // YouTube brand red.
+			'discord' => '#5865F2', // Discord brand "blurple".
+			'outline' => 'transparent',
+		);
+		$bg     = $colors[ $variant ] ?? self::RED;
+		$icon   = '';
+		if ( $play ) {
+			$icon = '<img src="' . esc_url( self::asset( 'assets/img/play-white.png' ) ) . '" width="10" height="12" alt="" style="display:inline-block;width:10px;height:12px;border:0;margin:0 8px 0 0;vertical-align:-1px;">';
+		} elseif ( in_array( $variant, array( 'youtube', 'discord' ), true ) ) {
+			$icon = '<img src="' . esc_url( self::asset( 'assets/img/' . $variant . '-white.png' ) ) . '" width="27" height="20" alt="" style="display:inline-block;width:27px;height:20px;border:0;margin:0 8px 0 0;vertical-align:-4px;">';
+			$small = false;
+		}
 		$border = 'outline' === $variant ? '2px solid #5a5a5a' : '2px solid ' . $bg;
 		$table  = $center
 			? '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;margin:0 auto 8px;">'
 			: '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;margin:0 6px 8px 0;">';
 		$size   = $small ? 'padding:11px 12px;font-size:13px;' : 'padding:13px 20px;font-size:15px;';
+		if ( in_array( $variant, array( 'youtube', 'discord' ), true ) ) {
+			$size = 'padding:12px 20px;font-size:19px;';
+		}
 		return $table . '<tr><td align="center" style="border-radius:6px;background:' . $bg . ';border:' . $border . ';">'
-			. '<a href="' . esc_url( $url ) . '" style="display:block;' . $size . 'font-family:' . self::F_HEAD . ';font-weight:900;letter-spacing:.5px;line-height:18px;color:#ffffff;text-decoration:none;text-transform:uppercase;">' . ( $play ? '<img src="' . esc_url( TES_MAILER_URL . 'assets/img/play-white.png' ) . '" width="10" height="12" alt="" style="display:inline-block;width:10px;height:12px;border:0;margin:0 8px 0 0;vertical-align:-1px;">' : '' ) . self::e( $label ) . '</a>'
+			. '<a href="' . esc_url( $url ) . '" style="display:block;' . $size . 'font-family:' . self::F_HEAD . ';font-weight:900;letter-spacing:.5px;line-height:18px;color:#ffffff;text-decoration:none;text-transform:uppercase;">' . $icon . self::e( $label ) . '</a>'
 			. '</td></tr></table>';
 	}
 
@@ -142,25 +165,31 @@ class Templates {
 		$html .= '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">';
 		$html .= '<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">';
 		$html .= '<title>' . $title . '</title>';
-		$fonts = TES_MAILER_URL . 'assets/fonts/';
+		
 		$html .= '<style>
-			@font-face{font-family:\'Alfa Slab One\';font-style:normal;font-weight:400 900;src:url(' . esc_url( $fonts . 'alfa-slab-one.woff2' ) . ') format(\'woff2\');}
-			@font-face{font-family:\'Bebas Neue\';font-style:normal;font-weight:400 700;src:url(' . esc_url( $fonts . 'bebas-neue.woff2' ) . ') format(\'woff2\');}
+			@font-face{font-family:\'Alfa Slab One\';font-style:normal;font-weight:400 900;src:url(' . esc_url( self::asset( 'assets/fonts/alfa-slab-one.woff2' ) ) . ') format(\'woff2\');}
+			@font-face{font-family:\'Bebas Neue\';font-style:normal;font-weight:400 700;src:url(' . esc_url( self::asset( 'assets/fonts/bebas-neue.woff2' ) ) . ') format(\'woff2\');}
 			body{margin:0!important;padding:0!important;background:' . self::BG . ';}
 			a{color:' . self::BLUE . ';}
+			/* Gmail and Apple Mail turn addresses and domains into links. Keep those the footer grey. */
+			.fine a, .fine a[href]{color:#8a8a8a!important;text-decoration:none!important;}
+			a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important;font-size:inherit!important;font-family:inherit!important;font-weight:inherit!important;line-height:inherit!important;}
 			@media only screen and (max-width:620px){
 				.container{width:100%!important;}
 				.px{padding-left:18px!important;padding-right:18px!important;}
 				.col{display:block!important;width:100%!important;max-width:100%!important;padding:0 0 22px 0!important;}
 				.h1{font-size:28px!important;line-height:34px!important;}
 				.fluid{width:100%!important;max-width:100%!important;}
-				.gimg{width:100%!important;max-width:200px!important;}
+				.gimg{width:200px!important;height:200px!important;}
 				.hide-sm{display:none!important;}
 			}
 		</style></head>';
 		$html .= '<body style="margin:0;padding:0;background:' . self::BG . ';">';
 		$html .= '<div class="preheader" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:' . self::BG . ';opacity:0;">' . $preheader . $pad . '</div>';
-		$html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:' . self::BG . ';"><tr><td align="center" style="padding:24px 10px;">';
+		// Token-collage background from links.theepicstorm.com/bryant, pre-darkened (60-80% black) because
+		// email apps cannot layer an overlay. Outlook ignores background images and shows the solid color.
+		$bg    = esc_url( self::asset( 'assets/img/email-bg.jpg' ) );
+		$html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:' . self::BG . ';"><tr><td align="center" background="' . $bg . '" bgcolor="' . self::BG . '" style="padding:24px 10px;background-color:' . self::BG . ';background-image:url(' . $bg . ');background-size:cover;background-position:center top;background-repeat:no-repeat;">';
 		$html .= '<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;border-radius:12px;overflow:hidden;background:' . self::PANEL . ';">';
 		$html .= self::header( $o['eyebrow'] ?? '' );
 		return $html;
@@ -172,7 +201,7 @@ class Templates {
 	}
 
 	public static function header( $eyebrow = '' ) {
-		$logo = TES_MAILER_URL . 'assets/img/logo-email.png';
+		$logo = self::asset( 'assets/img/logo-email.png' );
 		$out  = '<tr><td align="center" style="background:#000000;padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
 		$out .= '<a href="' . esc_url( home_url( '/' ) ) . '" style="text-decoration:none;"><img src="' . esc_url( $logo ) . '" width="230" alt="The EPIC Storm" style="display:block;width:230px;max-width:100%;height:auto;border:0;"></a>';
 		if ( $eyebrow ) {
@@ -222,18 +251,9 @@ class Templates {
 				continue;
 			}
 			$name = (string) ( $r['footer_social_icon_name'] ?? $icon );
-			$out .= '<a href="' . esc_url( $r['footer_social_icon_link'] ) . '" style="display:inline-block;margin:0 4px 8px;text-decoration:none;"><img src="' . esc_url( TES_MAILER_URL . 'assets/img/social/' . $icon . '.png' ) . '" width="36" height="36" alt="' . esc_attr( $name ) . '" style="display:block;width:36px;height:36px;border:0;"></a>';
+			$out .= '<a href="' . esc_url( $r['footer_social_icon_link'] ) . '" style="display:inline-block;margin:0 4px 8px;text-decoration:none;"><img src="' . esc_url( self::asset( 'assets/img/social/' . $icon . '.png' ) ) . '" width="36" height="36" alt="' . esc_attr( $name ) . '" style="display:block;width:36px;height:36px;border:0;"></a>';
 		}
 		return $out;
-	}
-
-	/**
-	 * Stop Gmail and iOS from turning addresses and domains into blue links:
-	 * a zero-width space inside each number and before ".com" breaks their detection.
-	 */
-	private static function no_autolink( $html ) {
-		$html = preg_replace( '/(\d)(\d+)/', '$1&#8203;$2', $html );
-		return str_replace( '.com', '&#8203;.com', $html );
 	}
 
 	public static function footer( $o = array() ) {
@@ -247,11 +267,11 @@ class Templates {
 		if ( ! empty( $o['transactional'] ) ) {
 			$reason = $o['reason'] ?? 'You are getting this email about your order at The EPIC Storm. Questions? Reply to this email.';
 		}
-		$out .= '<p style="margin:18px 0 8px;' . $small . '">' . self::no_autolink( self::e( $reason ) ) . '</p>';
+		$out .= '<p class="fine" style="margin:18px 0 8px;' . $small . '">' . self::e( $reason ) . '</p>';
 		if ( empty( $o['transactional'] ) ) {
 			$out .= '<p style="margin:0 0 8px;' . $small . '"><a href="{{prefs_url}}" style="' . $link . '">Email preferences</a> &nbsp;·&nbsp; <a href="{{unsub_url}}" style="' . $link . '">Unsubscribe</a></p>';
 		}
-		$out .= '<p style="margin:0 0 8px;' . $small . '">' . self::no_autolink( self::e( Settings::postal_address() ) ) . '</p>';
+		$out .= '<p class="fine" style="margin:0 0 8px;' . $small . '">' . self::e( Settings::postal_address() ) . '</p>';
 		$out .= '<p style="margin:0;' . $small . 'color:#6f6f6f;">&copy; ' . gmdate( 'Y' ) . ' The EPIC Storm. Magic: The Gathering is a trademark of Wizards of the Coast LLC. The EPIC Storm is not affiliated with or sponsored by Wizards of the Coast.</p>';
 		return $out . '</td></tr>';
 	}
@@ -330,12 +350,14 @@ class Templates {
 		$cells = '';
 		$n     = count( $cards );
 		foreach ( array_values( $cards ) as $i => $c ) {
-			$inner  = $c['image'] ? self::img( $c['image'], $c['name'], 170, $c['url'], 'gimg' ) : '';
+			$inner  = $c['image'] ? '<a href="' . esc_url( $c['url'] ) . '" style="text-decoration:none;"><img src="' . esc_url( $c['image'] ) . '" width="170" height="170" alt="' . esc_attr( $c['name'] ) . '" class="gimg" style="display:block;margin:0 auto;width:170px;height:170px;border:0;border-radius:8px;"></a>' : '';
 			$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:14px;line-height:19px;color:#ffffff;text-align:center;">' . self::e( $c['deck'] ) . '</p>';
 			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';text-align:center;">' . self::e( $c['price'] ) . '</p>';
 			$inner .= self::button( $c['url'], $button, 'blue', true, true );
 			$pad    = 'padding:0 ' . ( $i < $n - 1 ? '8px' : '0' ) . ' 0 ' . ( $i > 0 ? '8px' : '0' ) . ';';
-			$cells .= '<td class="col" width="' . (int) floor( 100 / $n ) . '%" valign="top" align="center" style="' . $pad . 'text-align:center;">' . $inner . '</td>';
+			// Fixed pixel widths (536px content / columns) so a long name cannot widen its column.
+			$cw     = (int) floor( 536 / $n );
+			$cells .= '<td class="col" width="' . $cw . '" valign="top" align="center" style="width:' . $cw . 'px;' . $pad . 'text-align:center;">' . $inner . '</td>';
 		}
 		$head = '';
 		if ( $title ) {
@@ -344,7 +366,7 @@ class Templates {
 		if ( $text ) {
 			$head .= self::p( $text, true, 15 );
 		}
-		return self::row( $head . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' . $cells . '</tr></table>' );
+		return self::row( $head . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>' . $cells . '</tr></table>' );
 	}
 
 	/** Image left, text right (stacked on phones). */
@@ -471,20 +493,20 @@ class Templates {
 			$box    .= self::label( 'Your ' . (int) Settings::get( 'coupon_percent' ) . '% off code' );
 			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
 			$box    .= self::p( 'Enter it at checkout by ' . $expires . '. One use, on your first order.', true, 14 );
-			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping', 'blue', true );
+			$box    .= self::button( home_url( '/shop/' ), 'Start Shopping', 'red', true );
 			$box    .= '</td></tr></table>';
 			$rows   .= self::row( $box, null, '8px 32px 28px' );
 		}
 
 		$guides = Products::best_sellers( Settings::get( 'guides_category' ), 3 );
 		$rows  .= self::divider();
-		$rows  .= self::product_grid( $guides, 'Where Most Players Start', 'Our sideboard guides walk you through every major matchup, card by card.' );
+		$rows  .= self::product_grid( $guides, 'Where Most Players Start', 'Our best-selling sideboard guides right now.' );
 		$rows  .= self::quote( Reviews::pick_quote_id( false ) );
 		$rows  .= self::product_feature( (int) Settings::get( 'featured_product_id' ) );
 
 		$community  = self::label( 'Join the community' ) . self::h2( 'Come hang out', 22 );
 		$community .= self::p( 'New videos land on YouTube every week, and the Discord is where the Stormtroopers talk lists, matchups, and everything else.', true, 15 );
-		$community .= self::button( 'https://www.youtube.com/c/theepicstorm?sub_confirmation=1', 'YouTube', 'red', false, false, true ) . self::button( 'https://discord.com/invite/ARxKtQX', 'Discord', 'blue' );
+		$community .= self::button( 'https://www.youtube.com/c/theepicstorm?sub_confirmation=1', 'YouTube', 'youtube' ) . self::button( 'https://discord.com/invite/ARxKtQX', 'Discord', 'discord' );
 		$rows      .= self::row( $community );
 
 		return self::layout(
@@ -555,7 +577,7 @@ class Templates {
 
 		$list = '';
 		foreach ( $product_ids as $pid ) {
-			$c = Products::card( $pid, 200 );
+			$c = Products::card( $pid, 200, true );
 			if ( ! $c ) {
 				continue;
 			}

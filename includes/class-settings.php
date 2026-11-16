@@ -47,7 +47,7 @@ class Settings {
 			'min_video_seconds'      => 180,
 			'headlines'              => "BRINGING THE {MONTH} HEAT\nYOUR {MONTH} STORM REPORT\n{MONTH}'S MOST-WATCHED STORM\nTHE {MONTH} TOP 3",
 			'subjects'               => "BRINGING THE {MONTH} HEAT 🔥 This month's HOTTEST decks!\nYour {Month} Storm Report: the 3 most-watched decks 🌪️\nThe 3 decks everyone watched in {PrevMonth} ⚡\n{Month} is here. These were last month's biggest videos 🔥",
-			'intro'                  => "Here are the three most-watched videos on the channel from the past month. If you missed any of them, now is a great time to catch up. And if one of these decks caught your eye, the sideboard guides below have the full matchup plans.",
+			'intro'                  => "Here are the three most-watched videos on the channel from the past month. If you missed any of them, now is a great time to catch up.",
 			'featured_product_id'    => 265769,
 			'featured_product_text'  => 'Double-sided tokens built for combo players: Storm Count, every color of mana, Lotus Field copies, Pass the Turn, and more.',
 			'guides_category'        => 'sideboard-guides',

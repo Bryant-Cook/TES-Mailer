@@ -17,6 +17,7 @@ class Plugin {
 		Rest::hooks();
 		Frontend::hooks();
 		Reviews::hooks();
+		Tracking::hooks();
 
 		if ( class_exists( 'WooCommerce' ) ) {
 			Coupons::hooks();

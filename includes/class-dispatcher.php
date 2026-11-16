@@ -48,7 +48,7 @@ class Dispatcher {
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( $c->subject, $sub ),
-			Templates::personalize( $c->html, $sub ),
+			Tracking::wrap( Templates::personalize( $c->html, $sub ), 'campaign', $c->id, $sub->id, $c->period ? 'newsletter-' . $c->period : 'campaign-' . $c->id ),
 			array(
 				'one_click_url' => Subscribers::one_click_url( $sub ),
 				'bulk'          => true,
@@ -71,7 +71,7 @@ class Dispatcher {
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( Settings::get( 'welcome_subject' ), $sub ),
-			Templates::personalize( Templates::welcome( $sub, $code ), $sub ),
+			Tracking::wrap( Templates::personalize( Templates::welcome( $sub, $code ), $sub ), 'welcome', 0, $sub->id, 'welcome' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}
@@ -94,7 +94,7 @@ class Dispatcher {
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( $subject, $sub ),
-			Templates::personalize( Templates::abandoned( $cart, $step ), $sub ),
+			Tracking::wrap( Templates::personalize( Templates::abandoned( $cart, $step ), $sub ), 'abandoned', $cart->id, $sub->id, 'abandoned-checkout-' . $step ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}
@@ -115,7 +115,7 @@ class Dispatcher {
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub ),
-			Templates::personalize( Templates::post_purchase( $order, $items ), $sub ),
+			Tracking::wrap( Templates::personalize( Templates::post_purchase( $order, $items ), $sub ), 'post_purchase', $order->get_id(), $sub->id, 'review-request' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}

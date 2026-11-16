@@ -141,6 +141,8 @@ class CLI {
 			\WP_CLI::error( 'Unknown test type.' );
 		}
 
+		$html = Tracking::wrap( $html, 'test', 0, 0, 'test-' . $what ); // UTM tags only; tests are never counted.
+
 		if ( isset( $assoc['save'] ) ) {
 			file_put_contents( $assoc['save'], $html ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			\WP_CLI::success( 'Saved ' . strlen( $html ) . ' bytes to ' . $assoc['save'] );

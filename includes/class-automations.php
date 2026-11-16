@@ -101,7 +101,7 @@ class Automations {
 				'data'    => array(
 					'eyebrow'    => 'NEW SIDEBOARD GUIDE',
 					'headline'   => 'New Guide: ' . $name,
-					'intro'      => 'The ' . $name . ' sideboard guide just went live. It covers every major matchup, what to bring in, what to take out, and why.',
+					'intro'      => 'The ' . $name . ' sideboard guide just went live.',
 					'product_id' => $post->ID,
 					'button'     => 'Get the Guide',
 					'guides'     => Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, array( $post->ID ) ),

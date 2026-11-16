@@ -103,6 +103,21 @@ class Generator {
 		return self::fill( $lines[ $i ], $period );
 	}
 
+	/**
+	 * Intro text. Mentions sideboard guides only when a featured video has a
+	 * matching guide, so the email never promises a guide that does not exist.
+	 */
+	private static function intro( $period, $videos ) {
+		$text   = self::fill( (string) Settings::get( 'intro' ), $period );
+		$guided = array_values( array_filter( $videos, static fn( $v ) => ! empty( $v['guide_id'] ) ) );
+		if ( 1 === count( $guided ) ) {
+			$text .= ' There is a sideboard guide for ' . Products::short_name( get_the_title( $guided[0]['guide_id'] ) ) . ' if you want the full matchup plan.';
+		} elseif ( count( $guided ) > 1 ) {
+			$text .= ' Look for the Sideboard Guide button on the decks that have a guide.';
+		}
+		return $text;
+	}
+
 	public static function build( $period, $videos ) {
 		$featured_guides = array_filter( wp_list_pluck( $videos, 'guide_id' ) );
 		$guides          = Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, $featured_guides );
@@ -111,7 +126,7 @@ class Generator {
 			'eyebrow'          => 'THE MONTHLY STORM REPORT · ' . strtoupper( self::month( $period ) ) . ' ' . substr( $period, 0, 4 ),
 			'headline'         => self::rotate( 'headlines', $period ),
 			'subheadline'      => "This month's hottest decks 🔥",
-			'intro'            => self::fill( (string) Settings::get( 'intro' ), $period ),
+			'intro'            => self::intro( $period, $videos ),
 			'videos'           => $videos,
 			'guides_title'     => 'Best-Selling Sideboard Guides',
 			'guides_text'      => 'Matchup-by-matchup sideboard plans for the decks we play the most.',

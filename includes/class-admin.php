@@ -114,6 +114,13 @@ class Admin {
 		submit_button( 'Run the send queue now', 'secondary', 'submit', false );
 		echo '</form>';
 
+		echo '<h2>Automated emails, last 30 days</h2><table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Sent</th><th>Opened</th><th>Clicked</th><th>Orders</th><th>Revenue</th></tr></thead><tbody>';
+		foreach ( array( 'welcome' => 'Welcome + 10% code', 'abandoned' => 'Abandoned checkout', 'post_purchase' => 'Review request' ) as $kind => $label ) {
+			$st = Tracking::stats( $kind );
+			echo '<tr><td>' . esc_html( $label ) . '</td><td>' . (int) $st['sent'] . '</td><td>' . esc_html( $st['opens'] . ' (' . Tracking::pct( $st['opens'], $st['sent'] ) . ')' ) . '</td><td>' . esc_html( $st['clicks'] . ' (' . Tracking::pct( $st['clicks'], $st['sent'] ) . ')' ) . '</td><td>' . (int) $st['orders'] . '</td><td>' . esc_html( wp_strip_all_tags( wc_price( $st['revenue'] ) ) ) . '</td></tr>';
+		}
+		echo '</tbody></table><p class="description">Opens are approximate: Apple Mail loads images for privacy, so opens read high. Clicks and orders are reliable.</p>';
+
 		echo '<h2>Sending health</h2><table class="widefat striped tes-table"><thead><tr><th>Check</th><th>Status</th><th>Record name</th><th>Value to set in Cloudflare DNS (TXT)</th></tr></thead><tbody>';
 		foreach ( $dns as $key => $r ) {
 			echo '<tr><td>' . esc_html( strtoupper( $key ) ) . '</td><td>' . ( $r['ok'] ? '<span class="tes-ok">✔ OK</span>' : '<span class="tes-bad">✖ Needs fix</span>' ) . '<br><small>' . esc_html( $r['note'] ) . '</small></td><td><code>' . esc_html( $r['name'] ) . '</code></td><td><textarea readonly rows="3" class="large-text code">' . esc_textarea( $r['suggest'] ) . '</textarea>' . ( $r['found'] ? '<small>Now: <code>' . esc_html( $r['found'] ) . '</code></small>' : '' ) . '</td></tr>';
@@ -147,6 +154,28 @@ class Admin {
 		self::guard( 'run' );
 		$res = Queue::tick( array( 'max_seconds' => 25 ) );
 		self::back( 'tes-mailer', array( 'tes_msg' => false === $res ? 'A queue run is already in progress.' : sprintf( 'Queue run: %d sent, %d failed, %d skipped.', $res['sent'], $res['failed'], $res['skipped'] ) ) );
+	}
+
+	/** Stat cards plus top links for one campaign. */
+	private static function stats_cards( $st ) {
+		echo '<section class="tes-cards">';
+		$cards = array(
+			'Opened (approx.)' => $st['opens'] . ' · ' . Tracking::pct( $st['opens'], $st['sent'] ),
+			'Clicked'          => $st['clicks'] . ' · ' . Tracking::pct( $st['clicks'], $st['sent'] ),
+			'Orders'           => (string) $st['orders'],
+			'Revenue'          => wp_strip_all_tags( wc_price( $st['revenue'] ) ),
+		);
+		foreach ( $cards as $label => $value ) {
+			echo '<div class="tes-card"><p class="tes-card-value">' . esc_html( $value ) . '</p><p class="tes-card-label">' . esc_html( $label ) . '</p></div>';
+		}
+		echo '</section>';
+		if ( $st['links'] ) {
+			echo '<p><strong>Top links:</strong></p><ol>';
+			foreach ( $st['links'] as $l ) {
+				echo '<li>' . esc_html( remove_query_arg( array( 'utm_source', 'utm_medium', 'utm_campaign' ), $l->url ) ) . ' (' . (int) $l->n . ')</li>';
+			}
+			echo '</ol>';
+		}
 	}
 
 	/* ------------------------------------------------------------------
@@ -251,6 +280,7 @@ class Admin {
 		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns</a></p>';
 		if ( $c->total ) {
 			echo '<p><strong>Progress:</strong> ' . (int) $c->sent . ' of ' . (int) $c->total . ' sent' . ( $c->failed ? ', ' . (int) $c->failed . ' failed' : '' ) . '.</p>';
+			self::stats_cards( Tracking::stats( 'campaign', (int) $c->id ) );
 		}
 
 		echo '<div class="tes-editor"><form method="post" action="' . self::post_url( 'save_campaign' ) . '" class="tes-editor-form">'; // phpcs:ignore WordPress.Security.EscapeOutput

@@ -206,7 +206,7 @@ class Campaigns {
 		return Mailer::send(
 			$to,
 			'[TEST] ' . Templates::personalize_text( $c->subject, $sub ),
-			Templates::personalize( self::render( $c ), $sub ),
+			Tracking::wrap( Templates::personalize( self::render( $c ), $sub ), 'campaign', $c->id, 0, $c->period ? 'newsletter-' . $c->period : 'campaign-' . $c->id ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}
