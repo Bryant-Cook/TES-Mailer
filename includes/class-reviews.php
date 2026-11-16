@@ -110,13 +110,15 @@ class Reviews {
 		$text  = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( str_ireplace( array( '<br/>', '<br>', '<br />' ), ' ', $c->comment_content ) ) ) );
 		$parts = preg_split( '/\s+/', trim( $c->comment_author ) );
 		$name  = $parts[0] . ( isset( $parts[1] ) ? ' ' . mb_substr( $parts[1], 0, 1 ) . '.' : '' );
+		$permalink = get_permalink( $c->comment_post_ID );
 		return array(
-			'rating'  => max( 1, min( 5, (int) get_comment_meta( $id, 'rating', true ) ) ),
-			'text'    => YouTube::trim_sentences( $text, 600 ), // Full quote unless very long.
-			'cut'     => mb_strlen( $text ) > 600,
-			'author'  => $name,
-			'product' => Products::short_name( get_the_title( $c->comment_post_ID ) ),
-			'url'     => get_permalink( $c->comment_post_ID ) . '#reviews',
+			'rating'      => max( 1, min( 5, (int) get_comment_meta( $id, 'rating', true ) ) ),
+			'text'        => YouTube::trim_sentences( $text, 600 ), // Full quote unless very long.
+			'cut'         => mb_strlen( $text ) > 600,
+			'author'      => $name,
+			'product'     => Products::short_name( get_the_title( $c->comment_post_ID ) ),
+			'product_url' => $permalink,
+			'url'         => $permalink . '#reviews',
 		);
 	}
 

@@ -404,8 +404,9 @@ class Templates {
 		$out  .= self::label( 'What players are saying', self::GOLD );
 		$out  .= '<p style="margin:0 0 10px;font-size:22px;letter-spacing:3px;color:' . self::GOLD . ';" aria-label="' . (int) $r['rating'] . ' out of 5 stars">' . $stars . '</p>';
 		$out  .= '<p style="margin:0 0 12px;font-family:Georgia,serif;font-style:italic;font-size:17px;line-height:27px;color:' . self::TEXT . ';">“' . self::e( $r['text'] ) . '”</p>';
-		$out  .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">' . self::e( $r['product'] ) . '</a>'
-			. ( ! empty( $r['cut'] ) ? ' · <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">Read the full review</a>' : '' ) . '</p>';
+		$prod_url = $r['product_url'] ?? $r['url'];
+		$out     .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $prod_url ) . '" style="color:' . self::BLUE . ';">' . self::e( $r['product'] ) . '</a>'
+			. ' · <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">See more reviews</a></p>';
 		$out  .= '</td></tr></table>';
 		return self::row( $out );
 	}
