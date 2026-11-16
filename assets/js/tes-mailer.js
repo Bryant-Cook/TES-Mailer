@@ -251,7 +251,7 @@
 				data.tiers.forEach(function (t) {
 					var li = el('li');
 					li.appendChild(el('strong', '', t.name));
-					if (t.price > 0) { li.appendChild(document.createTextNode(': $' + t.price.toFixed(2))); }
+					li.appendChild(document.createTextNode(t.price > 0 ? ': $' + t.price.toFixed(2) : ': Free!'));
 					tl.appendChild(li);
 				});
 				cta.appendChild(tl);

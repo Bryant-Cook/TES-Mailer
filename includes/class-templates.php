@@ -769,7 +769,7 @@ class Templates {
 			$tiers = array();
 			foreach ( $q['tiers'] as $t ) {
 				// Bold tier name, then the price (free tiers show the name only).
-				$tiers[] = '<strong style="color:#ffffff;">' . self::e( $t['name'] ) . '</strong>' . ( $t['price'] > 0 ? ': ' . self::e( self::money( $t['price'] ) ) : '' );
+				$tiers[] = '<strong style="color:#ffffff;">' . self::e( $t['name'] ) . '</strong>: ' . ( $t['price'] > 0 ? self::e( self::money( $t['price'] ) ) : 'Free!' );
 			}
 			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:22px 22px;">';
 			$box .= self::label( $d['cta_label'] ?? 'Donation decks', '#ffffff' ); // White: the blue was hard to read on the dark card.
