@@ -56,7 +56,8 @@ class Settings {
 			'recording_count'        => 8,        // Decks shown in the email.
 			'recording_product_id'   => 256285,   // YouTube Donation Decks product.
 			'recording_capacity'     => 0,        // Decks per month. 0 = no "slots left" line.
-			'recording_page_id'      => 0,        // Public "Recording Queue" page (created from the Recording Queue screen).
+			'recording_page_id'      => 0,
+			'recording_skip_dates'   => '',       // Send dates to skip, YYYY-MM-DD, comma-separated.        // Public "Recording Queue" page (created from the Recording Queue screen).
 			// Quarterly Sleeve Report (recurs every year).
 			'sleeves_enabled'        => 1,
 			'sleeves_q1'             => 1,

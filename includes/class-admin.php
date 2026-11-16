@@ -1149,6 +1149,7 @@ class Admin {
 				'recording_enabled'    => array( 'Send "Coming Up on the Channel" twice a month', 'checkbox' ),
 				'recording_days'       => array( 'Send on these days of the month', 'text', 'Comma-separated. Default: 8,22. Sends at the newsletter send time.' ),
 				'recording_auto_send'  => array( 'Schedule automatically (no approval)', 'checkbox', 'Off: each email waits in Campaigns for you to approve it. You get a Mac push either way.' ),
+				'recording_skip_dates' => array( 'Skip these send dates', 'text', 'YYYY-MM-DD, comma-separated. Example: 2026-11-22.' ),
 				'recording_lead_days'  => array( 'Build each email this many days ahead', 'number', 'Default: 3.' ),
 				'recording_count'      => array( 'Decks shown in the email', 'number', 'Default: 8. The rest are counted as "more in the queue".' ),
 				'recording_capacity'   => array( 'Decks you record per month', 'number', 'Set this to show "Only X recording slots left this month." 0 hides that line.' ),

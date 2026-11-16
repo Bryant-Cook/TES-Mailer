@@ -450,12 +450,16 @@ class Generator {
 	/** Build each email "recording_lead_days" ahead; schedule it when auto-send is on. */
 	public static function maybe_generate_recording() {
 		$days = array_filter( array_map( 'intval', explode( ',', (string) Settings::get( 'recording_days' ) ) ) );
+		$skip = array_filter( array_map( 'trim', explode( ',', (string) Settings::get( 'recording_skip_dates' ) ) ) );
 		$lead = max( 1, (int) Settings::get( 'recording_lead_days' ) );
 		$now  = time();
 		foreach ( array( 'first day of this month', 'first day of next month' ) as $rel ) {
 			$month = new \DateTimeImmutable( $rel, Settings::tz() );
 			foreach ( $days as $day ) {
 				$date = $month->format( 'Y-m-' ) . sprintf( '%02d', min( 28, max( 1, $day ) ) );
+				if ( in_array( $date, $skip, true ) ) {
+					continue; // Skipped in Settings.
+				}
 				$send = strtotime( self::recording_send_utc( $date ) . ' UTC' );
 				if ( $send <= $now || $send - $now > $lead * DAY_IN_SECONDS || Campaigns::get_by_period( $date, 'recording' ) ) {
 					continue;
