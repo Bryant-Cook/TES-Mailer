@@ -153,30 +153,31 @@ class Dispatcher {
 		if ( ! Settings::get( 'guide_update_enabled' ) ) {
 			return self::skip( 'disabled' );
 		}
-		$product_id = (int) ( $payload['product_id'] ?? 0 );
-		$version    = trim( (string) ( $payload['version'] ?? '' ) );
-		if ( $product_id <= 0 || '' === $version || 'publish' !== get_post_status( $product_id ) ) {
-			return self::skip( 'missing guide' );
-		}
 		$sub = $row->subscriber_id ? Subscribers::get( $row->subscriber_id ) : Subscribers::get_by_email( $row->email );
 		if ( ! $sub || in_array( $sub->status, array( 'unsubscribed', 'cleaned' ), true ) ) {
 			return self::skip( 'opted out' );
 		}
-		if ( ! empty( $payload['queued_at'] ) && Products::bought_since( $sub->email, $product_id, $payload['queued_at'] ) ) {
-			return self::skip( 'already bought update' );
+		$raw_guides = Automations::normalize_guide_list( $payload );
+		$guides     = array();
+		foreach ( $raw_guides as $g ) {
+			$pid = (int) $g['product_id'];
+			if ( 'publish' !== get_post_status( $pid ) ) {
+				continue;
+			}
+			if ( ! empty( $payload['queued_at'] ) && Products::bought_since( $sub->email, $pid, $payload['queued_at'] ) ) {
+				continue; // Buyer already purchased the updated version.
+			}
+			$guides[] = $g;
 		}
-		$deck    = Products::short_name( get_the_title( $product_id ) );
-		$subject = strtr(
-			(string) Settings::get( 'guide_update_subject' ),
-			array(
-				'{deck}'    => $deck,
-				'{version}' => $version,
-			)
-		);
+		if ( ! $guides ) {
+			return self::skip( 'missing or already bought' );
+		}
+		$subject  = Templates::guide_update_subject( $guides );
+		$first_id = (int) $guides[0]['product_id'];
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( $subject, $sub ),
-			Tracking::wrap( Templates::personalize( Templates::guide_update( $product_id, $version, $sub->email ), $sub ), 'guide_update', $product_id, $sub->id, 'guide-update-' . $product_id ),
+			Tracking::wrap( Templates::personalize( Templates::guide_update( $guides, $sub->email ), $sub ), 'guide_update', $first_id, $sub->id, 'guide-update' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}

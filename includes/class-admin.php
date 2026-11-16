@@ -671,12 +671,14 @@ class Admin {
 			'guide_update'    => array(
 				'title'      => 'Sideboard Guide Version Update (Past Buyers)',
 				'subject'    => (string) Settings::get( 'guide_update_subject' ),
-				'when'       => 'When a new version row is added to an existing Sideboard Guide (sends to past buyers of that guide)',
+				'when'       => 'When a new version row is added to an existing Sideboard Guide (batches over ' . (int) Settings::get( 'guide_update_delay' ) . ' min so buyers of multiple guides get 1 combined email)',
 				'enable_key' => 'guide_update_enabled',
 				'stats_kind' => 'guide_update',
 				'fields'     => array(
-					'guide_update_enabled' => array( 'Email past buyers when a new version row is added to a Sideboard Guide', 'checkbox' ),
-					'guide_update_subject' => array( 'Subject line', 'text', 'Tokens: {deck}, {version}, {first_name}' ),
+					'guide_update_enabled'       => array( 'Email past buyers when a new version row is added to a Sideboard Guide', 'checkbox' ),
+					'guide_update_delay'         => array( 'Batching window (minutes)', 'number', 'Waits this long so if you update several guides for the 1st of the month, a buyer who owns multiple guides gets 1 combined email. Default: 120 (2 hours).' ),
+					'guide_update_subject'       => array( 'Subject line (single guide)', 'text', 'Tokens: {deck}, {version}, {first_name}' ),
+					'guide_update_subject_multi' => array( 'Subject line (multiple guides)', 'text', 'Tokens: {count}, {version}, {decks}, {first_name}' ),
 				),
 			),
 			'guide_announce'  => array(
@@ -730,15 +732,22 @@ class Admin {
 					'html'    => Templates::personalize( Templates::post_purchase( $order, $items ), $sub ),
 				);
 			case 'guide_update':
-				$guides  = Products::best_sellers( Settings::get( 'guides_category' ), 1 );
-				$pid     = $guides ? $guides[0] : 255182;
-				$vers    = Products::guide_versions( $pid );
-				$ver_str = ! empty( $vers[0]['version_name'] ) ? $vers[0]['version_name'] : wp_date( 'F Y' );
-				$deck    = Products::short_name( get_the_title( $pid ) );
-				$subj    = strtr( (string) Settings::get( 'guide_update_subject' ), array( '{deck}' => $deck, '{version}' => $ver_str ) );
+			case 'guide_update_multi':
+				$count = 'guide_update_multi' === $key ? 3 : 1;
+				$pids  = Products::best_sellers( Settings::get( 'guides_category' ), $count );
+				if ( ! $pids ) {
+					$pids = array( 255182 );
+				}
+				$items = array();
+				foreach ( $pids as $pid ) {
+					$vers    = Products::guide_versions( $pid );
+					$ver_str = ! empty( $vers[0]['version_name'] ) ? $vers[0]['version_name'] : wp_date( 'F Y' );
+					$items[] = array( 'product_id' => (int) $pid, 'version' => $ver_str );
+				}
+				$subj = Templates::guide_update_subject( $items );
 				return array(
 					'subject' => Templates::personalize_text( $subj, $sub ),
-					'html'    => Templates::personalize( Templates::guide_update( $pid, $ver_str, $sub->email ), $sub ),
+					'html'    => Templates::personalize( Templates::guide_update( $items, $sub->email ), $sub ),
 				);
 			case 'guide_announce':
 				$guides = Products::best_sellers( Settings::get( 'guides_category' ), 1 );
@@ -773,12 +782,18 @@ class Admin {
 		$s       = Settings::all();
 		$active  = (bool) Settings::get( $t['enable_key'] );
 		$badge   = '<span class="tes-badge tes-badge--' . ( $active ? 'active' : 'off' ) . '">' . ( $active ? 'Active' : 'Off' ) . '</span>';
-		$preview = wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_preview_trigger&trigger=' . $key ), 'tes_mailer_preview_trigger' );
+		$mode    = ( 'guide_update' === $key && 'multi' === ( $_GET['mode'] ?? '' ) ) ? 'guide_update_multi' : $key; // phpcs:ignore WordPress.Security.NonceVerification
+		$preview = wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_preview_trigger&trigger=' . $mode ), 'tes_mailer_preview_trigger' );
 
 		echo '<div class="wrap tes-admin"><h1>Trigger: ' . esc_html( $t['title'] ) . ' ' . $badge . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::notice();
 		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns & triggers</a></p>';
 		echo '<p><strong>When it runs:</strong> ' . esc_html( $t['when'] ) . '</p>';
+		if ( 'guide_update' === $key ) {
+			$u1 = admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=guide_update' );
+			$u2 = add_query_arg( 'mode', 'multi', $u1 );
+			echo '<p><strong>Preview mode:</strong> <a href="' . esc_url( $u1 ) . '">' . ( 'guide_update' === $mode ? '<strong>1 Guide</strong>' : '1 Guide' ) . '</a> &nbsp;|&nbsp; <a href="' . esc_url( $u2 ) . '">' . ( 'guide_update_multi' === $mode ? '<strong>Multiple Guides (Combined)</strong>' : 'Multiple Guides (Combined)' ) . '</a></p>';
+		}
 
 		if ( $t['stats_kind'] ) {
 			$st = Tracking::stats( $t['stats_kind'] );
@@ -1108,9 +1123,11 @@ class Admin {
 				'reviews_auto_approve'   => array( 'Publish reviews right away (they come from verified buyers)', 'checkbox' ),
 				'checkout_optin_enabled' => array( 'Show the newsletter checkbox at checkout', 'checkbox' ),
 				'checkout_optin_label'   => array( 'Checkbox text', 'text' ),
-				'guide_announce_enabled' => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),
-				'guide_update_enabled'   => array( 'Email past buyers when a new version is added to a sideboard guide', 'checkbox' ),
-				'guide_update_subject'   => array( 'Sideboard guide update subject', 'text', 'Tokens: {deck}, {version}, {first_name}' ),
+				'guide_announce_enabled'     => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),
+				'guide_update_enabled'       => array( 'Email past buyers when a new version is added to a sideboard guide', 'checkbox' ),
+				'guide_update_delay'         => array( 'Sideboard guide update batching window (minutes)', 'number', 'Combines multiple updated guides into 1 email per buyer. Default: 120.' ),
+				'guide_update_subject'       => array( 'Sideboard guide update subject (1 guide)', 'text', 'Tokens: {deck}, {version}, {first_name}' ),
+				'guide_update_subject_multi' => array( 'Sideboard guide update subject (multiple guides)', 'text', 'Tokens: {count}, {version}, {decks}, {first_name}' ),
 				'sale_coupon_code'       => array( 'Black Friday / Holiday promo code', 'text', 'Default: STORM25SAVE.' ),
 				'sale_coupon_percent'    => array( 'Black Friday / Holiday discount (%)', 'number', 'Default: 25.' ),
 				'sale_end_label'         => array( 'Black Friday / Holiday sale end date label', 'text', 'Default: December 31.' ),

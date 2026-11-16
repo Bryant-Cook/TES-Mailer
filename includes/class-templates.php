@@ -692,32 +692,111 @@ class Templates {
 		);
 	}
 
-	/** Sideboard Guide version update alert sent to past buyers of that guide. */
-	public static function guide_update( $product_id, $version_name, $email = '' ) {
-		$card = Products::card( (int) $product_id, 1072 );
-		$deck = $card ? $card['short'] : Products::short_name( get_the_title( (int) $product_id ) );
-		$rows = '';
+	/** Build the subject line for a 1-guide or multi-guide update email. */
+	public static function guide_update_subject( $guides ) {
+		if ( 1 === count( $guides ) ) {
+			$g    = $guides[0];
+			$deck = Products::short_name( get_the_title( (int) $g['product_id'] ) );
+			return strtr(
+				(string) Settings::get( 'guide_update_subject' ),
+				array(
+					'{deck}'    => $deck,
+					'{version}' => $g['version'],
+				)
+			);
+		}
+		$decks = array_map( static fn( $g ) => Products::short_name( get_the_title( (int) $g['product_id'] ) ), $guides );
+		// Strip deck-specific "(vXX.X)" from version when summarizing multiple guides.
+		$ver_clean = trim( preg_replace( '/\s*\(v\d+(?:\.\d+)*\)\s*$/i', '', (string) ( $guides[0]['version'] ?? '' ) ) );
+		return strtr(
+			(string) Settings::get( 'guide_update_subject_multi' ),
+			array(
+				'{count}'   => (string) count( $guides ),
+				'{version}' => $ver_clean ?: ( $guides[0]['version'] ?? '' ),
+				'{decks}'   => implode( ', ', $decks ),
+			)
+		);
+	}
 
-		$intro  = self::h1( $deck . ' Updated' );
-		$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">NEW VERSION: ' . self::e( strtoupper( $version_name ) ) . '</p>';
-		$intro .= self::p( 'Hey {{first_name}},' );
-		$intro .= self::p( 'Because you previously picked up the ' . $deck . ' Sideboard Guide, we wanted you to be the first to know that a brand-new version (' . $version_name . ') just went live with the latest decklist and matchup-by-matchup plans.' );
-		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+	/**
+	 * Sideboard Guide version update alert sent to past buyers.
+	 * Accepts either an array of {product_id, version} items (1 or many guides)
+	 * or a single ($product_id, $version_name, $email) call.
+	 */
+	public static function guide_update( $guides_or_id, $version_or_email = '', $email = '' ) {
+		if ( is_array( $guides_or_id ) ) {
+			$guides = array_values( $guides_or_id );
+			$email  = (string) $version_or_email;
+		} else {
+			$guides = array(
+				array(
+					'product_id' => (int) $guides_or_id,
+					'version'    => (string) $version_or_email,
+				),
+			);
+		}
 
-		if ( $card ) {
-			$p  = $card['image'] ? self::img( $card['image'], $card['name'], 536, $card['url'] ) : '';
-			$p .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
-			$p .= self::h2( $card['name'], 22 );
-			if ( $card['desc'] ) {
-				$p .= self::p( $card['desc'] );
+		$rows    = '';
+		$subject = self::guide_update_subject( $guides );
+		$pids    = array_map( static fn( $g ) => (int) $g['product_id'], $guides );
+
+		if ( 1 === count( $guides ) ) {
+			$product_id   = (int) $guides[0]['product_id'];
+			$version_name = (string) $guides[0]['version'];
+			$card         = Products::card( $product_id, 1072 );
+			$deck         = $card ? $card['short'] : Products::short_name( get_the_title( $product_id ) );
+
+			$intro  = self::h1( $deck . ' Updated' );
+			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">NEW VERSION: ' . self::e( strtoupper( $version_name ) ) . '</p>';
+			$intro .= self::p( 'Hey {{first_name}},' );
+			$intro .= self::p( 'Because you previously picked up the ' . $deck . ' Sideboard Guide, we wanted you to be the first to know that a brand-new version (' . $version_name . ') just went live with the latest decklist and matchup-by-matchup plans.' );
+			$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+			if ( $card ) {
+				$p  = $card['image'] ? self::img( $card['image'], $card['name'], 536, $card['url'] ) : '';
+				$p .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
+				$p .= self::h2( $card['name'], 22 );
+				if ( $card['desc'] ) {
+					$p .= self::p( $card['desc'] );
+				}
+				$p .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:#ffffff;">' . self::e( $card['price'] ) . '</p>';
+				$p .= self::button( $card['url'], 'Get the Updated Guide', 'blue' );
+				$rows .= self::row( $p );
 			}
-			$p .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:#ffffff;">' . self::e( $card['price'] ) . '</p>';
-			$p .= self::button( $card['url'], 'Get the Updated Guide', 'blue' );
-			$rows .= self::row( $p );
+			$preheader = 'New version (' . $version_name . ') of the ' . $deck . ' Sideboard Guide is now live.';
+			$reason    = 'You are getting this email because you previously purchased the ' . $deck . ' Sideboard Guide at theepicstorm.com.';
+		} else {
+			$count  = count( $guides );
+			$intro  = self::h1( 'Your Guides Were Updated' );
+			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">NEW VERSIONS LIVE · ' . (int) $count . ' SIDEBOARD GUIDES 🔥</p>';
+			$intro .= self::p( 'Hey {{first_name}},' );
+			$intro .= self::p( 'Because you previously picked up these Sideboard Guides, we wanted you to be the first to know that brand-new versions just went live with the latest decklists and matchup-by-matchup plans.' );
+			$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+			$list_html = '';
+			foreach ( $guides as $g ) {
+				$card = Products::card( (int) $g['product_id'], 440, true );
+				if ( ! $card ) {
+					continue;
+				}
+				$ver_label  = self::label( 'NEW VERSION · ' . $g['version'] );
+				$right_col  = $ver_label . self::h2( $card['short'], 20 );
+				$right_col .= $card['desc'] ? self::p( YouTube::trim_sentences( $card['desc'], 140 ), true, 14 ) : '';
+				$right_col .= '<p style="margin:0 0 12px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:18px;color:#ffffff;">' . self::e( $card['price'] ) . '</p>';
+				$right_col .= self::button( $card['url'], 'Get the Updated Guide', 'blue', false, true );
+
+				$list_html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 16px;"><tr>'
+					. '<td class="col" width="38%" valign="middle" style="padding:18px 9px 18px 18px;">' . ( $card['image'] ? self::img( $card['image'], $card['name'], 180, $card['url'] ) : '' ) . '</td>'
+					. '<td class="col" width="62%" valign="middle" style="padding:18px 18px 18px 9px;">' . $right_col . '</td>'
+					. '</tr></table>';
+			}
+			$rows     .= self::row( $list_html, null, '8px 32px 16px' );
+			$preheader = $count . ' of your Sideboard Guides just got brand-new versions at The EPIC Storm.';
+			$reason    = 'You are getting this email because you previously purchased these Sideboard Guides at theepicstorm.com.';
 		}
 
 		$owned   = $email ? Products::owned_by( $email ) : array();
-		$exclude = array_unique( array_merge( array( (int) $product_id ), $owned ) );
+		$exclude = array_unique( array_merge( $pids, $owned ) );
 		$recs    = Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, $exclude );
 		if ( $recs ) {
 			$rows .= self::divider() . self::product_grid( $recs, 'More Sideboard Guides', 'Matchup plans for the other decks we play the most.' );
@@ -727,10 +806,10 @@ class Templates {
 		return self::layout(
 			$rows,
 			array(
-				'title'     => strtr( (string) Settings::get( 'guide_update_subject' ), array( '{deck}' => $deck, '{version}' => $version_name ) ),
-				'preheader' => 'New version (' . $version_name . ') of the ' . $deck . ' Sideboard Guide is now live.',
+				'title'     => $subject,
+				'preheader' => $preheader,
 				'eyebrow'   => 'SIDEBOARD GUIDE UPDATE',
-				'reason'    => 'You are getting this email because you previously purchased the ' . $deck . ' Sideboard Guide at theepicstorm.com.',
+				'reason'    => $reason,
 			)
 		);
 	}

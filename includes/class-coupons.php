@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit;
 class Coupons {
 
 	const META_FIRST = '_tes_mailer_first_order';
+	const META_START = '_tes_mailer_start_ts';
 
 	public static function hooks() {
 		add_filter( 'woocommerce_coupon_is_valid', array( __CLASS__, 'first_order_only' ), 10, 2 );
@@ -180,9 +181,16 @@ class Coupons {
 		return ( $link && ! is_wp_error( $link ) ) ? $link : home_url( '/shop/' );
 	}
 
-	/** Reject the code for customers who already have a paid order. */
+	/** Reject the code before its scheduled start date, or for customers who already have a paid order. */
 	public static function first_order_only( $valid, $coupon ) {
-		if ( ! $valid || ! $coupon->get_meta( self::META_FIRST ) ) {
+		if ( ! $valid ) {
+			return $valid;
+		}
+		$start_ts = (int) $coupon->get_meta( self::META_START );
+		if ( $start_ts > 0 && time() < $start_ts ) {
+			throw new \Exception( sprintf( 'This promo code goes live on %s.', esc_html( wp_date( 'F j, Y', $start_ts ) ) ) );
+		}
+		if ( ! $coupon->get_meta( self::META_FIRST ) ) {
 			return $valid;
 		}
 		$email = '';

@@ -186,12 +186,17 @@ class Automations {
 
 	/**
 	 * Queue a Sideboard Guide update email to every past buyer of that guide.
+	 * If a buyer already has a pending queued guide_update email (for example,
+	 * when several guides are updated for the 1st of the month), the new guide
+	 * is merged into that same queued email so they receive 1 email with all of
+	 * their updated guides.
 	 *
 	 * @param int    $product_id   Sideboard Guide product ID.
-	 * @param string $version_name New version label (e.g. "November 2026 (v15.4)").
-	 * @return int Number of buyers queued.
+	 * @param string $version_name New version label (e.g. "December 2026 (v15.5)").
+	 * @return int Number of buyers queued or merged.
 	 */
 	public static function queue_guide_update( $product_id, $version_name ) {
+		global $wpdb;
 		$product_id   = (int) $product_id;
 		$version_name = trim( (string) $version_name );
 		if ( $product_id <= 0 || '' === $version_name ) {
@@ -201,32 +206,93 @@ class Automations {
 		if ( ! $buyers ) {
 			return 0;
 		}
-		// Deterministic ref_id per (product_id, version_name) so a buyer never gets two emails for the same version.
-		$ref_id = abs( crc32( $product_id . ':' . strtolower( $version_name ) ) );
-		$now    = DB::now();
-		$queued = 0;
+		$q_table    = DB::table( 'queue' );
+		$delay_mins = max( 5, (int) Settings::get( 'guide_update_delay' ) );
+		$send_after = gmdate( 'Y-m-d H:i:s', time() + $delay_mins * MINUTE_IN_SECONDS );
+		$now        = DB::now();
+		$ver_lower  = strtolower( $version_name );
+		$queued     = 0;
 
 		foreach ( $buyers as $b ) {
 			$sub = Subscribers::ensure_contact( $b['email'], $b['first_name'], $b['last_name'], $b['user_id'] );
 			if ( ! $sub || in_array( $sub->status, array( 'unsubscribed', 'cleaned' ), true ) ) {
 				continue;
 			}
-			$ok = Queue::enqueue(
-				'guide_update',
-				$sub->email,
-				array(
-					'ref_id'        => $ref_id,
-					'subscriber_id' => (int) $sub->id,
-					'priority'      => 4,
-					'payload'       => array(
-						'product_id' => $product_id,
-						'version'    => $version_name,
-						'queued_at'  => $now,
-					),
+
+			// Skip if this buyer was already queued or sent this exact (product_id, version_name).
+			$recent = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT id, status, payload FROM {$q_table} WHERE kind = 'guide_update' AND email = %s AND status IN ('queued','sending','sent') ORDER BY id DESC LIMIT 25",
+					$sub->email
 				)
 			);
-			if ( $ok ) {
+			$already_has = false;
+			$open_row    = null;
+			foreach ( $recent as $r ) {
+				$pl   = json_decode( (string) $r->payload, true ) ?: array();
+				$list = self::normalize_guide_list( $pl );
+				foreach ( $list as $g_item ) {
+					if ( (int) $g_item['product_id'] === $product_id && strtolower( trim( $g_item['version'] ) ) === $ver_lower ) {
+						$already_has = true;
+						break 2;
+					}
+				}
+				if ( 'queued' === $r->status && null === $open_row ) {
+					$open_row = $r;
+				}
+			}
+			if ( $already_has ) {
+				continue;
+			}
+
+			if ( $open_row ) {
+				// Merge this guide into the buyer's existing pending queue row so they get 1 combined email.
+				$pl     = json_decode( (string) $open_row->payload, true ) ?: array();
+				$list   = self::normalize_guide_list( $pl );
+				$merged = array();
+				foreach ( $list as $g_item ) {
+					if ( (int) $g_item['product_id'] !== $product_id ) {
+						$merged[] = $g_item;
+					}
+				}
+				$merged[]       = array( 'product_id' => $product_id, 'version' => $version_name );
+				$pl['guides']   = $merged;
+				unset( $pl['product_id'], $pl['version'] );
+				$new_ref = abs( crc32( wp_json_encode( $merged ) ) );
+				$wpdb->update(
+					$q_table,
+					array(
+						'ref_id'     => $new_ref,
+						'payload'    => wp_json_encode( $pl ),
+						'send_after' => $send_after,
+					),
+					array( 'id' => (int) $open_row->id )
+				);
 				++$queued;
+			} else {
+				$ref_id = abs( crc32( $product_id . ':' . $ver_lower ) );
+				$ok     = Queue::enqueue(
+					'guide_update',
+					$sub->email,
+					array(
+						'ref_id'        => $ref_id,
+						'subscriber_id' => (int) $sub->id,
+						'priority'      => 4,
+						'send_after'    => $send_after,
+						'payload'       => array(
+							'guides'    => array(
+								array(
+									'product_id' => $product_id,
+									'version'    => $version_name,
+								),
+							),
+							'queued_at' => $now,
+						),
+					)
+				);
+				if ( $ok ) {
+					++$queued;
+				}
 			}
 		}
 
@@ -235,5 +301,29 @@ class Automations {
 			Notify::push( sprintf( 'Sideboard guide updated (%s — %s). Update email queued for %d past buyers.', $deck, $version_name, $queued ) );
 		}
 		return $queued;
+	}
+
+	/** Normalize a guide_update payload into an array of {product_id, version} items. */
+	public static function normalize_guide_list( array $payload ) {
+		if ( ! empty( $payload['guides'] ) && is_array( $payload['guides'] ) ) {
+			$out = array();
+			foreach ( $payload['guides'] as $g ) {
+				$pid = (int) ( $g['product_id'] ?? 0 );
+				$ver = trim( (string) ( $g['version'] ?? '' ) );
+				if ( $pid > 0 && '' !== $ver ) {
+					$out[] = array( 'product_id' => $pid, 'version' => $ver );
+				}
+			}
+			return $out;
+		}
+		if ( ! empty( $payload['product_id'] ) && ! empty( $payload['version'] ) ) {
+			return array(
+				array(
+					'product_id' => (int) $payload['product_id'],
+					'version'    => trim( (string) $payload['version'] ),
+				),
+			);
+		}
+		return array();
 	}
 }

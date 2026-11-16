@@ -18,6 +18,7 @@ class Daily {
 		update_option( 'tes_mailer_daily', $today, false );
 		Generator::maybe_generate();
 		self::review_reminders();
+		self::maybe_purge_banner_cache( $today );
 		Queue::prune();
 		// Keep the server cron log (written by the crontab line) under 1 MB.
 		$log = dirname( Notify::file() ) . '/cron.log';
@@ -43,6 +44,26 @@ class Daily {
 				Notify::push( 'Newsletter send time passed and the draft is still not approved. Open TES Mailer to send it.' );
 			} elseif ( $hours > 0 && $hours <= 72 ) {
 				Notify::push( sprintf( 'Reminder: the newsletter draft sends %s once you approve it. Review it in WP Admin > TES Mailer.', Campaigns::utc_to_local( $r->scheduled_at ) ) );
+			}
+		}
+	}
+
+	/** Purge page caches on Black Friday (Nov 27) and New Year's Day (Jan 1) so the top holiday banner appears and disappears across cached pages. */
+	private static function maybe_purge_banner_cache( $today ) {
+		$md = substr( (string) $today, 5 );
+		if ( ! in_array( $md, array( '11-27', '01-01' ), true ) ) {
+			return;
+		}
+		if ( function_exists( 'wp_cache_clear_cache' ) ) {
+			wp_cache_clear_cache();
+		}
+		if ( class_exists( '\autoptimizeCache' ) ) {
+			\autoptimizeCache::clearall();
+		}
+		if ( class_exists( '\CF\WordPress\Hooks' ) ) {
+			$hooks = new \CF\WordPress\Hooks();
+			if ( method_exists( $hooks, 'purgeCacheEverything' ) ) {
+				$hooks->purgeCacheEverything();
 			}
 		}
 	}

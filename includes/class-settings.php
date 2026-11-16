@@ -108,9 +108,11 @@ class Settings {
 			'checkout_optin_label'   => 'Send me the monthly newsletter with top videos, new sideboard guides, and deals.',
 
 			// New sideboard guide announcement drafts + guide version updates.
-			'guide_announce_enabled' => 1,
-			'guide_update_enabled'   => 1,
-			'guide_update_subject'    => 'UPDATED: The {deck} Sideboard Guide ({version}) is live ⚡',
+			'guide_announce_enabled'     => 1,
+			'guide_update_enabled'       => 1,
+			'guide_update_delay'         => 120, // Minutes to wait so multiple guide updates batch into one email per buyer.
+			'guide_update_subject'       => 'UPDATED: The {deck} Sideboard Guide ({version}) is live ⚡',
+			'guide_update_subject_multi' => 'UPDATED: {count} of your Sideboard Guides ({version}) are live ⚡',
 
 			// Cache purge for new reviews (optional).
 			'cf_zone'                => '',
