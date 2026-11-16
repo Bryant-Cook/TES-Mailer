@@ -111,8 +111,8 @@ class Settings {
 			'guide_announce_enabled'     => 1,
 			'guide_update_enabled'       => 1,
 			'guide_update_delay'         => 120, // Minutes to wait so multiple guide updates batch into one email per buyer.
-			'guide_update_subject'       => 'UPDATED: The {deck} Sideboard Guide ({version}) is live ⚡',
-			'guide_update_subject_multi' => 'UPDATED: {count} of your Sideboard Guides ({version}) are live ⚡',
+			'guide_update_subject'       => 'The {deck} Sideboard Guide was just updated for {version} ⚡',
+			'guide_update_subject_multi' => '{count} of your Sideboard Guides were just updated for {version} ⚡',
 
 			// Cache purge for new reviews (optional).
 			'cf_zone'                => '',

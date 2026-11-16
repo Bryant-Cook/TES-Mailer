@@ -694,25 +694,30 @@ class Templates {
 
 	/** Build the subject line for a 1-guide or multi-guide update email. */
 	public static function guide_update_subject( $guides ) {
+		// Strip deck-specific "(vXX.X)" from the version string so subjects read cleanly ("December 2026").
+		$first_ver = trim( (string) ( $guides[0]['version'] ?? '' ) );
+		$ver_clean = trim( preg_replace( '/\s*\(v\d+(?:\.\d+)*\)\s*$/i', '', $first_ver ) );
+		$ver_label = $ver_clean ? $ver_clean : $first_ver;
+
 		if ( 1 === count( $guides ) ) {
 			$g    = $guides[0];
 			$deck = Products::short_name( get_the_title( (int) $g['product_id'] ) );
-			return strtr(
+			$subj = strtr(
 				(string) Settings::get( 'guide_update_subject' ),
 				array(
 					'{deck}'    => $deck,
-					'{version}' => $g['version'],
+					'{version}' => $ver_label,
 				)
 			);
+			// Avoid "The The EPIC Storm" when the deck name already starts with "The ".
+			return preg_replace( '/\bThe\s+The\b/i', 'The', $subj );
 		}
 		$decks = array_map( static fn( $g ) => Products::short_name( get_the_title( (int) $g['product_id'] ) ), $guides );
-		// Strip deck-specific "(vXX.X)" from version when summarizing multiple guides.
-		$ver_clean = trim( preg_replace( '/\s*\(v\d+(?:\.\d+)*\)\s*$/i', '', (string) ( $guides[0]['version'] ?? '' ) ) );
 		return strtr(
 			(string) Settings::get( 'guide_update_subject_multi' ),
 			array(
 				'{count}'   => (string) count( $guides ),
-				'{version}' => $ver_clean ?: ( $guides[0]['version'] ?? '' ),
+				'{version}' => $ver_label,
 				'{decks}'   => implode( ', ', $decks ),
 			)
 		);
@@ -745,11 +750,12 @@ class Templates {
 			$version_name = (string) $guides[0]['version'];
 			$card         = Products::card( $product_id, 1072 );
 			$deck         = $card ? $card['short'] : Products::short_name( get_the_title( $product_id ) );
+			$the_deck     = 0 === stripos( $deck, 'The ' ) ? $deck : 'the ' . $deck;
 
 			$intro  = self::h1( $deck . ' Updated' );
-			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">NEW VERSION: ' . self::e( strtoupper( $version_name ) ) . '</p>';
+			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">UPDATED FOR ' . self::e( strtoupper( $version_name ) ) . '</p>';
 			$intro .= self::p( 'Hey {{first_name}},' );
-			$intro .= self::p( 'Because you previously picked up the ' . $deck . ' Sideboard Guide, we wanted you to be the first to know that a brand-new version (' . $version_name . ') just went live with the latest decklist and matchup-by-matchup plans.' );
+			$intro .= self::p( 'Since you previously picked up ' . $the_deck . ' Sideboard Guide, we wanted to let you know that it was recently updated for ' . $version_name . ' with the latest decklist changes and matchup-by-matchup plans.' );
 			$rows  .= self::row( $intro, null, '32px 32px 8px' );
 
 			if ( $card ) {
@@ -763,14 +769,14 @@ class Templates {
 				$p .= self::button( $card['url'], 'Get the Updated Guide', 'blue' );
 				$rows .= self::row( $p );
 			}
-			$preheader = 'New version (' . $version_name . ') of the ' . $deck . ' Sideboard Guide is now live.';
-			$reason    = 'You are getting this email because you previously purchased the ' . $deck . ' Sideboard Guide at theepicstorm.com.';
+			$preheader = ucfirst( $the_deck ) . ' Sideboard Guide was just updated for ' . $version_name . '.';
+			$reason    = 'You are getting this email because you previously purchased ' . $the_deck . ' Sideboard Guide at theepicstorm.com.';
 		} else {
 			$count  = count( $guides );
 			$intro  = self::h1( 'Your Guides Were Updated' );
-			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">NEW VERSIONS LIVE · ' . (int) $count . ' SIDEBOARD GUIDES 🔥</p>';
+			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">RECENTLY UPDATED · ' . (int) $count . ' SIDEBOARD GUIDES 🔥</p>';
 			$intro .= self::p( 'Hey {{first_name}},' );
-			$intro .= self::p( 'Because you previously picked up these Sideboard Guides, we wanted you to be the first to know that brand-new versions just went live with the latest decklists and matchup-by-matchup plans.' );
+			$intro .= self::p( 'Since you previously picked up these Sideboard Guides, we wanted to let you know that they were recently updated with the latest decklist changes and matchup-by-matchup plans.' );
 			$rows  .= self::row( $intro, null, '32px 32px 8px' );
 
 			$list_html = '';
@@ -779,7 +785,7 @@ class Templates {
 				if ( ! $card ) {
 					continue;
 				}
-				$ver_label  = self::label( 'NEW VERSION · ' . $g['version'] );
+				$ver_label  = self::label( 'UPDATED · ' . $g['version'] );
 				$right_col  = $ver_label . self::h2( $card['short'], 20 );
 				$right_col .= $card['desc'] ? self::p( YouTube::trim_sentences( $card['desc'], 140 ), true, 14 ) : '';
 				$right_col .= '<p style="margin:0 0 12px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:18px;color:#ffffff;">' . self::e( $card['price'] ) . '</p>';
