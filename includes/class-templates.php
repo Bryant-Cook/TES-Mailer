@@ -255,9 +255,9 @@ class Templates {
 		return $out;
 	}
 
-	/** A link styled like the footer text, so Gmail and Apple Mail do not add their own blue links. */
+	/** A grey, underlined link (matches the footer text), so Gmail and Apple Mail do not add their own blue links. */
 	private static function grey_link( $url, $text ) {
-		return '<a href="' . esc_url( $url ) . '" style="color:#8a8a8a;text-decoration:none;">' . self::e( $text ) . '</a>';
+		return '<a href="' . esc_url( $url ) . '" style="color:#8a8a8a;text-decoration:underline;">' . self::e( $text ) . '</a>';
 	}
 
 	public static function footer( $o = array() ) {
