@@ -407,15 +407,17 @@ class Generator {
 	}
 
 	/**
-	 * Subject line for a send date from "recording_subjects". Every send moves
-	 * one line forward: each month has one slot per send day (8 and 22 = slots
-	 * 0 and 1), so the lines cycle in order with no stored state.
+	 * Line for a send date from a multi-line setting ("recording_subjects" or
+	 * "recording_preheaders"). Every send moves one line forward: each month
+	 * has one slot per send day (8 and 22 = slots 0 and 1), so the lines cycle
+	 * in order with no stored state. Subject line N and preheader line N send
+	 * together when both lists have the same length.
 	 * Tokens stay in place; Campaigns::fill() swaps them at send time.
 	 *
 	 * @return string Empty when the setting is blank.
 	 */
-	public static function recording_subject( $date ) {
-		$lines = array_values( array_filter( array_map( 'trim', explode( "\n", (string) Settings::get( 'recording_subjects' ) ) ) ) );
+	public static function recording_line( $setting, $date ) {
+		$lines = array_values( array_filter( array_map( 'trim', explode( "\n", (string) Settings::get( $setting ) ) ) ) );
 		if ( ! $lines ) {
 			return '';
 		}
@@ -456,14 +458,18 @@ class Generator {
 		);
 		$data['eyebrow'] = 'COMING UP ON THE CHANNEL · ' . $label;
 
-		$subject = self::recording_subject( $date );
+		$subject = self::recording_line( 'recording_subjects', $date );
 		if ( '' === $subject ) {
 			$subject = $last ? $last->subject : 'Coming up on the channel: {NEXT_DECK} and more!';
+		}
+		$preheader = self::recording_line( 'recording_preheaders', $date );
+		if ( '' === $preheader ) {
+			$preheader = $last ? $last->preheader : '{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.';
 		}
 
 		$fields = array(
 			'subject'      => $subject,
-			'preheader'    => $last ? $last->preheader : '{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.',
+			'preheader'    => $preheader,
 			'data'         => $data,
 			'status'       => 'review',
 			'scheduled_at' => self::recording_send_utc( $date ),

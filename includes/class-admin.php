@@ -1172,6 +1172,7 @@ class Admin {
 				'recording_auto_send'  => array( 'Schedule automatically (no approval)', 'checkbox', 'Off: each email waits in Campaigns for you to approve it. You get a Mac push either way.' ),
 				'recording_skip_dates' => array( 'Skip these send dates', 'text', 'YYYY-MM-DD, comma-separated. Example: 2026-11-22.' ),
 				'recording_subjects'   => array( 'Subject lines (one per line, rotates every send)', 'textarea', 'Tokens: {NEXT_DECK}, {QUEUE_COUNT}. Blank = reuse the last send\'s subject.' ),
+				'recording_preheaders' => array( 'Preheaders (one per line, rotates every send)', 'textarea', 'Line 1 sends with subject line 1, and so on. Tokens: {NEXT_DECK}, {QUEUE_COUNT}. Blank = reuse the last send\'s preheader.' ),
 				'recording_lead_days'  => array( 'Build each email this many days ahead', 'number', 'Default: 3.' ),
 				'recording_count'      => array( 'Decks shown in the email', 'number', 'Default: 8. The rest are counted as "more in the queue".' ),
 				'recording_capacity'   => array( 'Decks you record per month', 'number', 'Set this to show "Only X recording slots left this month." 0 hides that line.' ),

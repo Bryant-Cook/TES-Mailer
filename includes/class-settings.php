@@ -59,7 +59,9 @@ class Settings {
 			'recording_page_id'      => 0,
 			'recording_skip_dates'   => '',       // Send dates to skip, YYYY-MM-DD, comma-separated.
 			// Subject lines, one per line. Each send uses the next line. Blank = reuse the last send's subject.
-			'recording_subjects'     => "Coming up on the channel: {NEXT_DECK} and more!\nUP NEXT 🔥 {NEXT_DECK} hits the channel soon\n{QUEUE_COUNT} decks on the recording queue ⚡ Here is what is next\nThe next two weeks of storm 🌪️ {NEXT_DECK} leads the way\nFresh off the queue: {NEXT_DECK} and more decks on deck ⚡\nWhat I am playing next 🔥 Your donation decks are on the list",        // Public "Recording Queue" page (created from the Recording Queue screen).
+			'recording_subjects'     => "Coming up on the channel: {NEXT_DECK} and more!\nUP NEXT 🔥 {NEXT_DECK} hits the channel soon\n{QUEUE_COUNT} decks on the recording queue ⚡ Here is what is next\nThe next two weeks of storm 🌪️ {NEXT_DECK} leads the way\nFresh off the queue: {NEXT_DECK} and more decks on deck ⚡\nWhat I am playing next 🔥 Your donation decks are on the list",
+			// Preheaders, one per line. Line N sends with subject line N. Blank = reuse the last send's preheader.
+			'recording_preheaders'   => "{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.\nSee the full lineup and grab the decklists before the videos go live.\n{NEXT_DECK} is first in line. Here is everything after it.\nCommunity donation decks and new brews, with every decklist linked.\nBrew along with me: every deck on the queue has its decklist linked.\n{NEXT_DECK} leads off {QUEUE_COUNT} decks waiting to hit the channel.",        // Public "Recording Queue" page (created from the Recording Queue screen).
 			// Quarterly Sleeve Report (recurs every year).
 			'sleeves_enabled'        => 1,
 			'sleeves_q1'             => 1,
