@@ -1297,11 +1297,12 @@ class Templates {
 
 		// The weekly recap is opt-in, so new signups start without it. Offer it here.
 		$tmp     = 'https://prefs.placeholder.invalid/';
-		$weekly  = self::text_pill( 'NEW' ) . self::h2( 'Want every video?', 22 );
-		$weekly .= self::p( 'Turn on the weekly video recap and get every new video from the week in one email, every Saturday morning. It is off until you turn it on.', true, 15 );
+		// Compact: a short heading, one line of text, and a small button.
+		$weekly  = self::h2( 'New: want every video?', 18 );
+		$weekly .= self::p( 'Get every new video from the week in one email, every Saturday morning. It is off until you turn it on.', true, 14 );
 		// button() escapes its URL, which would strip the {{prefs_url}} placeholder, so swap it in after.
-		$weekly .= str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, 'Turn On the Weekly Recap', 'blue' ) );
-		$rows   .= self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:22px 24px;">' . $weekly . '</td></tr></table>', null, '0 32px 28px' );
+		$weekly .= str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, 'Turn It On', 'blue', false, true ) );
+		$rows   .= self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:16px 20px;">' . $weekly . '</td></tr></table>', null, '0 32px 24px' );
 
 		$guides = Products::best_sellers( Settings::get( 'guides_category' ), 3 );
 		$rows  .= self::divider();
