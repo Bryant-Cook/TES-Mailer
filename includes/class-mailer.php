@@ -56,6 +56,9 @@ class Mailer {
 			}
 			$m->setSMTPInstance( self::$smtp );
 			$m->SMTPKeepAlive = true;
+			// PHPMailer waits 300 seconds by default. A hung connection then held the queue lock,
+			// and the next tick marked that tick's whole batch as stuck. Fail fast instead.
+			$m->Timeout = 15;
 			$m->isSMTP();
 			$m->Host       = $s['smtp_host'];
 			$m->Port       = (int) $s['smtp_port'];

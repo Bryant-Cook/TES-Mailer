@@ -237,7 +237,9 @@ class Queue {
 			return $result;
 		}
 
-		$budget = min( $per_tick, $all_left );
+		// Never claim more than one tick can send in its time limit (about 70 per 50 seconds),
+		// so a crash can only strand a small batch.
+		$budget = min( $per_tick, $all_left, 100 );
 		if ( $budget <= 0 ) {
 			return $result;
 		}
