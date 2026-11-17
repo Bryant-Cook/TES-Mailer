@@ -180,7 +180,7 @@ class Frontend {
 			<h2 id="tes-mailer-popup-title" class="tes-mailer-popup-title font-header-stack text-uppercase"><?php echo esc_html( Settings::get( 'popup_headline' ) ); ?></h2>
 			<p class="tes-mailer-popup-text"><?php echo esc_html( Settings::get( 'popup_text' ) ); ?></p>
 			<?php echo self::form( array( 'context' => 'popup', 'button' => 'Get My Code', 'id' => 'tes-mailer-popup-form', 'name' => true ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-			<p class="tes-mailer-popup-fine mb-0">Unsubscribe any time. The code works on TES merch, on your first order. <button type="button" class="tes-mailer-popup-skip" data-tes-mailer-close>No thanks</button></p>
+			<p class="tes-mailer-popup-fine mb-0">Unsubscribe any time. The code works on TES merch, on your first order. <button type="button" class="tes-mailer-popup-skip mx-0" data-tes-mailer-close>No thanks</button></p>
 		</dialog>
 		<?php
 	}
