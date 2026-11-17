@@ -26,7 +26,7 @@ class WC_Emails {
 		add_filter( 'woocommerce_locate_template', array( __CLASS__, 'locate' ), 20, 2 );
 		add_filter( 'woocommerce_email_styles', array( __CLASS__, 'styles' ), 99 );
 		// After WooCommerce inlines the CSS: add the light-mode classes and Gmail fixes (dark is the default).
-		add_filter( 'woocommerce_mail_content', array( Templates::class, 'color_modes' ), 99 );
+		add_filter( 'woocommerce_mail_content', array( __CLASS__, 'finish' ), 99 );
 		add_filter( 'http_response', array( __CLASS__, 'capture_paypal_breakdown' ), 10, 3 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'before_order_details' ), 5, 2 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'after_order_details' ), 15 );
@@ -154,6 +154,44 @@ class WC_Emails {
 		return $template;
 	}
 
+	/** Last step on the inlined order email: one link color, then the light-mode and Gmail fixes. */
+	public static function finish( $html ) {
+		return Templates::color_modes( self::link_color( $html ) );
+	}
+
+	/**
+	 * Text links use the heading color, underlined. Gmail's phone app shifts colored text in
+	 * dark mode (red links came out gold), but white/near-black does not shift.
+	 * Buttons (block links or class "button") keep their own colors.
+	 */
+	private static function link_color( $html ) {
+		return preg_replace_callback(
+			'/<a\b[^>]*>/i',
+			function ( $m ) {
+				$tag = $m[0];
+				if ( preg_match( '/display:\s*block|class="[^"]*\bbutton\b/i', $tag ) ) {
+					return $tag;
+				}
+				// Gray links (the footer address, email addresses) already work in every app.
+				if ( preg_match( '/[";\s]color:\s*#([0-9a-f]{6}|[0-9a-f]{3})\b/i', $tag, $cm ) ) {
+					$h   = strlen( $cm[1] ) === 3 ? preg_replace( '/(.)/', '$1$1', $cm[1] ) : $cm[1];
+					$rgb = array( hexdec( substr( $h, 0, 2 ) ), hexdec( substr( $h, 2, 2 ) ), hexdec( substr( $h, 4, 2 ) ) );
+					if ( max( $rgb ) - min( $rgb ) <= 12 ) {
+						return $tag;
+					}
+				}
+				$want = 'color:' . Templates::HEAD . ';text-decoration:underline;';
+				if ( preg_match( '/\sstyle="([^"]*)"/i', $tag, $sm ) ) {
+					$style = preg_replace( '/(^|;)\s*(color|text-decoration)\s*:[^;]*/i', '$1', $sm[1] );
+					$style = trim( preg_replace( '/;{2,}/', ';', $style ), '; ' );
+					return str_replace( $sm[0], ' style="' . ( $style ? $style . ';' : '' ) . $want . '"', $tag );
+				}
+				return preg_replace( '/^<a\b/i', '<a style="' . $want . '"', $tag );
+			},
+			$html
+		);
+	}
+
 	public static function styles() {
 		$t = Templates::class;
 		return '
@@ -162,7 +200,7 @@ class WC_Emails {
 			font-family:' . $t::F_BODY . '; font-size:15px; line-height:24px; color:' . $t::TEXT . ';
 		}
 		#body_content p { margin:0 0 16px; }
-		#body_content a, a { color:' . $t::RED_TXT . '; text-decoration:underline; }
+		#body_content a, a { color:' . $t::HEAD . '; text-decoration:underline; }
 		#body_content h1 { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:30px; line-height:36px; color:' . $t::RED_TXT . '; text-transform:uppercase; margin:0 0 16px; }
 		#body_content h2, #body_content h2 a { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:20px; line-height:26px; color:' . $t::HEAD . '; margin:24px 0 12px; text-decoration:none; }
 		#body_content h3 { font-family:' . $t::F_LABEL . '; font-weight:700; font-size:19px; letter-spacing:2px; color:' . $t::RED_TXT . '; margin:20px 0 8px; text-transform:uppercase; }
