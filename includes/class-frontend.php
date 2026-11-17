@@ -17,7 +17,7 @@ class Frontend {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		add_action( 'wp_footer', array( __CLASS__, 'popup' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_prefs' ), 5 );
-		add_shortcode( 'tes_email_signup', array( __CLASS__, 'public_prefs_html' ) );
+		add_shortcode( 'tes_email_signup', array( __CLASS__, 'prefs_page_html' ) );
 	}
 
 	public static function ip() {
@@ -254,6 +254,15 @@ class Frontend {
 	 * Email preferences page: /?tes_email=prefs&t=<token>[&do=unsubscribe]
 	 * ------------------------------------------------------------------ */
 
+	/** Preferences request state, filled in template_redirect and shown by the page shortcode. */
+	private static $prefs = null;
+
+	/**
+	 * Email Preferences page (/email-preferences/). The page renders with the site's normal page
+	 * template (breadcrumbs and all), and its [tes_email_signup] shortcode shows the view:
+	 * the public signup form, or with ?t=<token> that person's preferences. This handler runs
+	 * first: it turns off caching, saves a posted preferences form, and redirects old links.
+	 */
 	public static function maybe_prefs() {
 		$page   = Subscribers::prefs_page_id();
 		$legacy = ( $_GET['tes_email'] ?? '' ) === 'prefs'; // phpcs:ignore WordPress.Security.NonceVerification
@@ -269,12 +278,6 @@ class Frontend {
 		}
 		$sub    = Subscribers::get_by_token( sanitize_text_field( wp_unslash( $_GET['t'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		$notice = '';
-		if ( ! $sub ) {
-			// No link from an email (or an old one): the public page, where anyone can sign up
-			// or get their private preferences link by email.
-			Frontend::render_page( 'Email Preferences', self::public_prefs_html(), 'sidebar' );
-		}
-
 		if ( $sub && 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_tes_prefs'] ?? '' ) ), 'tes_prefs_' . $sub->id ) ) {
 			$action = sanitize_key( $_POST['tes_action'] ?? '' );
 			$reason = sanitize_text_field( wp_unslash( $_POST['reason'] ?? '' ) );
@@ -288,8 +291,18 @@ class Frontend {
 			}
 			$sub = Subscribers::get( $sub->id );
 		}
+		self::$prefs = array( 'sub' => $sub, 'notice' => $notice );
 
-		Frontend::render_page( 'Email Preferences', self::prefs_html( $sub, $notice ), 'sidebar' );
+		if ( ! $page ) {
+			// No Email Preferences page yet: render inside the theme chrome as before.
+			Frontend::render_page( 'Email Preferences', self::prefs_page_html(), 'sidebar' );
+		}
+	}
+
+	/** Shortcode [tes_email_signup]: that person's preferences with a valid ?t=, else the public form. */
+	public static function prefs_page_html() {
+		$state = self::$prefs ?? array( 'sub' => null, 'notice' => '' );
+		return $state['sub'] ? self::prefs_html( $state['sub'], $state['notice'] ) : self::public_prefs_html();
 	}
 
 	/**

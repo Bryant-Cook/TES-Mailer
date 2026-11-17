@@ -100,7 +100,18 @@ class Templates {
 	 * Every text link in every email uses this color, including email addresses Gmail would link.
 	 */
 	public static function red_link( $url, $text ) {
-		return '<a href="' . esc_url( $url ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . esc_html( $text ) . '</a>';
+		return '<a href="' . esc_url( $url ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . self::red_text( esc_html( $text ) ) . '</a>';
+	}
+
+	/**
+	 * Escaped link text in red spans. Phone mail apps (Gmail, iOS Mail) detect email addresses
+	 * even inside our own link and paint them blue. Splitting the address at "@" into two
+	 * colored spans stops the detection, and the spans keep the red if an app resets the link.
+	 */
+	private static function red_text( $escaped ) {
+		$span  = '<span class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">';
+		$parts = explode( '@', $escaped, 2 );
+		return 2 === count( $parts ) ? $span . $parts[0] . '</span>' . $span . '@' . $parts[1] . '</span>' : $span . $escaped . '</span>';
 	}
 
 	/** Subject lines: "{first_name}" is dropped cleanly when unknown. */
@@ -396,7 +407,7 @@ class Templates {
 				if ( preg_match( '/^' . $email . '$/i', $piece ) ) {
 					// Email addresses are real links, so they get the red text-link style like every other link.
 					// Red stays outside the blend layers (the Gmail undo would turn it cyan).
-					$out .= '<a href="' . esc_attr( 'mailto:' . html_entity_decode( $piece, ENT_QUOTES, 'UTF-8' ) ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . $piece . '</a>';
+					$out .= '<a href="' . esc_attr( 'mailto:' . html_entity_decode( $piece, ENT_QUOTES, 'UTF-8' ) ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . self::red_text( $piece ) . '</a>';
 					continue;
 				} elseif ( preg_match( '/^' . $web . '$/i', $piece ) ) {
 					// Web addresses are real links too: red and underlined.
@@ -491,6 +502,7 @@ class Templates {
 			@font-face{font-family:\'Bebas Neue\';font-style:normal;font-weight:400 700;src:url(' . esc_url( self::asset( 'assets/fonts/bebas-neue.woff2' ) ) . ') format(\'woff2\');}
 			body{margin:0!important;padding:0!important;background:' . self::BG . ';}
 			a{color:' . self::RED_TXT . ';}
+			a[x-apple-data-detectors]{color:inherit!important;text-decoration:inherit!important;font-size:inherit!important;font-family:inherit!important;font-weight:inherit!important;line-height:inherit!important;}
 			@media only screen and (max-width:620px){
 				.container{width:100%!important;}
 				.px{padding-left:18px!important;padding-right:18px!important;}
@@ -500,6 +512,7 @@ class Templates {
 				.gimg{width:200px!important;height:200px!important;}
 				.hide-sm{display:none!important;}
 				.eb-dot{display:none!important;}
+				.eb-part{display:block!important;}
 				.card1{padding:18px 18px 0!important;box-sizing:border-box!important;}
 				.card2{padding:16px 18px 18px!important;box-sizing:border-box!important;}
 				.star{font-size:26px!important;line-height:32px!important;padding:0 2px!important;}
@@ -535,15 +548,14 @@ class Templates {
 		$out .= '<a href="' . $home . '" style="text-decoration:none;"><img class="logo-dm" src="' . $dark . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a>';
 		$out .= '<!--[if !mso]><!--><div class="logo-lm -emogrifier-keep" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
 		if ( $eyebrow ) {
-			// "Coming up on the channel · November 16": each part stays on one line, so on phones
-			// the date wraps as a unit, and the dot hides there (.eb-dot in the mobile styles).
+			// "Coming up on the channel · November 16": each part stays on one line. On phones the
+			// dot hides (.eb-dot) and the date always starts its own line (.eb-part).
 			$parts = array_map( 'trim', explode( '·', (string) $eyebrow ) );
-			$nw    = array_map(
-				function ( $part ) {
-					return '<span style="white-space:nowrap;">' . self::e( $part ) . '</span>';
-				},
-				array_filter( $parts, 'strlen' )
-			);
+			$nw    = array();
+			foreach ( array_values( array_filter( $parts, 'strlen' ) ) as $i => $part ) {
+				// On phones the dot hides and each later part (the date) drops to its own line.
+				$nw[] = '<span' . ( $i > 0 ? ' class="eb-part"' : '' ) . ' style="white-space:nowrap;">' . self::e( $part ) . '</span>';
+			}
 			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . implode( '<span class="eb-dot">&nbsp;·</span> ', $nw ) . '</p>';
 		}
 		return $out . '</td></tr>';

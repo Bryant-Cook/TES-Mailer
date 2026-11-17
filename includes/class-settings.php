@@ -73,8 +73,8 @@ class Settings {
 			'weekly_headline'        => 'This Week on the Channel',
 			'weekly_intro'           => 'Here is every new video from this week, in the order they went live. If you missed one, now is a great time to catch up.',
 			// Tokens: {DECKS} = "Doomsday, Cycle Storm, and Oops", {FIRST_DECK}, {VIDEO_COUNT}. Filled when the recap is built.
-			'weekly_subjects'        => "This week on the channel: {DECKS} ⚡\nYour weekly storm recap 🌪️ {VIDEO_COUNT} new videos\nMissed a video this week? {FIRST_DECK} and more 🔥\n{VIDEO_COUNT} new decks this week ⚡ {DECKS}",
-			'weekly_preheaders'      => "Every video from this week in one place.\nCatch up on the week: {DECKS}.\nThe full week on the channel, from Monday to Friday.\nMissed one? Here are all {VIDEO_COUNT} videos from this week.",
+			'weekly_subjects'        => "This week on the channel: {DECKS} ⚡\nYour weekly storm recap 🌪️ {VIDEO_COUNT} new videos\nMissed a video this week? {FIRST_DECK} and more 🔥\n{VIDEO_COUNT} new videos this week ⚡ {DECKS}\nTHE WEEKLY STORM 🌪️ {DECKS}\nCatch up on the week: {FIRST_DECK} and more ⚡\nYour weekend watch list 🍿 {VIDEO_COUNT} new videos\nFresh from the channel 🔥 {DECKS}",
+			'weekly_preheaders'      => "Every video from this week in one place.\nCatch up on the week: {DECKS}.\nThe full week on the channel, in the order the videos went live.\nMissed one? Here are all {VIDEO_COUNT} videos from this week.\nGrab a drink and catch up on this week's videos.\nStarting with {FIRST_DECK}, here is every video from this week.\nYour Saturday morning catch-up from The EPIC Storm.\nNew decks, new games, and every video from this week.",
 			// Quarterly Sleeve Report (recurs every year).
 			'sleeves_enabled'        => 1,
 			'sleeves_q1'             => 1,
