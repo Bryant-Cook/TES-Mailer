@@ -57,7 +57,9 @@ class Settings {
 			'recording_product_id'   => 256285,   // YouTube Donation Decks product.
 			'recording_capacity'     => 0,        // Decks per month. 0 = no "slots left" line.
 			'recording_page_id'      => 0,
-			'recording_skip_dates'   => '',       // Send dates to skip, YYYY-MM-DD, comma-separated.        // Public "Recording Queue" page (created from the Recording Queue screen).
+			'recording_skip_dates'   => '',       // Send dates to skip, YYYY-MM-DD, comma-separated.
+			// Subject lines, one per line. Each send uses the next line. Blank = reuse the last send's subject.
+			'recording_subjects'     => "Coming up on the channel: {NEXT_DECK} and more!\nUP NEXT 🔥 {NEXT_DECK} hits the channel soon\n{QUEUE_COUNT} decks on the recording queue ⚡ Here is what is next\nThe next two weeks of storm 🌪️ {NEXT_DECK} leads the way\nFresh off the queue: {NEXT_DECK} and more decks on deck ⚡\nWhat I am playing next 🔥 Your donation decks are on the list",        // Public "Recording Queue" page (created from the Recording Queue screen).
 			// Quarterly Sleeve Report (recurs every year).
 			'sleeves_enabled'        => 1,
 			'sleeves_q1'             => 1,

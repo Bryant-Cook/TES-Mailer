@@ -407,6 +407,26 @@ class Generator {
 	}
 
 	/**
+	 * Subject line for a send date from "recording_subjects". Every send moves
+	 * one line forward: each month has one slot per send day (8 and 22 = slots
+	 * 0 and 1), so the lines cycle in order with no stored state.
+	 * Tokens stay in place; Campaigns::fill() swaps them at send time.
+	 *
+	 * @return string Empty when the setting is blank.
+	 */
+	public static function recording_subject( $date ) {
+		$lines = array_values( array_filter( array_map( 'trim', explode( "\n", (string) Settings::get( 'recording_subjects' ) ) ) ) );
+		if ( ! $lines ) {
+			return '';
+		}
+		$days = array_values( array_unique( array_filter( array_map( 'intval', explode( ',', (string) Settings::get( 'recording_days' ) ) ) ) ) );
+		$day  = (int) substr( $date, 8, 2 );
+		$slot = count( array_filter( $days, static fn( $d ) => min( 28, $d ) < $day ) );
+		$i    = ( ( (int) substr( $date, 0, 4 ) * 12 + (int) substr( $date, 5, 2 ) ) * max( 1, count( $days ) ) + $slot ) % count( $lines );
+		return $lines[ $i ];
+	}
+
+	/**
 	 * Build the email for one send date. Copy comes from the last one sent,
 	 * so edits carry forward. The deck list itself is read live at send time.
 	 *
@@ -436,8 +456,13 @@ class Generator {
 		);
 		$data['eyebrow'] = 'COMING UP ON THE CHANNEL · ' . $label;
 
+		$subject = self::recording_subject( $date );
+		if ( '' === $subject ) {
+			$subject = $last ? $last->subject : 'Coming up on the channel: {NEXT_DECK} and more!';
+		}
+
 		$fields = array(
-			'subject'      => $last ? $last->subject : 'Coming up on the channel: {NEXT_DECK} and more!',
+			'subject'      => $subject,
 			'preheader'    => $last ? $last->preheader : '{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.',
 			'data'         => $data,
 			'status'       => 'review',
