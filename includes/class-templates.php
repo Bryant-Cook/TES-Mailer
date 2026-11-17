@@ -1260,19 +1260,18 @@ class Templates {
 
 	/** The private preferences link, sent when someone on the list uses the public preferences page. */
 	public static function prefs_link() {
-		$inner  = self::h1( 'Choose Your Emails' );
+		$inner  = self::h1( 'Your Email Preferences' );
 		$inner .= self::p( 'Hey {{first_name}},' );
-		$inner .= self::p( 'The EPIC Storm is about to get a lot more active in your inbox! New campaigns are on the way, starting with a weekly recap of every video from the channel.' );
-		$inner .= self::p( 'This is your chance to get exactly what you want. Turn on the emails you like, turn off the ones you do not, or unsubscribe from everything. It takes about 30 seconds.' );
+		$inner .= self::p( 'Here is your private link to choose which emails you get from The EPIC Storm. You can turn emails on or off, or unsubscribe from everything.' );
 		// button() escapes its URL, which would strip the {{prefs_url}} placeholder, so swap it in after.
 		$tmp    = 'https://prefs.placeholder.invalid/';
 		$inner .= '<p style="margin:8px 0 20px;">' . str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, 'Choose My Emails', 'red' ) ) . '</p>';
-		$inner .= self::p( 'You asked for this link on theepicstorm.com for {{email_prefs}}. The link is private to you, so please do not forward this email.', true, 14 );
+		$inner .= self::p( 'You asked for this link on theepicstorm.com for {{email_prefs}}. The link is private to you, so please do not forward this email. If you did not ask for it, you can ignore this email.', true, 14 );
 		return self::layout(
 			self::row( $inner, null, '32px 32px 28px' ),
 			array(
-				'title'     => 'Choose your emails from The EPIC Storm',
-				'preheader' => 'New emails are on the way. Pick the ones you want.',
+				'title'     => 'Your email preferences link for The EPIC Storm',
+				'preheader' => 'Choose which emails you get, or unsubscribe.',
 			)
 		);
 	}
