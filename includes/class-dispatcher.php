@@ -70,7 +70,7 @@ class Dispatcher {
 		}
 		return Mailer::send(
 			$sub->email,
-			'Your email preferences link for The EPIC Storm',
+			'Choose your emails from The EPIC Storm ⚡',
 			Templates::personalize( Templates::prefs_link(), $sub )
 		);
 	}

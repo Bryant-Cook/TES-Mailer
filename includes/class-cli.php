@@ -167,7 +167,7 @@ class CLI {
 			$subject = '[TEST] ' . Settings::get( 'welcome_subject' );
 			$html    = Templates::personalize( Templates::welcome( $sub, 'STORM-TEST01' ), $sub );
 		} elseif ( 'prefs_link' === $what ) {
-			$subject = '[TEST] Your email preferences link for The EPIC Storm';
+			$subject = '[TEST] Choose your emails from The EPIC Storm ⚡';
 			$html    = Templates::personalize( Templates::prefs_link(), $sub );
 		} elseif ( 'coupon_reminder' === $what ) {
 			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'coupon_reminder_subject' ), $sub );

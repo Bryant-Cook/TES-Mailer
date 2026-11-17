@@ -613,7 +613,7 @@ class Generator {
 		$guides = array_values( array_unique( array_filter( array_map( 'intval', wp_list_pluck( $videos, 'guide_id' ) ) ) ) );
 
 		$data = array(
-			'eyebrow'         => 'THIS WEEK ON THE CHANNEL · ' . strtoupper( wp_date( 'F j', self::weekly_send_ts( $date ) ) ),
+			'eyebrow'         => 'THE WEEKLY STORM RECAP · ' . strtoupper( wp_date( 'F j', self::weekly_send_ts( $date ) ) ),
 			'headline'        => (string) Settings::get( 'weekly_headline' ),
 			'subheadline'     => 'New videos every Monday, Wednesday, and Friday 🔥',
 			'intro'           => (string) Settings::get( 'weekly_intro' ),

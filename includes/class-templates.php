@@ -80,15 +80,27 @@ class Templates {
 
 	public static function personalize( $html, $sub ) {
 		$first = trim( (string) ( $sub->first_name ?? '' ) );
+		$email = (string) ( $sub->email ?? '' );
 		return strtr(
 			$html,
 			array(
 				'{{first_name}}' => esc_html( $first ? $first : 'there' ),
 				'{{prefs_url}}'  => esc_url( Subscribers::prefs_url( $sub ) ),
 				'{{unsub_url}}'  => esc_url( Subscribers::prefs_url( $sub, 'unsubscribe' ) ),
-				'{{email}}'      => esc_html( $sub->email ?? '' ),
+				// {{email}} is filled after color_modes() runs, so it cannot be pre-linked there.
+				// Left as plain text, Gmail links it in its own blue. Every text link is red, so link it here.
+				'{{email}}'      => $email ? self::red_link( 'mailto:' . $email, $email ) : '',
+				'{{email_raw}}'  => esc_html( $email ),
 			)
 		);
+	}
+
+	/**
+	 * A text link in the TES style: dark-mode red #f34022, underlined (light mode #eb0400 via mc-f34022).
+	 * Every text link in every email uses this color, including email addresses Gmail would link.
+	 */
+	public static function red_link( $url, $text ) {
+		return '<a href="' . esc_url( $url ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . esc_html( $text ) . '</a>';
 	}
 
 	/** Subject lines: "{first_name}" is dropped cleanly when unknown. */
@@ -355,7 +367,8 @@ class Templates {
 	 * The Gmail apps turn plain email addresses, street addresses, dates, and order numbers
 	 * into their own blue links. Inside the blend layers that blue comes out gold. So link them
 	 * first, in the text's own color with no underline: Gmail leaves existing links alone.
-	 * Email addresses open mail; order numbers open My Account > Orders; dates go to the site.
+	 * Email addresses become red underlined mailto links, like every text link. Order numbers
+	 * open My Account > Orders and dates go to the site, both in the text color.
 	 * Every line of an <address> gets linked (to Maps), because Gmail reads the lines as one
 	 * address and links any line left plain (the city and country turned gold).
 	 */
@@ -378,7 +391,10 @@ class Templates {
 					continue;
 				}
 				if ( preg_match( '/^' . $email . '$/i', $piece ) ) {
-					$href = 'mailto:' . $piece;
+					// Email addresses are real links, so they get the red text-link style like every other link.
+					// Red stays outside the blend layers (the Gmail undo would turn it cyan).
+					$out .= '<a href="' . esc_attr( 'mailto:' . html_entity_decode( $piece, ENT_QUOTES, 'UTF-8' ) ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . $piece . '</a>';
+					continue;
 				} elseif ( '#' === $piece[0] ) {
 					$href = function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( 'orders' ) : home_url( '/my-account/orders/' );
 				} else {
@@ -1175,18 +1191,19 @@ class Templates {
 
 	/** The private preferences link, sent when someone on the list uses the public preferences page. */
 	public static function prefs_link() {
-		$inner  = self::h1( 'Your Email Preferences' );
+		$inner  = self::h1( 'Choose Your Emails' );
 		$inner .= self::p( 'Hey {{first_name}},' );
-		$inner .= self::p( 'Someone, probably you, asked to change the emails sent to {{email}}. Use the button below to choose your emails or unsubscribe. The link is private to you, so do not forward this email.' );
+		$inner .= self::p( 'The EPIC Storm is about to get a lot more active in your inbox! New campaigns are on the way, starting with a weekly recap of every video from the channel.' );
+		$inner .= self::p( 'This is your chance to get exactly what you want. Turn on the emails you like, turn off the ones you do not, or unsubscribe from everything. It takes about 30 seconds.' );
 		// button() escapes its URL, which would strip the {{prefs_url}} placeholder, so swap it in after.
 		$tmp    = 'https://prefs.placeholder.invalid/';
 		$inner .= '<p style="margin:8px 0 20px;">' . str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, 'Choose My Emails', 'red' ) ) . '</p>';
-		$inner .= self::p( 'If you did not ask for this, you can ignore this email. Nothing changes until you save on that page.', true, 14 );
+		$inner .= self::p( 'You asked for this link on theepicstorm.com for {{email}}. The link is private to you, so please do not forward this email.', true, 14 );
 		return self::layout(
 			self::row( $inner, null, '32px 32px 28px' ),
 			array(
-				'title'     => 'Your email preferences link',
-				'preheader' => 'Choose which emails you get from The EPIC Storm.',
+				'title'     => 'Choose your emails from The EPIC Storm',
+				'preheader' => 'New emails are on the way. Pick the ones you want.',
 			)
 		);
 	}
