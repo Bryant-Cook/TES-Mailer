@@ -216,7 +216,7 @@ class Frontend {
 				<div class="row d-flex align-items-start justify-content-center position-relative mx-0">
 					<article id="top" class="col-xxl-7" aria-labelledby="tes-mailer-page-title">
 						<nav aria-label="Breadcrumb" class="text-uppercase">
-							<strong><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Home</a> <span aria-hidden="true">&rsaquo;</span> <span aria-current="page"><?php echo esc_html( $title ); ?></span></strong>
+							<strong><a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="color-primary-1">Home</a> <span aria-hidden="true">&rsaquo;</span> <span aria-current="page"><?php echo esc_html( $title ); ?></span></strong>
 						</nav>
 						<h1 id="tes-mailer-page-title" class="entry-title font-title-stack color-primary-1 text-uppercase mb-0"><?php echo esc_html( $title ); ?></h1>
 						<div class="entry-content">
@@ -290,11 +290,11 @@ class Frontend {
 		if ( $any_on ) {
 			$unsub .= '<section class="tes-mailer-prefs-unsub" aria-labelledby="tes-prefs-unsub-title">';
 			$unsub .= '<h2 id="tes-prefs-unsub-title" class="font-title-stack color-primary-1 text-uppercase">Unsubscribe from All</h2>';
-			$unsub .= '<p class="color-secondary-1">This stops every email on this page. Order receipts still arrive.</p>';
+			$unsub .= '<p class="color-secondary-1 reverse">This stops every email on this page. Order receipts still arrive.</p>';
 			$unsub .= '<form method="post" class="tes-mailer-prefs-form">' . $nonce;
 			$unsub .= '<label for="tes-unsub-reason" class="tes-mailer-label">Why are you leaving? (optional)</label>';
 			$unsub .= '<select id="tes-unsub-reason" name="reason" class="tes-mailer-input"><option value="">Choose a reason</option><option>Too many emails</option><option>Not interested anymore</option><option>I never signed up</option><option>Other</option></select>';
-			$unsub .= '<button type="submit" name="tes_action" value="unsubscribe" class="btn tes-mailer-btn bg-color-primary-1 color-white font-header-stack text-uppercase mt-3">Unsubscribe from All</button>';
+			$unsub .= '<button type="submit" name="tes_action" value="unsubscribe" class="btn tes-mailer-btn tes-mailer-btn--danger bg-color-primary-1 color-white font-header-stack text-uppercase mt-3">Unsubscribe from All</button>';
 			$unsub .= '</form></section>';
 		}
 
@@ -308,7 +308,7 @@ class Frontend {
 		foreach ( $groups as $group => $g ) {
 			$form .= '<fieldset class="tes-mailer-prefs-group"><legend><h2 class="font-title-stack color-primary-1 text-uppercase mb-0">' . esc_html( $g[0] ) . '</h2></legend>';
 			if ( $g[1] ) {
-				$form .= '<p class="tes-mailer-pref-desc color-secondary-1">' . esc_html( $g[1] ) . '</p>';
+				$form .= '<p class="tes-mailer-pref-desc color-secondary-1 reverse">' . esc_html( $g[1] ) . '</p>';
 			}
 			$form .= '<ul class="tes-mailer-pref-list">';
 			foreach ( Subscribers::TOPICS as $key => $t ) {
@@ -319,7 +319,7 @@ class Frontend {
 				$form .= '<li class="tes-mailer-pref">';
 				$form .= '<input type="checkbox" class="tes-mailer-check" id="' . esc_attr( $id ) . '" name="topics[]" value="' . esc_attr( $key ) . '" aria-describedby="' . esc_attr( $id ) . '-desc"' . checked( Subscribers::wants( $sub, $key ), true, false ) . '>';
 				$form .= '<span class="tes-mailer-pref-text"><label for="' . esc_attr( $id ) . '" class="tes-mailer-pref-label">' . esc_html( $t['label'] ) . '</label>';
-				$form .= '<span id="' . esc_attr( $id ) . '-desc" class="tes-mailer-pref-desc d-block color-secondary-1">' . esc_html( $t['desc'] ) . '</span></span>';
+				$form .= '<span id="' . esc_attr( $id ) . '-desc" class="tes-mailer-pref-desc d-block color-secondary-1 reverse">' . esc_html( $t['desc'] ) . '</span></span>';
 				$form .= '</li>';
 			}
 			$form .= '</ul></fieldset>';
