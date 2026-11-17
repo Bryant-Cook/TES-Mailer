@@ -25,6 +25,8 @@ class WC_Emails {
 	public static function hooks() {
 		add_filter( 'woocommerce_locate_template', array( __CLASS__, 'locate' ), 20, 2 );
 		add_filter( 'woocommerce_email_styles', array( __CLASS__, 'styles' ), 99 );
+		// After WooCommerce inlines the CSS: add the dark-mode classes and CSS (light mode is the default).
+		add_filter( 'woocommerce_mail_content', array( Templates::class, 'dark_mode' ), 99 );
 		add_filter( 'http_response', array( __CLASS__, 'capture_paypal_breakdown' ), 10, 3 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'before_order_details' ), 5, 2 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'after_order_details' ), 15 );
@@ -149,16 +151,16 @@ class WC_Emails {
 		#body_content p { margin:0 0 16px; }
 		#body_content a, a { color:' . $t::BLUE . '; text-decoration:underline; }
 		#body_content h1 { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:30px; line-height:36px; color:' . $t::RED_TXT . '; text-transform:uppercase; margin:0 0 16px; }
-		#body_content h2, #body_content h2 a { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:20px; line-height:26px; color:#ffffff; margin:24px 0 12px; text-decoration:none; }
+		#body_content h2, #body_content h2 a { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:20px; line-height:26px; color:' . $t::HEAD . '; margin:24px 0 12px; text-decoration:none; }
 		#body_content h3 { font-family:' . $t::F_LABEL . '; font-weight:700; font-size:19px; letter-spacing:2px; color:' . $t::RED_TXT . '; margin:20px 0 8px; text-transform:uppercase; }
-		#body_content h3.wc-product-name { font-family:' . $t::F_BODY . '; font-size:15px; font-weight:bold; letter-spacing:0; line-height:22px; color:#ffffff; text-transform:none; margin:0; }
+		#body_content h3.wc-product-name { font-family:' . $t::F_BODY . '; font-size:15px; font-weight:bold; letter-spacing:0; line-height:22px; color:' . $t::HEAD . '; text-transform:none; margin:0; }
 		#body_content table.td, #body_content .email-order-details { width:100%; background:' . $t::CARD . '; border:1px solid ' . $t::LINE . '; border-collapse:collapse; border-radius:8px; }
 		#body_content .td, #body_content th.td, #body_content td.td { color:' . $t::TEXT . '; border:1px solid ' . $t::LINE . '; padding:12px; vertical-align:middle; }
-		#body_content th, #body_content tfoot th { color:#ffffff; font-weight:bold; text-align:left; }
-		#body_content .order-totals-total th, #body_content .order-totals-total td, #body_content .order-totals-total .woocommerce-Price-amount { font-size:18px; color:#ffffff; font-weight:bold; }
+		#body_content th, #body_content tfoot th { color:' . $t::HEAD . '; font-weight:bold; text-align:left; }
+		#body_content .order-totals-total th, #body_content .order-totals-total td, #body_content .order-totals-total .woocommerce-Price-amount { font-size:18px; color:' . $t::HEAD . '; font-weight:bold; }
 		#body_content .wc-item-meta, #body_content .wc-item-meta p, #body_content .order-item-data, #body_content small { color:' . $t::MUTED . '; font-size:13px; line-height:20px; }
 		#body_content .address, #body_content address { color:' . $t::TEXT . '; background:' . $t::CARD . '; border:1px solid ' . $t::LINE . '; border-radius:8px; padding:14px; font-style:normal; }
-		#body_content .address-title, #body_content .email-order-detail-heading { color:#ffffff; }
+		#body_content .address-title, #body_content .email-order-detail-heading { color:' . $t::HEAD . '; }
 		#body_content .text, #body_content .email-introduction, #body_content .email-additional-content { color:' . $t::TEXT . '; }
 		#body_content .email-order-item-meta, #body_content .order-item-meta { color:' . $t::MUTED . '; }
 		#body_content img { border:none; border-radius:6px; height:auto; max-width:100%; }

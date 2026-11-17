@@ -14,17 +14,54 @@ defined( 'ABSPATH' ) || exit;
 
 class Templates {
 
-	// Palette, from the theme's _variables.scss (dark-theme values for text on dark).
-	const BG      = '#0b0b0b';
-	const PANEL   = '#141414';
-	const CARD    = '#1c1c1c';
-	const LINE    = '#2a2a2a';
-	const TEXT    = '#e8e8e8';
-	const MUTED   = '#a3a3a3';
-	const RED     = '#f34022';
-	const RED_TXT = '#f34022';
-	const BLUE    = '#3d86c2';
-	const GOLD    = '#f6b83f';
+	// Palette. Inline styles use the LIGHT values (the theme's _variables.scss light colors).
+	// dark_mode() tags each color with a class, and the DARK map below swaps it in mail apps
+	// that are in dark mode. Every light value that changes must be unique to its role.
+	const BG        = '#0b0b0b'; // Outer frame behind the token collage. Same in both modes.
+	const PANEL     = '#ffffff';
+	const CARD      = '#f7f7f7';
+	const LINE      = '#d8d8d8';
+	const TEXT      = '#444444';
+	const HEAD      = '#222222'; // Headings and strong text.
+	const MUTED     = '#666666';
+	const RED       = '#eb0400';
+	const RED_TXT   = '#eb0400';
+	const BLUE      = '#0078ba';
+	const GOLD      = '#956000'; // Darker gold, so stars and labels pass contrast on light cards.
+	const HEAD_BG   = '#fefefe'; // Logo bar.
+	const FOOT_BG   = '#f2f2f2';
+	const FOOT_TXT  = '#676767';
+	const FOOT_LINK = '#4a4a4a';
+	const OUTLINE   = '#c4c4c4';
+
+	/** Light value => dark value, per CSS property. Colors not listed stay the same in both modes. */
+	const DARK = array(
+		'color'      => array(
+			'#444444' => '#e8e8e8',
+			'#222222' => '#ffffff',
+			'#666666' => '#a3a3a3',
+			'#eb0400' => '#f34022',
+			'#0078ba' => '#3d86c2',
+			'#956000' => '#f6b83f',
+			'#676767' => '#8a8a8a',
+			'#4a4a4a' => '#bdbdbd',
+		),
+		'background' => array(
+			'#ffffff' => '#141414',
+			'#f7f7f7' => '#1c1c1c',
+			'#fefefe' => '#000000',
+			'#f2f2f2' => '#000000',
+			'#eb0400' => '#f34022',
+			'#0078ba' => '#3d86c2',
+		),
+		'border'     => array(
+			'#d8d8d8' => '#2a2a2a',
+			'#eb0400' => '#f34022',
+			'#0078ba' => '#3d86c2',
+			'#956000' => '#f6b83f',
+			'#c4c4c4' => '#5a5a5a',
+		),
+	);
 
 	// Alfa Slab One and Bebas Neue load from our server (assets/fonts) in clients that allow web
 	// fonts (Apple Mail, iOS Mail). Gmail strips web fonts, so each stack falls back by weight:
@@ -98,7 +135,8 @@ class Templates {
 			$icon = '<img src="' . esc_url( self::asset( 'assets/img/' . $variant . '-white.png' ) ) . '" width="27" height="20" alt="" style="display:inline-block;width:27px;height:20px;border:0;margin:0 8px 0 0;vertical-align:-4px;">';
 			$small = false;
 		}
-		$border = 'outline' === $variant ? '2px solid #5a5a5a' : '2px solid ' . $bg;
+		$border = 'outline' === $variant ? '2px solid ' . self::OUTLINE : '2px solid ' . $bg;
+		$fg     = 'outline' === $variant ? self::HEAD : '#ffffff';
 		$table  = $center
 			? '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;margin:0 auto 8px;">'
 			: '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;display:inline-table;margin:0 6px 8px 0;">';
@@ -107,7 +145,7 @@ class Templates {
 			$size = 'padding:12px 20px;font-size:19px;';
 		}
 		return $table . '<tr><td align="center" style="border-radius:6px;background:' . $bg . ';border:' . $border . ';">'
-			. '<a href="' . esc_url( $url ) . '" style="display:block;' . $size . 'font-family:' . self::F_HEAD . ';font-weight:900;letter-spacing:.5px;line-height:18px;color:#ffffff;text-decoration:none;text-transform:uppercase;">' . $icon . self::e( $label ) . '</a>'
+			. '<a href="' . esc_url( $url ) . '" style="display:block;' . $size . 'font-family:' . self::F_HEAD . ';font-weight:900;letter-spacing:.5px;line-height:18px;color:' . $fg . ';text-decoration:none;text-transform:uppercase;">' . $icon . self::e( $label ) . '</a>'
 			. '</td></tr></table>';
 	}
 
@@ -121,7 +159,7 @@ class Templates {
 	}
 
 	public static function h2( $text, $size = 24 ) {
-		return '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:' . (int) $size . 'px;line-height:' . (int) ( $size * 1.25 ) . 'px;color:#ffffff;">' . self::e( $text ) . '</h2>';
+		return '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:' . (int) $size . 'px;line-height:' . (int) ( $size * 1.25 ) . 'px;color:' . self::HEAD . ';">' . self::e( $text ) . '</h2>';
 	}
 
 	public static function p( $text, $muted = false, $size = 16 ) {
@@ -152,7 +190,83 @@ class Templates {
 	 * @param array  $o     title, preheader, eyebrow, reason (why they got it), marketing (bool).
 	 */
 	public static function layout( $inner, $o = array() ) {
-		return self::open( $o ) . $inner . self::close( $o );
+		return self::dark_mode( self::open( $o ) . $inner . self::close( $o ) );
+	}
+
+	/**
+	 * Light mode is the default. For mail apps in dark mode (Apple Mail, iOS Mail, Outlook),
+	 * tag each inline color from the DARK map with a class and add the CSS that swaps it.
+	 * Gmail ignores this CSS and darkens the light email by itself, which works because the
+	 * logo bar keeps a white background image that Gmail does not recolor.
+	 * Safe to run twice.
+	 */
+	public static function dark_mode( $html ) {
+		if ( false !== strpos( $html, 'id="tes-dark"' ) ) {
+			return $html;
+		}
+		$map  = self::DARK;
+		$html = preg_replace_callback(
+			'/<[a-z][a-z0-9]*\\b[^>]*\\bstyle="([^"]*)"[^>]*>/i',
+			function ( $m ) use ( $map ) {
+				$classes = array();
+				$borders = array();
+				foreach ( explode( ';', html_entity_decode( $m[1] ) ) as $decl ) {
+					$parts = explode( ':', $decl, 2 );
+					if ( count( $parts ) < 2 ) {
+						continue;
+					}
+					$prop = strtolower( trim( $parts[0] ) );
+					if ( ! preg_match( '/#([0-9a-f]{6}|[0-9a-f]{3})\\b/i', $parts[1], $hm ) ) {
+						continue;
+					}
+					$hex = strtolower( $hm[1] );
+					$hex = '#' . ( 3 === strlen( $hex ) ? $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2] : $hex );
+					if ( 'color' === $prop && isset( $map['color'][ $hex ] ) ) {
+						$classes[] = 'dc-' . substr( $hex, 1 );
+					} elseif ( in_array( $prop, array( 'background', 'background-color' ), true ) && isset( $map['background'][ $hex ] ) ) {
+						$classes[] = 'db-' . substr( $hex, 1 );
+					} elseif ( 0 === strpos( $prop, 'border' ) ) {
+						$borders[ $hex ] = true;
+					}
+				}
+				// Only when every border on the element is one mapped color (border-color sets all sides).
+				if ( 1 === count( $borders ) && isset( $map['border'][ key( $borders ) ] ) ) {
+					$classes[] = 'dl-' . substr( key( $borders ), 1 );
+				}
+				if ( ! $classes ) {
+					return $m[0];
+				}
+				$tag = $m[0];
+				if ( preg_match( '/\\sclass="/i', $tag ) ) {
+					return preg_replace( '/\\sclass="/i', ' class="' . implode( ' ', $classes ) . ' ', $tag, 1 );
+				}
+				return preg_replace( '/^<([a-z][a-z0-9]*)/i', '<$1 class="' . implode( ' ', $classes ) . '"', $tag, 1 );
+			},
+			$html
+		);
+		return str_replace( '</head>', self::dark_css() . '</head>', $html );
+	}
+
+	/** The dark-mode CSS, in its own style blocks so Gmail's stricter parser drops only these. */
+	private static function dark_css() {
+		$rules = array();
+		$ogsc  = array();
+		$ogsb  = array();
+		foreach ( self::DARK['color'] as $light => $dark ) {
+			$rules[] = '.dc-' . substr( $light, 1 ) . '{color:' . $dark . '!important;}';
+			$ogsc[]  = '[data-ogsc] .dc-' . substr( $light, 1 ) . '{color:' . $dark . '!important;}';
+		}
+		foreach ( self::DARK['background'] as $light => $dark ) {
+			$rules[] = '.db-' . substr( $light, 1 ) . '{background-color:' . $dark . '!important;}';
+			$ogsb[]  = '[data-ogsb] .db-' . substr( $light, 1 ) . '{background-color:' . $dark . '!important;}';
+		}
+		foreach ( self::DARK['border'] as $light => $dark ) {
+			$rules[] = '.dl-' . substr( $light, 1 ) . '{border-color:' . $dark . '!important;}';
+		}
+		$logo    = '.tes-head{background-image:none!important;}.logo-lm{display:none!important;}.logo-dm{display:block!important;max-height:none!important;overflow:visible!important;}';
+		$css     = '<style id="tes-dark">:root{color-scheme:light dark;supported-color-schemes:light dark;}@media (prefers-color-scheme:dark){' . implode( '', $rules ) . $logo . '}</style>';
+		$outlook = '[data-ogsb] .tes-head{background-image:none!important;}[data-ogsc] .logo-lm{display:none!important;}[data-ogsc] .logo-dm{display:block!important;max-height:none!important;overflow:visible!important;}';
+		return $css . '<style>' . implode( '', $ogsc ) . implode( '', $ogsb ) . $outlook . '</style>';
 	}
 
 	/** Everything before the content rows (also used by the WooCommerce header template). */
@@ -163,7 +277,7 @@ class Templates {
 
 		$html  = '<!doctype html><html lang="en"><head><meta charset="utf-8">';
 		$html .= '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">';
-		$html .= '<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">';
+		$html .= '<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">';
 		$html .= '<title>' . $title . '</title>';
 		
 		$html .= '<style>
@@ -200,13 +314,22 @@ class Templates {
 	}
 
 	public static function header( $eyebrow = '' ) {
-		$logo = self::asset( 'assets/img/logo-email.png' );
-		$out  = '<tr><td align="center" style="background:#000000;padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
-		$out .= '<a href="' . esc_url( home_url( '/' ) ) . '" style="text-decoration:none;"><img src="' . esc_url( $logo ) . '" width="230" alt="The EPIC Storm" style="display:block;width:230px;max-width:100%;height:auto;border:0;"></a>';
+		$home  = esc_url( home_url( '/' ) );
+		$light = esc_url( self::asset( 'assets/img/logo-email-light.png' ) );
+		$dark  = esc_url( self::asset( 'assets/img/logo-email.png' ) );
+		$white = esc_url( self::asset( 'assets/img/white-1px.png' ) );
+		$img   = 'display:block;width:230px;max-width:100%;height:auto;border:0;';
+		// The white background image keeps the bar white when Gmail's apps darken the email,
+		// so the light-mode logo stays readable. Dark-mode CSS removes it and swaps the logo.
+		$out  = '<tr><td align="center" class="tes-head" background="' . $white . '" bgcolor="' . self::HEAD_BG . '" style="background-color:' . self::HEAD_BG . ';background-image:url(' . $white . ');padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
+		$out .= '<a href="' . $home . '" style="text-decoration:none;"><img class="logo-lm" src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a>';
+		$out .= '<!--[if !mso]><!--><div class="logo-dm" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $dark . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
+		$out .= '</td></tr>';
 		if ( $eyebrow ) {
-			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p>';
+			// Its own row, so the eyebrow darkens with the rest of the email in Gmail.
+			$out .= '<tr><td align="center" style="background:' . self::PANEL . ';padding:16px 24px 0;"><p style="margin:0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p></td></tr>';
 		}
-		return $out . '</td></tr>';
+		return $out;
 	}
 
 	/** Icon class from the site footer (ACF) -> PNG file in assets/img/social. */
@@ -257,16 +380,16 @@ class Templates {
 
 	/** A grey, underlined link (matches the footer text), so Gmail and Apple Mail do not add their own blue links. */
 	private static function grey_link( $url, $text ) {
-		return '<a href="' . esc_url( $url ) . '" style="color:#8a8a8a;text-decoration:underline;">' . self::e( $text ) . '</a>';
+		return '<a href="' . esc_url( $url ) . '" style="color:' . self::FOOT_TXT . ';text-decoration:underline;">' . self::e( $text ) . '</a>';
 	}
 
 	public static function footer( $o = array() ) {
 		$reason = $o['reason'] ?? 'You are getting this email because you joined The EPIC Storm newsletter at theepicstorm.com.';
-		$small  = 'font-family:' . self::F_BODY . ';font-size:12px;line-height:19px;color:#8a8a8a;';
-		$link   = 'color:#bdbdbd;text-decoration:underline;';
+		$small  = 'font-family:' . self::F_BODY . ';font-size:12px;line-height:19px;color:' . self::FOOT_TXT . ';';
+		$link   = 'color:' . self::FOOT_LINK . ';text-decoration:underline;';
 
-		$out  = '<tr><td align="center" class="px" style="background:#000000;padding:30px 32px 34px;border-top:4px solid ' . self::RED . ';">';
-		$out .= '<p style="margin:0 0 14px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:18px;letter-spacing:3px;color:#ffffff;">KEEP STORMING!</p>';
+		$out  = '<tr><td align="center" class="px" style="background:' . self::FOOT_BG . ';padding:30px 32px 34px;border-top:4px solid ' . self::RED . ';">';
+		$out .= '<p style="margin:0 0 14px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:18px;letter-spacing:3px;color:' . self::HEAD . ';">KEEP STORMING!</p>';
 		$out .= '<div>' . self::socials() . '</div>';
 		if ( ! empty( $o['transactional'] ) ) {
 			$reason = $o['reason'] ?? 'You are getting this email about your order at The EPIC Storm. Questions? Reply to this email.';
@@ -298,7 +421,7 @@ class Templates {
 	public static function rank_pill( $rank ) {
 		$text = 1 === $rank ? '#1 MOST WATCHED' : '#' . $rank;
 		// Dark-mode grey from the site ($quaternary_color_extra_dark_theme), so it does not look like a button.
-		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:#333333;border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:2px;color:#ffffff;">' . self::e( $text ) . '</td></tr></table>';
+		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:#333333;border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:2px;color:' . self::HEAD . ';">' . self::e( $text ) . '</td></tr></table>';
 	}
 
 	public static function guide_button( $v ) {
@@ -331,7 +454,7 @@ class Templates {
 			$inner  = self::img( $v['thumb'], 'Watch: ' . $v['title'], 256, $v['url'] );
 			$inner .= '<div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>';
 			$inner .= self::rank_pill( $start_rank + $i );
-			$inner .= '<h2 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:#ffffff;">' . self::e( $v['title'] ) . '</h2>';
+			$inner .= '<h2 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:' . self::HEAD . ';">' . self::e( $v['title'] ) . '</h2>';
 			$inner .= self::video_meta( $v );
 			if ( ! empty( $v['blurb'] ) ) {
 				$inner .= self::p( YouTube::trim_sentences( $v['blurb'], 150 ), true, 14 );
@@ -355,7 +478,7 @@ class Templates {
 		$n     = count( $cards );
 		foreach ( array_values( $cards ) as $i => $c ) {
 			$inner  = $c['image'] ? '<a href="' . esc_url( $c['url'] ) . '" style="text-decoration:none;"><img src="' . esc_url( $c['image'] ) . '" width="170" height="170" alt="' . esc_attr( $c['name'] ) . '" class="gimg" style="display:block;margin:0 auto;width:170px;height:170px;border:0;border-radius:8px;"></a>' : '';
-			$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:14px;line-height:19px;color:#ffffff;text-align:center;">' . self::e( $c['deck'] ) . '</p>';
+			$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:14px;line-height:19px;color:' . self::HEAD . ';text-align:center;">' . self::e( $c['deck'] ) . '</p>';
 			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';text-align:center;">' . self::e( $c['price'] ) . '</p>';
 			$inner .= self::button( $c['url'], $button, 'blue', true, true );
 			$pad    = 'padding:0 ' . ( $i < $n - 1 ? '8px' : '0' ) . ' 0 ' . ( $i > 0 ? '8px' : '0' ) . ';';
@@ -385,7 +508,7 @@ class Templates {
 		$blurb = $blurb ? $blurb : $c['desc'];
 		$text  = self::label( $eyebrow ) . self::h2( $c['name'], 22 );
 		$text .= $blurb ? self::p( $blurb, true, 15 ) : '';
-		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:#ffffff;">' . self::e( $c['price'] ) . '</p>';
+		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:' . self::HEAD . ';">' . self::e( $c['price'] ) . '</p>';
 		$text .= self::button( $c['url'], $button, 'blue' );
 		$table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr>'
 			. '<td class="col" width="45%" valign="middle" style="padding:18px 9px 18px 18px;">' . self::img( $c['image'], $c['name'], 230, $c['url'] ) . '</td>'
@@ -421,7 +544,7 @@ class Templates {
 		$rows   = '';
 
 		$intro  = self::h1( $d['headline'] ?? '' );
-		$intro .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$intro .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:' . self::HEAD . ';">' . self::e( $d['subheadline'] ) . '</p>' : '';
 		$intro .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
 		$rows  .= self::row( $intro, null, '32px 32px 8px' );
 
@@ -489,7 +612,7 @@ class Templates {
 		$rows  = '';
 		$inner = self::h1( $d['headline'] ?? '25% OFF ALL TES MERCH' );
 		if ( ! empty( $d['subheadline'] ) ) {
-			$inner .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>';
+			$inner .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:' . self::HEAD . ';">' . self::e( $d['subheadline'] ) . '</p>';
 		}
 		if ( ! empty( $d['intro'] ) ) {
 			$inner .= self::p( $d['intro'] );
@@ -505,7 +628,7 @@ class Templates {
 		if ( $code ) {
 			$box   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:26px 20px;">';
 			$box  .= self::label( $code_label );
-			$box  .= '<p style="margin:8px 0 12px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:36px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
+			$box  .= '<p style="margin:8px 0 12px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:36px;letter-spacing:3px;color:' . self::HEAD . ';">' . self::e( $code ) . '</p>';
 			$box  .= $code_note ? self::p( $code_note, true, 14 ) : '';
 			$box  .= self::button( $btn_url, $btn_label, 'red', true );
 			$box  .= '</td></tr></table>';
@@ -562,7 +685,7 @@ class Templates {
 				? '<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:4px;background:' . ( $is_best ? self::RED : '#333333' ) . ';font-family:' . self::F_LABEL . ';font-weight:700;font-size:13px;letter-spacing:1px;color:#ffffff;white-space:nowrap;">' . ( $is_best ? 'BEST VALUE · ' : '' ) . 'SAVE ' . (int) $tier['save'] . '%</span>'
 				: '';
 			$rows .= '<tr><td style="padding:12px 16px 5px;font-family:' . self::F_BODY . ';">'
-				. '<a href="' . esc_url( $tier['url'] ) . '" style="font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">' . self::e( $tier['label'] ) . '</a>'
+				. '<a href="' . esc_url( $tier['url'] ) . '" style="font-size:15px;font-weight:700;color:' . self::HEAD . ';text-decoration:none;">' . self::e( $tier['label'] ) . '</a>'
 				. '<span style="font-size:14px;color:' . self::MUTED . ';"> &nbsp;' . self::e( self::money( $tier['price'] ) ) . '</span>' . $pill
 				. '</td></tr>';
 			$rows .= '<tr><td style="padding:0 16px 4px;">'
@@ -591,11 +714,11 @@ class Templates {
 			}
 			$from   = min( wp_list_pluck( $t['tiers'], 'per_pack' ) );
 			$inner  = $t['image'] ? '<a href="' . esc_url( $t['url'] ) . '" style="text-decoration:none;"><img src="' . esc_url( $t['image'] ) . '" width="230" alt="' . esc_attr( $t['name'] ) . '" class="fluid" style="display:block;margin:0 auto;width:100%;max-width:230px;height:auto;border:0;border-radius:8px;"></a>' : '';
-			$inner .= '<p style="margin:14px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:22px;color:#ffffff;text-align:center;">' . self::e( $t['name'] ) . '</p>';
+			$inner .= '<p style="margin:14px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:22px;color:' . self::HEAD . ';text-align:center;">' . self::e( $t['name'] ) . '</p>';
 			if ( $role ) {
 				$inner .= '<p style="margin:0 0 8px;font-family:' . self::F_BODY . ';font-size:14px;line-height:21px;color:' . self::MUTED . ';text-align:center;">' . self::e( $role ) . '</p>';
 			}
-			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:#ffffff;text-align:center;">From <strong>' . self::e( self::money( $from ) ) . '</strong> a pack in bulk</p>';
+			$inner .= '<p style="margin:0 0 12px;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::HEAD . ';text-align:center;">From <strong>' . self::e( self::money( $from ) ) . '</strong> a pack in bulk</p>';
 			$inner .= self::button( $t['url'], $btn, 'blue', true, true );
 			$pad    = 0 === $i ? 'padding:0 10px 0 0;' : 'padding:0 0 0 10px;';
 			$cells .= '<td class="col" width="268" valign="top" style="width:268px;' . $pad . '">' . $inner . '</td>';
@@ -658,7 +781,7 @@ class Templates {
 
 		$rows  = '';
 		$top   = self::h1( $d['headline'] ?? 'The Sleeve Report' );
-		$top  .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$top  .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:' . self::HEAD . ';">' . self::e( $d['subheadline'] ) . '</p>' : '';
 		$top  .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
 		$rows .= self::row( $top, null, '32px 32px 8px' );
 		$rows .= self::sleeve_pair( $outer, $inner, $d );
@@ -712,7 +835,7 @@ class Templates {
 		}
 		$out  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 12px;"><tr><td style="padding:16px 18px;">';
 		$out .= '<p style="margin:0 0 6px;">' . $pills . '</p>';
-		$out .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:19px;line-height:25px;color:#ffffff;">' . self::e( $r['deck'] ) . '</p>';
+		$out .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:19px;line-height:25px;color:' . self::HEAD . ';">' . self::e( $r['deck'] ) . '</p>';
 		if ( $meta ) {
 			$out .= '<p style="margin:0 0 10px;font-family:' . self::F_BODY . ';font-size:14px;font-style:italic;color:' . self::MUTED . ';">' . self::e( implode( ' · ', $meta ) ) . '</p>';
 		}
@@ -730,7 +853,7 @@ class Templates {
 		$rows  = '';
 
 		$top  = self::h1( $d['headline'] ?? 'Coming Up on the Channel' );
-		$top .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$top .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:' . self::HEAD . ';">' . self::e( $d['subheadline'] ) . '</p>' : '';
 		$top .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
 		$rows .= self::row( $top, null, '32px 32px 8px' );
 
@@ -754,7 +877,7 @@ class Templates {
 				$vid    = Recording::video_id( $r['video'] );
 				$thumb  = $vid ? Thumbs::make( $vid, 'https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg' ) : '';
 				$inner  = $thumb ? self::img( $thumb, 'Watch: ' . $r['deck'], 256, $r['video'] ) : '';
-				$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:#ffffff;">' . self::e( trim( $r['format'] . ' ' . $r['deck'] ) ) . '</p>';
+				$inner .= '<p style="margin:12px 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:' . self::HEAD . ';">' . self::e( trim( $r['format'] . ' ' . $r['deck'] ) ) . '</p>';
 				$inner .= ( $r['donor'] || $r['credit'] ) ? self::p( $r['donor'] ? 'Donated by ' . $r['donor'] : 'Deck by ' . $r['credit'], true, 14 ) : '';
 				$inner .= self::button( $r['video'], 'Watch', 'red', false, false, true );
 				$cells .= '<td class="col" width="50%" valign="top" style="' . ( 0 === $i ? 'padding:0 12px 0 0;' : 'padding:0 0 0 12px;' ) . '">' . $inner . '</td>';
@@ -769,10 +892,10 @@ class Templates {
 			$tiers = array();
 			foreach ( $q['tiers'] as $t ) {
 				// Bold tier name, then the price (free tiers show the name only).
-				$tiers[] = '<strong style="color:#ffffff;">' . self::e( $t['name'] ) . '</strong>: ' . ( $t['price'] > 0 ? self::e( self::money( $t['price'] ) ) : 'Free!' );
+				$tiers[] = '<strong style="color:' . self::HEAD . ';">' . self::e( $t['name'] ) . '</strong>: ' . ( $t['price'] > 0 ? self::e( self::money( $t['price'] ) ) : 'Free!' );
 			}
 			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:22px 22px;">';
-			$box .= self::label( $d['cta_label'] ?? 'Donation decks', '#ffffff' ); // White: the blue was hard to read on the dark card.
+			$box .= self::label( $d['cta_label'] ?? 'Donation decks', self::HEAD ); // Not blue: the blue was hard to read on the dark card.
 			$box .= '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:22px;line-height:28px;color:' . self::RED_TXT . ';text-transform:uppercase;">' . self::e( $d['cta_title'] ?? 'Want your deck on the channel?' ) . '</h2>';
 			$box .= ! empty( $d['cta_text'] ) ? self::p( $d['cta_text'], false, 15 ) : '';
 			if ( null !== $q['slotsLeft'] ) {
@@ -808,7 +931,7 @@ class Templates {
 			$expires = wp_date( 'F j, Y', time() + (int) Settings::get( 'coupon_days' ) * DAY_IN_SECONDS );
 			$box     = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
 			$box    .= self::label( 'Your ' . (int) Settings::get( 'coupon_percent' ) . '% off code' );
-			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
+			$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:' . self::HEAD . ';">' . self::e( $code ) . '</p>';
 			$box    .= self::p( 'Good on TES merch: the Mini-Token Combo Pack, shirts, stickers, and more. Enter it at checkout by ' . $expires . '. One use, on your first order.', true, 14 );
 			$box    .= self::button( Coupons::shop_url(), 'Shop TES Merch', 'red', true );
 			$box    .= '</td></tr></table>';
@@ -901,7 +1024,7 @@ class Templates {
 			$list .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 14px;"><tr>';
 			$list .= '<td width="100" valign="middle" style="padding:16px 0 16px 16px;">' . ( $c['image'] ? self::img( $c['image'], $c['name'], 84, $c['url'] ) : '' ) . '</td>';
 			$list .= '<td valign="middle" style="padding:16px;">';
-			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:#ffffff;">' . self::e( $c['name'] ) . '</p>';
+			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:' . self::HEAD . ';">' . self::e( $c['name'] ) . '</p>';
 			$list .= '<p style="margin:0;">' . self::star_links( $order, $pid ) . '</p>';
 			$list .= '</td></tr></table>';
 		}
@@ -937,7 +1060,7 @@ class Templates {
 
 		$box   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
 		$box  .= self::label( 'Expires ' . $expires . ' · ' . $pct . '% off TES merch' );
-		$box  .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:#ffffff;">' . self::e( $code ) . '</p>';
+		$box  .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:' . self::HEAD . ';">' . self::e( $code ) . '</p>';
 		$box  .= self::p( 'Valid on TES merch: the Mini-Token Combo Pack, shirts, stickers, and more. Enter it at checkout before ' . $expires . '. One use, on your first order.', true, 14 );
 		$box  .= self::button( Coupons::shop_url(), 'Use My ' . $pct . '% Code', 'red', true );
 		$box  .= '</td></tr></table>';
@@ -1009,7 +1132,7 @@ class Templates {
 			$the_deck   = 0 === stripos( $deck, 'The ' ) ? $deck : 'the ' . $deck;
 
 			$intro  = self::h1( $deck . ' Updated' );
-			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">RECENTLY UPDATED · NEW DECKLIST &amp; MATCHUP PLANS 🔥</p>';
+			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:' . self::HEAD . ';">RECENTLY UPDATED · NEW DECKLIST &amp; MATCHUP PLANS 🔥</p>';
 			$intro .= self::p( 'Hey {{first_name}},' );
 			$intro .= self::p( 'Since you previously picked up ' . $the_deck . ' Sideboard Guide, we wanted to let you know that it was recently updated with the latest decklist changes and matchup-by-matchup plans.' );
 			$rows  .= self::row( $intro, null, '32px 32px 8px' );
@@ -1021,7 +1144,7 @@ class Templates {
 				if ( $card['desc'] ) {
 					$p .= self::p( $card['desc'] );
 				}
-				$p .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:#ffffff;">' . self::e( $card['price'] ) . '</p>';
+				$p .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:' . self::HEAD . ';">' . self::e( $card['price'] ) . '</p>';
 				$p .= self::button( $card['url'], 'Get the Updated Guide', 'blue' );
 				$rows .= self::row( $p );
 			}
@@ -1030,7 +1153,7 @@ class Templates {
 		} else {
 			$count  = count( $guides );
 			$intro  = self::h1( 'Your Guides Were Updated' );
-			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:#ffffff;">RECENTLY UPDATED · ' . (int) $count . ' SIDEBOARD GUIDES 🔥</p>';
+			$intro .= '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:' . self::HEAD . ';">RECENTLY UPDATED · ' . (int) $count . ' SIDEBOARD GUIDES 🔥</p>';
 			$intro .= self::p( 'Hey {{first_name}},' );
 			$intro .= self::p( 'Since you previously picked up these Sideboard Guides, we wanted to let you know that they were recently updated with the latest decklist changes and matchup-by-matchup plans.' );
 			$rows  .= self::row( $intro, null, '32px 32px 8px' );
@@ -1044,7 +1167,7 @@ class Templates {
 				$ver_label  = self::label( 'RECENTLY UPDATED' );
 				$right_col  = $ver_label . self::h2( $card['short'], 20 );
 				$right_col .= $card['desc'] ? self::p( YouTube::trim_sentences( $card['desc'], 140 ), true, 14 ) : '';
-				$right_col .= '<p style="margin:0 0 12px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:18px;color:#ffffff;">' . self::e( $card['price'] ) . '</p>';
+				$right_col .= '<p style="margin:0 0 12px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:18px;color:' . self::HEAD . ';">' . self::e( $card['price'] ) . '</p>';
 				$right_col .= self::button( $card['url'], 'Get the Updated Guide', 'blue', false, true );
 
 				$list_html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 16px;"><tr>'
