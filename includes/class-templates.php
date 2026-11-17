@@ -14,52 +14,53 @@ defined( 'ABSPATH' ) || exit;
 
 class Templates {
 
-	// Palette. Inline styles use the LIGHT values (the theme's _variables.scss light colors).
-	// dark_mode() tags each color with a class, and the DARK map below swaps it in mail apps
-	// that are in dark mode. Every light value that changes must be unique to its role.
+	// Palette. Inline styles use the DARK values (the theme's dark-theme colors), so Gmail on
+	// desktop, which ignores dark/light CSS, shows the dark design. color_modes() tags each color
+	// with a class, and the LIGHT map swaps in the theme's light colors for mail apps in light mode.
+	// Every dark value that changes must be unique to its role (so HEAD is #fefefe, not #ffffff).
 	const BG        = '#0b0b0b'; // Outer frame behind the token collage. Same in both modes.
-	const PANEL     = '#ffffff';
-	const CARD      = '#f7f7f7';
-	const LINE      = '#d8d8d8';
-	const TEXT      = '#444444';
-	const HEAD      = '#222222'; // Headings and strong text.
-	const MUTED     = '#666666';
-	const RED       = '#eb0400';
-	const RED_TXT   = '#eb0400';
-	const BLUE      = '#0078ba';
-	const GOLD      = '#956000'; // Darker gold, so stars and labels pass contrast on light cards.
-	const HEAD_BG   = '#fefefe'; // Logo bar.
-	const FOOT_BG   = '#f2f2f2';
-	const FOOT_TXT  = '#676767';
-	const FOOT_LINK = '#4a4a4a';
-	const OUTLINE   = '#c4c4c4';
+	const PANEL     = '#141414';
+	const CARD      = '#1c1c1c';
+	const LINE      = '#2a2a2a';
+	const TEXT      = '#e8e8e8';
+	const HEAD      = '#fefefe'; // Headings and strong text. White button labels stay #ffffff.
+	const MUTED     = '#a3a3a3';
+	const RED       = '#f34022';
+	const RED_TXT   = '#f34022';
+	const BLUE      = '#3d86c2';
+	const GOLD      = '#f6b83f';
+	const HEAD_BG   = '#000000'; // Logo bar.
+	const FOOT_BG   = '#010101';
+	const FOOT_TXT  = '#8a8a8a';
+	const FOOT_LINK = '#bdbdbd';
+	const OUTLINE   = '#5a5a5a';
 
-	/** Light value => dark value, per CSS property. Colors not listed stay the same in both modes. */
-	const DARK = array(
+	/** Dark value => light value, per CSS property. Colors not listed stay the same in both modes. */
+	const LIGHT = array(
 		'color'      => array(
-			'#444444' => '#e8e8e8',
-			'#222222' => '#ffffff',
-			'#666666' => '#a3a3a3',
-			'#eb0400' => '#f34022',
-			'#0078ba' => '#3d86c2',
-			'#956000' => '#f6b83f',
-			'#676767' => '#8a8a8a',
-			'#4a4a4a' => '#bdbdbd',
+			'#e8e8e8' => '#444444',
+			'#fefefe' => '#222222',
+			'#a3a3a3' => '#666666',
+			'#f34022' => '#eb0400',
+			'#3d86c2' => '#0078ba',
+			'#f6b83f' => '#956000',
+			'#8a8a8a' => '#676767',
+			'#bdbdbd' => '#4a4a4a',
 		),
 		'background' => array(
-			'#ffffff' => '#141414',
-			'#f7f7f7' => '#1c1c1c',
-			'#fefefe' => '#000000',
-			'#f2f2f2' => '#000000',
-			'#eb0400' => '#f34022',
-			'#0078ba' => '#3d86c2',
+			'#141414' => '#ffffff',
+			'#1c1c1c' => '#f7f7f7',
+			'#000000' => '#ffffff',
+			'#010101' => '#f2f2f2',
+			'#f34022' => '#eb0400',
+			'#3d86c2' => '#0078ba',
 		),
 		'border'     => array(
-			'#d8d8d8' => '#2a2a2a',
-			'#eb0400' => '#f34022',
-			'#0078ba' => '#3d86c2',
-			'#956000' => '#f6b83f',
-			'#c4c4c4' => '#5a5a5a',
+			'#2a2a2a' => '#d8d8d8',
+			'#f34022' => '#eb0400',
+			'#3d86c2' => '#0078ba',
+			'#f6b83f' => '#956000',
+			'#5a5a5a' => '#c4c4c4',
 		),
 	);
 
@@ -122,7 +123,7 @@ class Templates {
 	public static function button( $url, $label, $variant = 'red', $center = false, $small = false, $play = false ) {
 		$colors = array(
 			'red'     => self::RED,
-			'blue'    => '#0078BA',
+			'blue'    => self::BLUE,
 			'youtube' => '#FF0000', // YouTube brand red.
 			'discord' => '#5865F2', // Discord brand "blurple".
 			'outline' => 'transparent',
@@ -190,83 +191,148 @@ class Templates {
 	 * @param array  $o     title, preheader, eyebrow, reason (why they got it), marketing (bool).
 	 */
 	public static function layout( $inner, $o = array() ) {
-		return self::dark_mode( self::open( $o ) . $inner . self::close( $o ) );
+		return self::color_modes( self::open( $o ) . $inner . self::close( $o ) );
 	}
 
 	/**
-	 * Light mode is the default. For mail apps in dark mode (Apple Mail, iOS Mail, Outlook),
-	 * tag each inline color from the DARK map with a class and add the CSS that swaps it.
-	 * Gmail ignores this CSS and darkens the light email by itself, which works because the
-	 * logo bar keeps a white background image that Gmail does not recolor.
-	 * Safe to run twice.
+	 * Dark is the default. This adds three things to finished email HTML. Safe to run twice.
+	 * 1. Light mode: tag each inline color from the LIGHT map with a class, and add a
+	 *    prefers-color-scheme: light block (Apple Mail, iOS Mail, Outlook) that swaps it.
+	 * 2. Gmail apps in dark mode flip a dark email to light. Gmail never recolors background
+	 *    images, so each dark background also gets a one-color gradient image that stays put.
+	 * 3. Gray and white text sits in two blend-mode layers (screen, then difference) that only
+	 *    Gmail sees (u + .body). They undo Gmail's text flip and do nothing when it does not flip.
+	 *    Colored text is left alone, because the undo would turn red into cyan.
 	 */
-	public static function dark_mode( $html ) {
-		if ( false !== strpos( $html, 'id="tes-dark"' ) ) {
+	public static function color_modes( $html ) {
+		if ( false !== strpos( $html, 'id="tes-modes"' ) ) {
 			return $html;
 		}
-		$map  = self::DARK;
+		$map  = self::LIGHT;
 		$html = preg_replace_callback(
-			'/<[a-z][a-z0-9]*\\b[^>]*\\bstyle="([^"]*)"[^>]*>/i',
+			'/<[a-z][a-z0-9]*\b[^>]*\bstyle="([^"]*)"[^>]*>/i',
 			function ( $m ) use ( $map ) {
 				$classes = array();
 				$borders = array();
+				$lock    = '';
+				$has_img = false !== stripos( $m[1], 'background-image' );
 				foreach ( explode( ';', html_entity_decode( $m[1] ) ) as $decl ) {
 					$parts = explode( ':', $decl, 2 );
 					if ( count( $parts ) < 2 ) {
 						continue;
 					}
 					$prop = strtolower( trim( $parts[0] ) );
-					if ( ! preg_match( '/#([0-9a-f]{6}|[0-9a-f]{3})\\b/i', $parts[1], $hm ) ) {
+					$hex  = self::hex( $parts[1] );
+					if ( ! $hex ) {
 						continue;
 					}
-					$hex = strtolower( $hm[1] );
-					$hex = '#' . ( 3 === strlen( $hex ) ? $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2] : $hex );
 					if ( 'color' === $prop && isset( $map['color'][ $hex ] ) ) {
-						$classes[] = 'dc-' . substr( $hex, 1 );
+						$classes[] = 'mc-' . substr( $hex, 1 );
 					} elseif ( in_array( $prop, array( 'background', 'background-color' ), true ) && isset( $map['background'][ $hex ] ) ) {
-						$classes[] = 'db-' . substr( $hex, 1 );
+						$classes[] = 'mb-' . substr( $hex, 1 );
+						if ( ! $has_img ) {
+							$lock = 'background-image:linear-gradient(' . $hex . ',' . $hex . ');';
+						}
 					} elseif ( 0 === strpos( $prop, 'border' ) ) {
 						$borders[ $hex ] = true;
 					}
 				}
 				// Only when every border on the element is one mapped color (border-color sets all sides).
 				if ( 1 === count( $borders ) && isset( $map['border'][ key( $borders ) ] ) ) {
-					$classes[] = 'dl-' . substr( key( $borders ), 1 );
-				}
-				if ( ! $classes ) {
-					return $m[0];
+					$classes[] = 'ml-' . substr( key( $borders ), 1 );
 				}
 				$tag = $m[0];
-				if ( preg_match( '/\\sclass="/i', $tag ) ) {
-					return preg_replace( '/\\sclass="/i', ' class="' . implode( ' ', $classes ) . ' ', $tag, 1 );
+				if ( $lock ) {
+					$tag = str_replace( 'style="' . $m[1] . '"', 'style="' . rtrim( $m[1], '; ' ) . ';' . $lock . '"', $tag );
+				}
+				if ( ! $classes ) {
+					return $tag;
+				}
+				if ( preg_match( '/\sclass="/i', $tag ) ) {
+					return preg_replace( '/\sclass="/i', ' class="' . implode( ' ', $classes ) . ' ', $tag, 1 );
 				}
 				return preg_replace( '/^<([a-z][a-z0-9]*)/i', '<$1 class="' . implode( ' ', $classes ) . '"', $tag, 1 );
 			},
 			$html
 		);
-		return str_replace( '</head>', self::dark_css() . '</head>', $html );
+
+		$open  = '<span class="gb-s"><span class="gb-d">';
+		$close = '</span></span>';
+		// Button labels (block links): wrap the text after the optional icon.
+		$html = preg_replace_callback(
+			'/(<a\b[^>]*display:block[^>]*>)(<img[^>]*>)?([^<]+)<\/a>/i',
+			function ( $m ) use ( $open, $close ) {
+				return self::gray_text( $m[1] ) ? $m[1] . $m[2] . $open . $m[3] . $close . '</a>' : $m[0];
+			},
+			$html
+		);
+		// Text blocks with no blocks, images, or block links inside.
+		$html = preg_replace_callback(
+			'/(<(p|h1|h2|h3|li|td|th)\b[^>]*>)((?:(?!<\/?(?:table|tr|td|th|p|div|img|h1|h2|h3|ul|ol|li)\b).)*?)(<\/\2>)/is',
+			function ( $m ) use ( $open, $close ) {
+				$inner = $m[3];
+				if ( '' === trim( strip_tags( $inner ) ) || false !== strpos( $inner, 'gb-s' ) || false !== stripos( $inner, 'display:block' ) || ! self::gray_text( $m[1] ) ) {
+					return $m[0];
+				}
+				// Colored text inside (a red word, a blue link) would flip to the wrong color.
+				if ( preg_match_all( '/color:\s*(#[0-9a-f]{3,6})/i', $inner, $cm ) ) {
+					foreach ( $cm[1] as $c ) {
+						if ( ! self::is_gray( self::hex( $c ) ) ) {
+							return $m[0];
+						}
+					}
+				}
+				return $m[1] . $open . $inner . $close . $m[4];
+			},
+			$html
+		);
+
+		$html = preg_replace( '/<body\b(?![^>]*class=)/i', '<body class="body"', $html, 1 );
+		return str_replace( '</head>', self::mode_css() . '</head>', $html );
 	}
 
-	/** The dark-mode CSS, in its own style blocks so Gmail's stricter parser drops only these. */
-	private static function dark_css() {
+	/** First #rgb or #rrggbb in a CSS value, as lowercase #rrggbb. */
+	private static function hex( $value ) {
+		if ( ! preg_match( '/#([0-9a-f]{6}|[0-9a-f]{3})\b/i', (string) $value, $hm ) ) {
+			return '';
+		}
+		$h = strtolower( $hm[1] );
+		return '#' . ( 3 === strlen( $h ) ? $h[0] . $h[0] . $h[1] . $h[1] . $h[2] . $h[2] : $h );
+	}
+
+	/** True for white, gray, and black (no hue). */
+	private static function is_gray( $hex ) {
+		if ( ! $hex ) {
+			return false;
+		}
+		$rgb = array( hexdec( substr( $hex, 1, 2 ) ), hexdec( substr( $hex, 3, 2 ) ), hexdec( substr( $hex, 5, 2 ) ) );
+		return max( $rgb ) - min( $rgb ) <= 12;
+	}
+
+	/** True if an opening tag's own text color is gray or white, or not set (it inherits body text). */
+	private static function gray_text( $tag ) {
+		if ( ! preg_match( '/[";\s]color:\s*(#[0-9a-f]{3,6})/i', $tag, $cm ) ) {
+			return true;
+		}
+		return self::is_gray( self::hex( $cm[1] ) );
+	}
+
+	/** Light-mode CSS and the Gmail blend layers, each in its own block so Gmail drops only what it cannot read. */
+	private static function mode_css() {
 		$rules = array();
-		$ogsc  = array();
-		$ogsb  = array();
-		foreach ( self::DARK['color'] as $light => $dark ) {
-			$rules[] = '.dc-' . substr( $light, 1 ) . '{color:' . $dark . '!important;}';
-			$ogsc[]  = '[data-ogsc] .dc-' . substr( $light, 1 ) . '{color:' . $dark . '!important;}';
+		foreach ( self::LIGHT['color'] as $dark => $light ) {
+			$rules[] = '.mc-' . substr( $dark, 1 ) . '{color:' . $light . '!important;}';
 		}
-		foreach ( self::DARK['background'] as $light => $dark ) {
-			$rules[] = '.db-' . substr( $light, 1 ) . '{background-color:' . $dark . '!important;}';
-			$ogsb[]  = '[data-ogsb] .db-' . substr( $light, 1 ) . '{background-color:' . $dark . '!important;}';
+		foreach ( self::LIGHT['background'] as $dark => $light ) {
+			$rules[] = '.mb-' . substr( $dark, 1 ) . '{background-color:' . $light . '!important;background-image:none!important;}';
 		}
-		foreach ( self::DARK['border'] as $light => $dark ) {
-			$rules[] = '.dl-' . substr( $light, 1 ) . '{border-color:' . $dark . '!important;}';
+		foreach ( self::LIGHT['border'] as $dark => $light ) {
+			$rules[] = '.ml-' . substr( $dark, 1 ) . '{border-color:' . $light . '!important;}';
 		}
-		$logo    = '.tes-head{background-image:none!important;}.logo-lm{display:none!important;}.logo-dm{display:block!important;max-height:none!important;overflow:visible!important;}';
-		$css     = '<style id="tes-dark">:root{color-scheme:light dark;supported-color-schemes:light dark;}@media (prefers-color-scheme:dark){' . implode( '', $rules ) . $logo . '}</style>';
-		$outlook = '[data-ogsb] .tes-head{background-image:none!important;}[data-ogsc] .logo-lm{display:none!important;}[data-ogsc] .logo-dm{display:block!important;max-height:none!important;overflow:visible!important;}';
-		return $css . '<style>' . implode( '', $ogsc ) . implode( '', $ogsb ) . $outlook . '</style>';
+		$logo  = '.tes-head{background-image:none!important;background-color:#ffffff!important;}.logo-dm{display:none!important;}.logo-lm{display:block!important;max-height:none!important;overflow:visible!important;}';
+		$light = '<style id="tes-modes">:root{color-scheme:light dark;supported-color-schemes:light dark;}@media (prefers-color-scheme:light){' . implode( '', $rules ) . $logo . '}</style>';
+		$gmail = '<style>u + .body .gb-s{background:#000000;mix-blend-mode:screen;}u + .body .gb-d{background:#000000;mix-blend-mode:difference;}</style>';
+		return $light . $gmail;
 	}
 
 	/** Everything before the content rows (also used by the WooCommerce header template). */
@@ -317,16 +383,15 @@ class Templates {
 		$home  = esc_url( home_url( '/' ) );
 		$light = esc_url( self::asset( 'assets/img/logo-email-light.png' ) );
 		$dark  = esc_url( self::asset( 'assets/img/logo-email.png' ) );
-		$white = esc_url( self::asset( 'assets/img/white-1px.png' ) );
+		$black = esc_url( self::asset( 'assets/img/black-1px.png' ) );
 		$img   = 'display:block;width:230px;max-width:100%;height:auto;border:0;';
-		// The white background image keeps the bar white when Gmail's apps darken the email,
-		// so the light-mode logo stays readable. Dark-mode CSS removes it and swaps the logo.
-		$out  = '<tr><td align="center" class="tes-head" background="' . $white . '" bgcolor="' . self::HEAD_BG . '" style="background-color:' . self::HEAD_BG . ';background-image:url(' . $white . ');padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
-		$out .= '<a href="' . $home . '" style="text-decoration:none;"><img class="logo-lm" src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a>';
-		$out .= '<!--[if !mso]><!--><div class="logo-dm" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $dark . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
+		// The black background image keeps the bar black when Gmail's apps recolor the email,
+		// so the white-text logo stays readable. Light-mode CSS removes it and swaps the logo.
+		$out  = '<tr><td align="center" class="tes-head" background="' . $black . '" bgcolor="' . self::HEAD_BG . '" style="background-color:' . self::HEAD_BG . ';background-image:url(' . $black . ');padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
+		$out .= '<a href="' . $home . '" style="text-decoration:none;"><img class="logo-dm" src="' . $dark . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a>';
+		$out .= '<!--[if !mso]><!--><div class="logo-lm" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
 		$out .= '</td></tr>';
 		if ( $eyebrow ) {
-			// Its own row, so the eyebrow darkens with the rest of the email in Gmail.
 			$out .= '<tr><td align="center" style="background:' . self::PANEL . ';padding:16px 24px 0;"><p style="margin:0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p></td></tr>';
 		}
 		return $out;
@@ -679,7 +744,7 @@ class Templates {
 		foreach ( $t['tiers'] as $tier ) {
 			$is_best = $best > 0 && $tier['save'] === $best;
 			$pct     = max( 6, (int) round( 100 * $tier['per_pack'] / $max ) );
-			$color   = $is_best ? self::RED : '#0078BA';
+			$color   = $is_best ? self::RED : self::BLUE;
 			$unit    = self::money( $tier['per_pack'] ) . ' / pack' . ( $tier['per_sleeve'] ? ' · ' . number_format( $tier['per_sleeve'] * 100, 1 ) . '¢ per sleeve' : '' );
 			$pill    = $tier['save'] > 0
 				? '<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:4px;background:' . ( $is_best ? self::RED : '#333333' ) . ';font-family:' . self::F_LABEL . ';font-weight:700;font-size:13px;letter-spacing:1px;color:#ffffff;white-space:nowrap;">' . ( $is_best ? 'BEST VALUE · ' : '' ) . 'SAVE ' . (int) $tier['save'] . '%</span>'
@@ -761,7 +826,7 @@ class Templates {
 			1 === $out_n ? 'pack' : 'packs',
 			$outer['pack_size']
 		);
-		$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:18px 20px;">';
+		$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::BLUE . ';border-radius:10px;"><tr><td style="padding:18px 20px;">';
 		$box .= self::label( 'One deck, double-sleeved', '#3d86c2' );
 		$box .= self::p( $text, false, 15 );
 		$box .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">Sleeving more than one deck? The bulk options below bring the price per pack down.</p>';
@@ -819,9 +884,9 @@ class Templates {
 	private static function queue_item( $r ) {
 		$pills = $r['format'] ? self::pill( strtoupper( $r['format'] ) ) : '';
 		if ( 'up_next' === $r['status'] ) {
-			$pills .= self::pill( 'RECORDING NEXT', '#0078BA' );
+			$pills .= self::pill( 'RECORDING NEXT', self::BLUE );
 		} elseif ( 'recorded' === $r['status'] ) {
-			$pills .= self::pill( 'RECORDED · COMING SOON', '#0078BA' );
+			$pills .= self::pill( 'RECORDED · COMING SOON', self::BLUE );
 		}
 		if ( $r['donation'] ) {
 			$pills .= self::pill( 'DONATION DECK', self::RED );
@@ -894,7 +959,7 @@ class Templates {
 				// Bold tier name, then the price (free tiers show the name only).
 				$tiers[] = '<strong style="color:' . self::HEAD . ';">' . self::e( $t['name'] ) . '</strong>: ' . ( $t['price'] > 0 ? self::e( self::money( $t['price'] ) ) : 'Free!' );
 			}
-			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #0078BA;border-radius:10px;"><tr><td style="padding:22px 22px;">';
+			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::BLUE . ';border-radius:10px;"><tr><td style="padding:22px 22px;">';
 			$box .= self::label( $d['cta_label'] ?? 'Donation decks', self::HEAD ); // Not blue: the blue was hard to read on the dark card.
 			$box .= '<h2 style="margin:0 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:22px;line-height:28px;color:' . self::RED_TXT . ';text-transform:uppercase;">' . self::e( $d['cta_title'] ?? 'Want your deck on the channel?' ) . '</h2>';
 			$box .= ! empty( $d['cta_text'] ) ? self::p( $d['cta_text'], false, 15 ) : '';

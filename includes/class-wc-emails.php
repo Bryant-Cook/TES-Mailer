@@ -25,8 +25,8 @@ class WC_Emails {
 	public static function hooks() {
 		add_filter( 'woocommerce_locate_template', array( __CLASS__, 'locate' ), 20, 2 );
 		add_filter( 'woocommerce_email_styles', array( __CLASS__, 'styles' ), 99 );
-		// After WooCommerce inlines the CSS: add the dark-mode classes and CSS (light mode is the default).
-		add_filter( 'woocommerce_mail_content', array( Templates::class, 'dark_mode' ), 99 );
+		// After WooCommerce inlines the CSS: add the light-mode classes and Gmail fixes (dark is the default).
+		add_filter( 'woocommerce_mail_content', array( Templates::class, 'color_modes' ), 99 );
 		add_filter( 'http_response', array( __CLASS__, 'capture_paypal_breakdown' ), 10, 3 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'before_order_details' ), 5, 2 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'after_order_details' ), 15 );
@@ -164,7 +164,7 @@ class WC_Emails {
 		#body_content .text, #body_content .email-introduction, #body_content .email-additional-content { color:' . $t::TEXT . '; }
 		#body_content .email-order-item-meta, #body_content .order-item-meta { color:' . $t::MUTED . '; }
 		#body_content img { border:none; border-radius:6px; height:auto; max-width:100%; }
-		#body_content .button, #body_content a.button, #body_content .email-button { display:inline-block; background:#0078BA; color:#ffffff; border-radius:6px; padding:12px 22px; font-family:' . $t::F_HEAD . '; font-weight:900; font-size:14px; letter-spacing:.5px; text-decoration:none; text-transform:uppercase; }
+		#body_content .button, #body_content a.button, #body_content .email-button { display:inline-block; background:' . $t::BLUE . '; color:#ffffff; border-radius:6px; padding:12px 22px; font-family:' . $t::F_HEAD . '; font-weight:900; font-size:14px; letter-spacing:.5px; text-decoration:none; text-transform:uppercase; }
 		#body_content .woocommerce-Price-amount { color:' . $t::TEXT . '; }
 		#body_content hr { border:0; border-top:1px solid ' . $t::LINE . '; }
 		';
