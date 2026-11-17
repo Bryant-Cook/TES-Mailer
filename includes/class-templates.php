@@ -367,7 +367,8 @@ class Templates {
 	 * The Gmail apps turn plain email addresses, street addresses, dates, and order numbers
 	 * into their own blue links. Inside the blend layers that blue comes out gold. So link them
 	 * first, in the text's own color with no underline: Gmail leaves existing links alone.
-	 * Email addresses become red underlined mailto links, like every text link. Order numbers
+	 * Email addresses and web addresses (even a bare "theepicstorm.com") become red underlined
+	 * links, like every text link. Order numbers
 	 * open My Account > Orders and dates go to the site, both in the text color.
 	 * Every line of an <address> gets linked (to Maps), because Gmail reads the lines as one
 	 * address and links any line left plain (the city and country turned gold).
@@ -381,7 +382,9 @@ class Templates {
 		$month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?';
 		$date  = $month . '\s+\d{1,2},?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{2,4}';
 		$order = '#\d{4,}';
-		$any   = '/(' . $email . '|' . $date . '|' . $order . ')/i';
+		// Web addresses and bare domains ("theepicstorm.com"): Gmail links these in blue too.
+		$web   = '(?:https?:\/\/)?(?:[A-Z0-9\-]+\.)+(?:com|net|org|gg|io|co|tv|me|us|app|shop|store)\b(?:\/[^\s<"]*[^\s<".,!?)])?';
+		$any   = '/(' . $email . '|' . $web . '|' . $date . '|' . $order . ')/i';
 		if ( preg_match( $any, $plain ) ) {
 			$pieces = preg_split( $any, $text, -1, PREG_SPLIT_DELIM_CAPTURE );
 			$out    = '';
@@ -394,6 +397,12 @@ class Templates {
 					// Email addresses are real links, so they get the red text-link style like every other link.
 					// Red stays outside the blend layers (the Gmail undo would turn it cyan).
 					$out .= '<a href="' . esc_attr( 'mailto:' . html_entity_decode( $piece, ENT_QUOTES, 'UTF-8' ) ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . $piece . '</a>';
+					continue;
+				} elseif ( preg_match( '/^' . $web . '$/i', $piece ) ) {
+					// Web addresses are real links too: red and underlined.
+					$url  = html_entity_decode( $piece, ENT_QUOTES, 'UTF-8' );
+					$url  = preg_match( '#^https?://#i', $url ) ? $url : 'https://' . $url;
+					$out .= '<a href="' . esc_url( $url ) . '" class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">' . $piece . '</a>';
 					continue;
 				} elseif ( '#' === $piece[0] ) {
 					$href = function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( 'orders' ) : home_url( '/my-account/orders/' );
