@@ -1295,6 +1295,14 @@ class Templates {
 			$rows   .= self::row( $box, null, '8px 32px 28px' );
 		}
 
+		// The weekly recap is opt-in, so new signups start without it. Offer it here.
+		$tmp     = 'https://prefs.placeholder.invalid/';
+		$weekly  = self::text_pill( 'NEW' ) . self::h2( 'Want every video?', 22 );
+		$weekly .= self::p( 'Turn on the weekly video recap and get every new video from the week in one email, every Saturday morning. It is off until you turn it on.', true, 15 );
+		// button() escapes its URL, which would strip the {{prefs_url}} placeholder, so swap it in after.
+		$weekly .= str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, 'Turn On the Weekly Recap', 'blue' ) );
+		$rows   .= self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:22px 24px;">' . $weekly . '</td></tr></table>', null, '0 32px 28px' );
+
 		$guides = Products::best_sellers( Settings::get( 'guides_category' ), 3 );
 		$rows  .= self::divider();
 		$rows  .= self::product_grid( $guides, 'Where Most Players Start', 'Our best-selling sideboard guides right now.' );
