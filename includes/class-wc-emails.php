@@ -167,6 +167,10 @@ class WC_Emails {
 		#body_content .button, #body_content a.button, #body_content .email-button { display:inline-block; background:' . $t::BLUE . '; color:#ffffff; border-radius:6px; padding:12px 22px; font-family:' . $t::F_HEAD . '; font-weight:900; font-size:14px; letter-spacing:.5px; text-decoration:none; text-transform:uppercase; }
 		#body_content .woocommerce-Price-amount { color:' . $t::TEXT . '; }
 		#body_content hr { border:0; border-top:1px solid ' . $t::LINE . '; }
+		@media only screen and (max-width:620px) {
+			.td { padding:8px 6px !important; font-size:14px !important; }
+			.button, .email-button { padding:10px 10px !important; font-size:12px !important; }
+		}
 		';
 	}
 }

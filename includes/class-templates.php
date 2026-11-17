@@ -261,47 +261,97 @@ class Templates {
 			$html
 		);
 
-		$open  = '<span class="gb-s"><span class="gb-d">';
-		$close = '</span></span>';
-		// Button labels (block links): wrap the text after the optional icon.
-		$html = preg_replace_callback(
-			'/(<a\b[^>]*display:block[^>]*>)(<img[^>]*>)?([^<]+)<\/a>/i',
-			function ( $m ) use ( $open, $close ) {
-				return self::gray_text( $m[1] ) ? $m[1] . $m[2] . $open . $m[3] . $close . '</a>' : $m[0];
-			},
-			$html
-		);
-		// Badges (spans with their own background): wrap the text inside the badge.
-		$html = preg_replace_callback(
-			'/(<span\b[^>]*background[^>]*>)([^<]+)<\/span>/i',
-			function ( $m ) use ( $open, $close ) {
-				return self::gray_text( $m[1] ) ? $m[1] . $open . $m[2] . $close . '</span>' : $m[0];
-			},
-			$html
-		);
-		// Text blocks with no blocks, images, block links, or badges inside.
-		$html = preg_replace_callback(
-			'/(<(p|h1|h2|h3|li|td|th)\b[^>]*>)((?:(?!<\/?(?:table|tr|td|th|p|div|img|h1|h2|h3|ul|ol|li)\b).)*?)(<\/\2>)/is',
-			function ( $m ) use ( $open, $close ) {
-				$inner = $m[3];
-				if ( '' === trim( strip_tags( $inner ) ) || false !== strpos( $inner, 'gb-s' ) || false !== stripos( $inner, 'display:block' ) || ! self::gray_text( $m[1] ) ) {
-					return $m[0];
-				}
-				// Colored text inside (a red word, a blue link) would flip to the wrong color.
-				if ( preg_match_all( '/color:\s*(#[0-9a-f]{3,6})/i', $inner, $cm ) ) {
-					foreach ( $cm[1] as $c ) {
-						if ( ! self::is_gray( self::hex( $c ) ) ) {
-							return $m[0];
-						}
-					}
-				}
-				return $m[1] . $open . $inner . $close . $m[4];
-			},
-			$html
-		);
+		$html = self::wrap_gray_text( $html );
 
 		$html = preg_replace( '/<body\b(?![^>]*class=)/i', '<body class="body"', $html, 1 );
 		return str_replace( '</head>', self::mode_css() . '</head>', $html );
+	}
+
+	/**
+	 * Wrap every gray or white text run in the body in the two Gmail blend layers.
+	 *
+	 * This walks the tags one by one, so it also reaches text that shares a block
+	 * with a link, a badge, or a table (the tier names in the sleeve chart, the review
+	 * credit line, WooCommerce addresses and buttons). The old block-by-block pass
+	 * skipped those blocks, so Gmail's apps showed their text dark on dark.
+	 * Skipped: colored text (the undo would turn red into cyan), links with no inline
+	 * color (they inherit link blue), hidden elements, and text already wrapped.
+	 * Emoji stay outside the layers, because the undo recolors them (a blue fire emoji).
+	 */
+	private static function wrap_gray_text( $html ) {
+		$at = stripos( $html, '<body' );
+		if ( false === $at ) {
+			return $html;
+		}
+		$parts = preg_split( '/(<!--.*?-->|<[^>]+>)/s', substr( $html, $at ), -1, PREG_SPLIT_DELIM_CAPTURE );
+		$void  = array( 'br', 'img', 'hr', 'meta', 'link', 'input', 'wbr', 'col', 'source', 'area' );
+		$rows  = array( 'table', 'thead', 'tbody', 'tfoot', 'tr', 'ul', 'ol' );
+		$stack = array();
+		$out   = '';
+		foreach ( $parts as $part ) {
+			if ( '' === $part ) {
+				continue;
+			}
+			if ( '<' === $part[0] ) {
+				$out .= $part;
+				if ( 0 === strpos( $part, '<!' ) ) {
+					continue;
+				}
+				if ( preg_match( '/^<\/([a-z0-9]+)/i', $part, $m ) ) {
+					$tag = strtolower( $m[1] );
+					for ( $i = count( $stack ) - 1; $i >= 0; $i-- ) {
+						if ( $stack[ $i ]['tag'] === $tag ) {
+							array_splice( $stack, $i );
+							break;
+						}
+					}
+					continue;
+				}
+				if ( ! preg_match( '/^<([a-z0-9]+)/i', $part, $m ) ) {
+					continue;
+				}
+				$tag = strtolower( $m[1] );
+				if ( in_array( $tag, $void, true ) || '/>' === substr( $part, -2 ) ) {
+					continue;
+				}
+				$parent = $stack ? end( $stack ) : array( 'gray' => true, 'skip' => false );
+				$gray   = $parent['gray'];
+				$skip   = $parent['skip'];
+				if ( preg_match( '/[";\s]color:\s*(#[0-9a-f]{3,6})/i', $part, $cm ) ) {
+					$gray = self::is_gray( self::hex( $cm[1] ) );
+				} elseif ( 'a' === $tag ) {
+					$gray = false;
+				}
+				if ( preg_match( '/\bclass="[^"]*\bgb-s\b/', $part ) || preg_match( '/display:\s*none/i', $part ) || in_array( $tag, array( 'style', 'script', 'title' ), true ) ) {
+					$skip = true;
+				}
+				$stack[] = array( 'tag' => $tag, 'gray' => $gray, 'skip' => $skip );
+				continue;
+			}
+			$top   = $stack ? end( $stack ) : null;
+			$plain = trim( html_entity_decode( $part, ENT_QUOTES, 'UTF-8' ), " \t\n\r\0\x0B\u{00A0}" );
+			if ( ! $top || $top['skip'] || ! $top['gray'] || in_array( $top['tag'], $rows, true ) || '' === $plain ) {
+				$out .= $part;
+				continue;
+			}
+			$out .= self::wrap_run( $part );
+		}
+		return substr( $html, 0, $at ) . $out;
+	}
+
+	/** One text run in the blend layers, with any emoji left outside. */
+	private static function wrap_run( $text ) {
+		$open   = '<span class="gb-s"><span class="gb-d">';
+		$close  = '</span></span>';
+		$pieces = preg_split( '/([\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}\x{200D}]+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE );
+		if ( false === $pieces ) {
+			return $open . $text . $close;
+		}
+		$out = '';
+		foreach ( $pieces as $i => $piece ) {
+			$out .= ( 1 === $i % 2 || '' === trim( $piece ) ) ? $piece : $open . $piece . $close;
+		}
+		return $out;
 	}
 
 	/** First #rgb or #rrggbb in a CSS value, as lowercase #rrggbb. */
@@ -320,14 +370,6 @@ class Templates {
 		}
 		$rgb = array( hexdec( substr( $hex, 1, 2 ) ), hexdec( substr( $hex, 3, 2 ) ), hexdec( substr( $hex, 5, 2 ) ) );
 		return max( $rgb ) - min( $rgb ) <= 12;
-	}
-
-	/** True if an opening tag's own text color is gray or white, or not set (it inherits body text). */
-	private static function gray_text( $tag ) {
-		if ( ! preg_match( '/[";\s]color:\s*(#[0-9a-f]{3,6})/i', $tag, $cm ) ) {
-			return true;
-		}
-		return self::is_gray( self::hex( $cm[1] ) );
 	}
 
 	/** Light-mode CSS and the Gmail blend layers, each in its own block so Gmail drops only what it cannot read. */
@@ -375,6 +417,9 @@ class Templates {
 				.gimg{width:200px!important;height:200px!important;}
 				.hide-sm{display:none!important;}
 				.eb-dot{display:none!important;}
+				.card1{padding:18px 18px 0!important;box-sizing:border-box!important;}
+				.card2{padding:16px 18px 18px!important;box-sizing:border-box!important;}
+				.star{font-size:26px!important;line-height:32px!important;padding:0 2px!important;}
 			}
 		</style>';
 		// Apple Mail data-detector links: own block, because Gmail drops any block with selectors it does not support.
@@ -405,7 +450,7 @@ class Templates {
 		// so the white-text logo stays readable. Light-mode CSS removes it and swaps the logo.
 		$out  = '<tr><td align="center" class="tes-head" background="' . $black . '" bgcolor="' . self::HEAD_BG . '" style="background-color:' . self::HEAD_BG . ';background-image:url(' . $black . ');padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
 		$out .= '<a href="' . $home . '" style="text-decoration:none;"><img class="logo-dm" src="' . $dark . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a>';
-		$out .= '<!--[if !mso]><!--><div class="logo-lm" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
+		$out .= '<!--[if !mso]><!--><div class="logo-lm -emogrifier-keep" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
 		if ( $eyebrow ) {
 			// "Coming up on the channel · November 16": each part stays on one line, so on phones
 			// the date wraps as a unit, and the dot hides there (.eb-dot in the mobile styles).
@@ -510,7 +555,7 @@ class Templates {
 	public static function rank_pill( $rank ) {
 		$text = 1 === $rank ? '#1 MOST WATCHED' : '#' . $rank;
 		// Dark-mode grey from the site ($quaternary_color_extra_dark_theme), so it does not look like a button.
-		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:#333333;border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:2px;color:' . self::HEAD . ';">' . self::e( $text ) . '</td></tr></table>';
+		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:#333333;border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:2px;color:#ffffff;">' . self::e( $text ) . '</td></tr></table>';
 	}
 
 	public static function guide_button( $v ) {
@@ -582,6 +627,7 @@ class Templates {
 		if ( $text ) {
 			$head .= self::p( $text, true, 15 );
 		}
+		$head = $head ? '<div style="text-align:center;">' . $head . '</div>' : '';
 		return self::row( $head . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>' . $cells . '</tr></table>' );
 	}
 
@@ -600,8 +646,8 @@ class Templates {
 		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:' . self::HEAD . ';">' . self::e( $c['price'] ) . '</p>';
 		$text .= self::button( $c['url'], $button, 'blue' );
 		$table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr>'
-			. '<td class="col" width="45%" valign="middle" style="padding:18px 9px 18px 18px;">' . self::img( $c['image'], $c['name'], 230, $c['url'] ) . '</td>'
-			. '<td class="col" width="55%" valign="middle" style="padding:18px 18px 18px 9px;">' . $text . '</td>'
+			. '<td class="col card1" width="45%" valign="middle" style="padding:18px 9px 18px 18px;">' . self::img( $c['image'], $c['name'], 230, $c['url'] ) . '</td>'
+			. '<td class="col card2" width="55%" valign="middle" style="padding:18px 18px 18px 9px;">' . $text . '</td>'
 			. '</tr></table>';
 		return self::row( $table );
 	}
@@ -1092,7 +1138,7 @@ class Templates {
 	private static function star_links( $order, $product_id ) {
 		$out = '';
 		for ( $i = 1; $i <= 5; $i++ ) {
-			$out .= '<a href="' . esc_url( Reviews::review_url( $order, $product_id, $i ) ) . '" style="display:inline-block;padding:0 3px;font-size:34px;line-height:40px;color:' . self::GOLD . ';text-decoration:none;" aria-label="Rate ' . $i . ' out of 5 stars">★</a>';
+			$out .= '<a href="' . esc_url( Reviews::review_url( $order, $product_id, $i ) ) . '" class="star" style="display:inline-block;padding:0 3px;font-size:34px;line-height:40px;color:' . self::GOLD . ';text-decoration:none;" aria-label="Rate ' . $i . ' out of 5 stars">★</a>';
 		}
 		return $out;
 	}
@@ -1260,8 +1306,8 @@ class Templates {
 				$right_col .= self::button( $card['url'], 'Get the Updated Guide', 'blue', false, true );
 
 				$list_html .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 16px;"><tr>'
-					. '<td class="col" width="38%" valign="middle" style="padding:18px 9px 18px 18px;">' . ( $card['image'] ? self::img( $card['image'], $card['name'], 180, $card['url'] ) : '' ) . '</td>'
-					. '<td class="col" width="62%" valign="middle" style="padding:18px 18px 18px 9px;">' . $right_col . '</td>'
+					. '<td class="col card1" width="38%" valign="middle" style="padding:18px 9px 18px 18px;">' . ( $card['image'] ? self::img( $card['image'], $card['name'], 180, $card['url'] ) : '' ) . '</td>'
+					. '<td class="col card2" width="62%" valign="middle" style="padding:18px 18px 18px 9px;">' . $right_col . '</td>'
 					. '</tr></table>';
 			}
 			$rows     .= self::row( $list_html, null, '8px 32px 16px' );
