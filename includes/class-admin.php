@@ -188,6 +188,16 @@ class Admin {
 	 * Campaigns
 	 * ------------------------------------------------------------------ */
 
+	/** "Off: Sales and deals, Checkout reminders" under a subscriber's status badge. */
+	private static function optouts_note( $r ) {
+		$off = Subscribers::optouts( $r );
+		if ( ! $off || 'unsubscribed' === $r->status ) {
+			return '';
+		}
+		$labels = array_map( static fn( $k ) => Subscribers::TOPICS[ $k ]['label'], $off );
+		return '<br><small>Off: ' . esc_html( implode( ', ', $labels ) ) . '</small>';
+	}
+
 	private static function type_label( $type ) {
 		$labels = array(
 			'newsletter'     => 'Newsletter',
@@ -994,7 +1004,7 @@ class Admin {
 
 		echo '<table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Source</th><th>Joined</th><th>Last email</th><th>Actions</th></tr></thead><tbody>';
 		foreach ( $res['rows'] as $r ) {
-			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( trim( $r->first_name . ' ' . $r->last_name ) ) . '</td><td>' . self::status_badge( $r->status ) . '</td><td>' . esc_html( $r->source ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->created_at, 'M j, Y' ) ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->last_sent_at, 'M j, Y' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( trim( $r->first_name . ' ' . $r->last_name ) ) . '</td><td>' . self::status_badge( $r->status ) . self::optouts_note( $r ) . '</td><td>' . esc_html( $r->source ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->created_at, 'M j, Y' ) ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->last_sent_at, 'M j, Y' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<form method="post" action="' . self::post_url( 'sub_action' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
 			self::hidden( 'sub_action' );
 			echo '<input type="hidden" name="id" value="' . (int) $r->id . '">';

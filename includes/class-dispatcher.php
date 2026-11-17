@@ -46,7 +46,7 @@ class Dispatcher {
 			return self::skip( 'campaign not sending' );
 		}
 		$sub = Subscribers::get( $row->subscriber_id );
-		if ( ! $sub || 'subscribed' !== $sub->status ) {
+		if ( ! Subscribers::wants( $sub, Subscribers::topic_for( $c->type ) ) ) {
 			return self::skip( 'not subscribed' );
 		}
 		return Mailer::send(
@@ -91,7 +91,7 @@ class Dispatcher {
 			return self::skip( 'already ordered' );
 		}
 		$sub = Subscribers::ensure_contact( $cart->email, $cart->first_name, '', $cart->user_id );
-		if ( ! $sub || in_array( $sub->status, array( 'unsubscribed', 'cleaned' ), true ) ) {
+		if ( ! Subscribers::wants( $sub, 'carts' ) ) {
 			return self::skip( 'opted out' );
 		}
 		$step    = max( 1, min( 2, (int) ( $payload['step'] ?? 1 ) ) );
@@ -110,7 +110,7 @@ class Dispatcher {
 			return self::skip( 'order not complete' );
 		}
 		$sub = Subscribers::ensure_contact( $order->get_billing_email(), $order->get_billing_first_name(), $order->get_billing_last_name(), $order->get_customer_id() );
-		if ( ! $sub || in_array( $sub->status, array( 'unsubscribed', 'cleaned' ), true ) ) {
+		if ( ! Subscribers::wants( $sub, 'reviews' ) ) {
 			return self::skip( 'opted out' );
 		}
 		$items = Reviews::unreviewed_items( $order );
@@ -130,7 +130,7 @@ class Dispatcher {
 			return self::skip( 'disabled' );
 		}
 		$sub = $row->subscriber_id ? Subscribers::get( $row->subscriber_id ) : Subscribers::get_by_email( $row->email );
-		if ( ! $sub || 'subscribed' !== $sub->status ) {
+		if ( ! Subscribers::wants( $sub, 'deals' ) ) {
 			return self::skip( 'not subscribed' );
 		}
 		if ( class_exists( 'WooCommerce' ) && Coupons::is_past_customer( $sub->email ) ) {
@@ -154,7 +154,7 @@ class Dispatcher {
 			return self::skip( 'disabled' );
 		}
 		$sub = $row->subscriber_id ? Subscribers::get( $row->subscriber_id ) : Subscribers::get_by_email( $row->email );
-		if ( ! $sub || in_array( $sub->status, array( 'unsubscribed', 'cleaned' ), true ) ) {
+		if ( ! Subscribers::wants( $sub, 'guide_updates' ) ) {
 			return self::skip( 'opted out' );
 		}
 		$raw_guides = Automations::normalize_guide_list( $payload );

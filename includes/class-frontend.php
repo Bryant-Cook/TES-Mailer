@@ -169,8 +169,15 @@ class Frontend {
 		<?php
 	}
 
-	/** Render content inside the theme's normal page chrome, then exit. */
-	public static function render_page( $title, $inner_html ) {
+	/**
+	 * Render content inside the theme's normal page chrome, then exit.
+	 *
+	 * @param string $title      Page title (h1 and browser tab).
+	 * @param string $inner_html Escaped page body.
+	 * @param string $layout     "card" = centered box (review page). "sidebar" = the theme's
+	 *                           page layout with the sidebar on the right (like page-templates/recording-queue.php).
+	 */
+	public static function render_page( $title, $inner_html, $layout = 'card' ) {
 		add_filter(
 			'pre_get_document_title',
 			static function () use ( $title ) {
@@ -185,12 +192,46 @@ class Frontend {
 		if ( locate_template( 'inc/headercontent.php' ) ) {
 			get_template_part( 'inc/headercontent' );
 		}
-		echo '<main id="content-section" class="tes-mailer-page mt-0 mb-5" tabindex="-1">';
-		echo '<div class="container"><div class="row justify-content-center"><div class="col-12 col-md-10 col-lg-7">';
-		echo '<section class="tes-mailer-card">' . $inner_html . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		echo '</div></div></div></main>';
+		if ( 'sidebar' === $layout ) {
+			self::render_sidebar_layout( $title, $inner_html );
+		} else {
+			echo '<main id="content-section" class="tes-mailer-page mt-0 mb-5" tabindex="-1">';
+			echo '<div class="container"><div class="row justify-content-center"><div class="col-12 col-md-10 col-lg-7">';
+			echo '<section class="tes-mailer-card">' . $inner_html . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '</div></div></div></main>';
+		}
 		get_footer();
 		exit;
+	}
+
+	/** Theme page layout: red banner, content column with breadcrumbs and h1, sidebar column. */
+	private static function render_sidebar_layout( $title, $inner_html ) {
+		?>
+		<main id="content-section" class="tes-mailer-page tes-mailer-page--sidebar mt-0 mb-2 mb-xl-5" tabindex="-1">
+			<div class="container-fluid">
+				<div id="secondary-color-banner" class="row d-none d-lg-flex align-items-start justify-content-center position-relative bg-color-primary-1 mb-2">
+					<div class="col-xxl-7"><br/></div>
+					<div class="col-xxl-4"></div>
+				</div>
+				<div class="row d-flex align-items-start justify-content-center position-relative mx-0">
+					<article id="top" class="col-xxl-7" aria-labelledby="tes-mailer-page-title">
+						<nav aria-label="Breadcrumb" class="text-uppercase">
+							<strong><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Home</a> <span aria-hidden="true">&rsaquo;</span> <span aria-current="page"><?php echo esc_html( $title ); ?></span></strong>
+						</nav>
+						<h1 id="tes-mailer-page-title" class="entry-title font-title-stack color-primary-1 text-uppercase mb-0"><?php echo esc_html( $title ); ?></h1>
+						<div class="entry-content">
+							<?php echo $inner_html; // phpcs:ignore WordPress.Security.EscapeOutput ?>
+						</div>
+					</article>
+					<aside class="col-xxl-4 h-100 d-flex position-relative justify-content-center" aria-label="Sidebar">
+						<div class="w-100 sidebar-standalone">
+							<?php get_sidebar( '' ); ?>
+						</div>
+					</aside>
+				</div>
+			</div>
+		</main>
+		<?php
 	}
 
 	/* ------------------------------------------------------------------
@@ -207,43 +248,85 @@ class Frontend {
 
 		if ( $sub && 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_tes_prefs'] ?? '' ) ), 'tes_prefs_' . $sub->id ) ) {
 			$action = sanitize_key( $_POST['tes_action'] ?? '' );
+			$reason = sanitize_text_field( wp_unslash( $_POST['reason'] ?? '' ) );
 			if ( 'unsubscribe' === $action ) {
-				Subscribers::unsubscribe( $sub, sanitize_text_field( wp_unslash( $_POST['reason'] ?? '' ) ) );
-				$notice = 'You are unsubscribed. You will not get any more marketing emails from us.';
-			} elseif ( 'subscribe' === $action ) {
-				Subscribers::subscribe( $sub->email, array( 'welcome' => false ) );
-				$notice = 'You are subscribed again. Welcome back!';
+				Subscribers::save_prefs( $sub, array(), $reason );
+				$notice = 'You are unsubscribed from all emails. You can turn any of them back on below.';
+			} elseif ( 'save' === $action ) {
+				$on = array_map( 'sanitize_key', (array) wp_unslash( $_POST['topics'] ?? array() ) );
+				Subscribers::save_prefs( $sub, $on, $reason );
+				$notice = $on ? 'Your email preferences are saved.' : 'You turned off every email, so you are unsubscribed from all emails.';
 			}
 			$sub = Subscribers::get( $sub->id );
 		}
 
-		Frontend::render_page( 'Email Preferences', self::prefs_html( $sub, $notice ) );
+		Frontend::render_page( 'Email Preferences', self::prefs_html( $sub, $notice ), 'sidebar' );
 	}
 
 	private static function prefs_html( $sub, $notice ) {
 		if ( ! $sub ) {
-			return '<h1 class="tes-mailer-title font-header-stack color-primary-1">Link not valid</h1><p>This link is broken or expired. Use the link at the bottom of any recent email from us.</p>';
+			return '<p class="mt-3">This link is broken or expired. Use the "Email preferences" link at the bottom of any recent email from us.</p>';
 		}
-		$subscribed = 'subscribed' === $sub->status;
 		$want_unsub = ( $_GET['do'] ?? '' ) === 'unsubscribe'; // phpcs:ignore WordPress.Security.NonceVerification
+		$any_on     = false;
+		foreach ( array_keys( Subscribers::TOPICS ) as $key ) {
+			$any_on = $any_on || Subscribers::wants( $sub, $key );
+		}
 
-		$out  = '<h1 class="tes-mailer-title font-header-stack color-primary-1">Email Preferences</h1>';
-		$out .= '<p>Email: <strong>' . esc_html( $sub->email ) . '</strong></p>';
+		$out = '<p class="tes-mailer-prefs-intro mt-3">Choose the emails you want from The EPIC Storm. Check a box to get that email. Uncheck a box to stop it.</p>';
+		$out .= '<p>Your email address: <strong>' . esc_html( $sub->email ) . '</strong></p>';
 		if ( $notice ) {
 			$out .= '<p class="tes-mailer-notice" role="status">' . esc_html( $notice ) . '</p>';
+		} elseif ( ! $any_on ) {
+			$out .= '<p class="tes-mailer-notice">You are unsubscribed from all emails. Check the emails you want, then select Save Preferences.</p>';
+		} elseif ( $want_unsub ) {
+			$out .= '<p class="tes-mailer-notice">Sorry to see you go! To stop every email, use Unsubscribe from All below. To get fewer emails, uncheck only the ones you do not want and select Save Preferences.</p>';
 		}
-		$out .= '<p>Status: <strong>' . ( $subscribed ? 'Subscribed to the monthly newsletter' : 'Not subscribed' ) . '</strong></p>';
-		$out .= '<form method="post" class="tes-mailer-prefs-form">';
-		$out .= wp_nonce_field( 'tes_prefs_' . $sub->id, '_tes_prefs', false, false );
-		if ( $subscribed ) {
-			$out .= '<p>' . ( $want_unsub ? 'Sorry to see you go! Confirm below and you will not get any more marketing emails.' : 'You get one newsletter a month with the top videos, new sideboard guides, and the occasional deal.' ) . '</p>';
-			$out .= '<label for="tes-unsub-reason" class="tes-mailer-label">Why are you leaving? (optional)</label>';
-			$out .= '<select id="tes-unsub-reason" name="reason" class="tes-mailer-input"><option value="">Choose a reason</option><option>Too many emails</option><option>Not interested anymore</option><option>I never signed up</option><option>Other</option></select>';
-			$out .= '<button type="submit" name="tes_action" value="unsubscribe" class="btn tes-mailer-btn bg-color-primary-1 color-white font-header-stack text-uppercase mt-3">Unsubscribe</button>';
-		} else {
-			$out .= '<button type="submit" name="tes_action" value="subscribe" class="btn tes-mailer-btn bg-color-tertiary-1 color-white font-header-stack text-uppercase">Subscribe to the Newsletter</button>';
+
+		$nonce = wp_nonce_field( 'tes_prefs_' . $sub->id, '_tes_prefs', false, false );
+
+		// Unsubscribe-all form. People who came from an email's "Unsubscribe" link see it first.
+		$unsub = '';
+		if ( $any_on ) {
+			$unsub .= '<section class="tes-mailer-prefs-unsub" aria-labelledby="tes-prefs-unsub-title">';
+			$unsub .= '<h2 id="tes-prefs-unsub-title" class="font-title-stack color-primary-1 text-uppercase">Unsubscribe from All</h2>';
+			$unsub .= '<p class="color-secondary-1">This stops every email on this page. Order receipts still arrive.</p>';
+			$unsub .= '<form method="post" class="tes-mailer-prefs-form">' . $nonce;
+			$unsub .= '<label for="tes-unsub-reason" class="tes-mailer-label">Why are you leaving? (optional)</label>';
+			$unsub .= '<select id="tes-unsub-reason" name="reason" class="tes-mailer-input"><option value="">Choose a reason</option><option>Too many emails</option><option>Not interested anymore</option><option>I never signed up</option><option>Other</option></select>';
+			$unsub .= '<button type="submit" name="tes_action" value="unsubscribe" class="btn tes-mailer-btn bg-color-primary-1 color-white font-header-stack text-uppercase mt-3">Unsubscribe from All</button>';
+			$unsub .= '</form></section>';
 		}
-		$out .= '</form>';
-		return $out;
+
+		// Topic checkboxes, one group per fieldset.
+		$groups = array(
+			'news'   => array( 'News from The EPIC Storm', '' ),
+			'orders' => array( 'About Your Orders', 'Order receipts, download links, and account emails always arrive. You need them for your order.' ),
+		);
+		$form  = '<form method="post" class="tes-mailer-prefs-form tes-mailer-prefs" data-tes-prefs>' . $nonce;
+		$form .= '<p class="tes-mailer-prefs-all" data-tes-prefs-all-wrap hidden><input type="checkbox" id="tes-prefs-all" class="tes-mailer-check" data-tes-prefs-all> <label for="tes-prefs-all" class="tes-mailer-pref-label">All emails</label></p>';
+		foreach ( $groups as $group => $g ) {
+			$form .= '<fieldset class="tes-mailer-prefs-group"><legend><h2 class="font-title-stack color-primary-1 text-uppercase mb-0">' . esc_html( $g[0] ) . '</h2></legend>';
+			if ( $g[1] ) {
+				$form .= '<p class="tes-mailer-pref-desc color-secondary-1">' . esc_html( $g[1] ) . '</p>';
+			}
+			$form .= '<ul class="tes-mailer-pref-list">';
+			foreach ( Subscribers::TOPICS as $key => $t ) {
+				if ( $group !== $t['group'] ) {
+					continue;
+				}
+				$id    = 'tes-pref-' . str_replace( '_', '-', $key );
+				$form .= '<li class="tes-mailer-pref">';
+				$form .= '<input type="checkbox" class="tes-mailer-check" id="' . esc_attr( $id ) . '" name="topics[]" value="' . esc_attr( $key ) . '" aria-describedby="' . esc_attr( $id ) . '-desc"' . checked( Subscribers::wants( $sub, $key ), true, false ) . '>';
+				$form .= '<span class="tes-mailer-pref-text"><label for="' . esc_attr( $id ) . '" class="tes-mailer-pref-label">' . esc_html( $t['label'] ) . '</label>';
+				$form .= '<span id="' . esc_attr( $id ) . '-desc" class="tes-mailer-pref-desc d-block color-secondary-1">' . esc_html( $t['desc'] ) . '</span></span>';
+				$form .= '</li>';
+			}
+			$form .= '</ul></fieldset>';
+		}
+		$form .= '<button type="submit" name="tes_action" value="save" class="btn tes-mailer-btn bg-color-tertiary-1 color-white font-header-stack text-uppercase">Save Preferences</button>';
+		$form .= '</form>';
+
+		return $out . ( $want_unsub ? $unsub . $form : $form . $unsub );
 	}
 }

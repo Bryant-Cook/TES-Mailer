@@ -11,6 +11,120 @@ class Subscribers {
 
 	const STATUSES = array( 'subscribed', 'unsubscribed', 'cleaned', 'nonsubscribed' );
 
+	/**
+	 * Email topics a person can turn on or off on the preferences page.
+	 *
+	 * group "news" topics need status "subscribed" (marketing opt-in).
+	 * group "orders" topics also reach buyers who never opted in ("nonsubscribed").
+	 * campaigns = campaign types in the topic. kinds = queue kinds in the topic.
+	 * The welcome email is not a topic: it goes out once, right after signup.
+	 */
+	const TOPICS = array(
+		'newsletter'    => array(
+			'group'     => 'news',
+			'label'     => 'Monthly newsletter',
+			'desc'      => 'The top videos of the month, best-selling sideboard guides, and a featured deal. It arrives on the 1st of each month. In December, you also get the Year in Storm recap.',
+			'campaigns' => array( 'newsletter', 'year_in_review' ),
+			'kinds'     => array(),
+		),
+		'channel'       => array(
+			'group'     => 'news',
+			'label'     => 'Coming up on the channel',
+			'desc'      => 'The decks I plan to record next, plus the newest videos.',
+			'campaigns' => array( 'recording' ),
+			'kinds'     => array(),
+		),
+		'guides'        => array(
+			'group'     => 'news',
+			'label'     => 'New sideboard guides',
+			'desc'      => 'One email when a new sideboard guide comes out.',
+			'campaigns' => array( 'announcement' ),
+			'kinds'     => array(),
+		),
+		'deals'         => array(
+			'group'     => 'news',
+			'label'     => 'Sales and deals',
+			'desc'      => 'Store sales such as Black Friday, sleeve deals, and a reminder before your welcome code expires.',
+			'campaigns' => array( 'sale', 'sleeves' ),
+			'kinds'     => array( 'coupon_reminder' ),
+		),
+		'guide_updates' => array(
+			'group'     => 'orders',
+			'label'     => 'Updates to guides you bought',
+			'desc'      => 'An email when a sideboard guide you own gets a new version.',
+			'campaigns' => array(),
+			'kinds'     => array( 'guide_update' ),
+		),
+		'reviews'       => array(
+			'group'     => 'orders',
+			'label'     => 'Review requests',
+			'desc'      => 'One email a week after an order that asks you to rate what you bought.',
+			'campaigns' => array(),
+			'kinds'     => array( 'post_purchase' ),
+		),
+		'carts'         => array(
+			'group'     => 'orders',
+			'label'     => 'Checkout reminders',
+			'desc'      => 'Up to two reminders if you start a checkout and do not finish it.',
+			'campaigns' => array(),
+			'kinds'     => array( 'abandoned' ),
+		),
+	);
+
+	/** Topic key for a campaign type or a queue kind. Empty string when none matches. */
+	public static function topic_for( $campaign_type = '', $kind = '' ) {
+		foreach ( self::TOPICS as $key => $t ) {
+			if ( ( $campaign_type && in_array( $campaign_type, $t['campaigns'], true ) ) || ( $kind && in_array( $kind, $t['kinds'], true ) ) ) {
+				return $key;
+			}
+		}
+		return '';
+	}
+
+	/** Topic keys this person turned off. */
+	public static function optouts( $sub ) {
+		$list = array_filter( explode( ',', (string) ( $sub->optouts ?? '' ) ) );
+		return array_values( array_intersect( $list, array_keys( self::TOPICS ) ) );
+	}
+
+	/** True when this person should get emails in a topic. Unknown topics follow the status alone. */
+	public static function wants( $sub, $topic ) {
+		if ( ! $sub ) {
+			return false;
+		}
+		$group   = self::TOPICS[ $topic ]['group'] ?? 'news';
+		$allowed = 'orders' === $group ? array( 'subscribed', 'nonsubscribed' ) : array( 'subscribed' );
+		if ( ! in_array( $sub->status, $allowed, true ) ) {
+			return false;
+		}
+		return ! in_array( $topic, self::optouts( $sub ), true );
+	}
+
+	/**
+	 * Save the preferences page. $on = topic keys the person checked.
+	 * No topics: unsubscribe from everything. Any "news" topic: subscribed.
+	 * Only "orders" topics: nonsubscribed (order emails only).
+	 */
+	public static function save_prefs( $sub, array $on, $reason = '' ) {
+		$on = array_values( array_intersect( $on, array_keys( self::TOPICS ) ) );
+		if ( ! $on ) {
+			self::update( $sub->id, array( 'optouts' => '' ) );
+			return self::unsubscribe( $sub, $reason );
+		}
+		$news   = array_filter( $on, static fn( $k ) => 'news' === self::TOPICS[ $k ]['group'] );
+		$fields = array(
+			'optouts' => implode( ',', array_diff( array_keys( self::TOPICS ), $on ) ),
+			'status'  => $news ? 'subscribed' : 'nonsubscribed',
+		);
+		if ( $sub->status !== $fields['status'] ) {
+			$fields['unsubscribed_at'] = null;
+			$fields['bounces']         = 0;
+		}
+		self::update( $sub->id, $fields );
+		do_action( 'tes_mailer_prefs_saved', $sub, $on );
+		return true;
+	}
+
 	public static function normalize( $email ) {
 		$email = strtolower( trim( (string) $email ) );
 		return is_email( $email ) ? $email : '';
@@ -100,6 +214,8 @@ class Subscribers {
 				'unsubscribed_at' => null,
 				'bounces'         => 0,
 				'source'          => $sub->source ? $sub->source : sanitize_key( $args['source'] ?? '' ),
+				// They asked to join, so turn every news topic back on. Order topics they turned off stay off.
+				'optouts'         => implode( ',', array_filter( self::optouts( $sub ), static fn( $k ) => 'orders' === self::TOPICS[ $k ]['group'] ) ),
 			);
 			if ( ! empty( $args['first_name'] ) && ! $sub->first_name ) {
 				$fields['first_name'] = sanitize_text_field( $args['first_name'] );

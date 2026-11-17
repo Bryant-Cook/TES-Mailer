@@ -272,8 +272,33 @@
 		});
 	}
 
+	/* Email preferences page: "All emails" checkbox checks or clears every topic.
+	   It stays hidden without JS, because the server reads only the topic boxes. */
+	function setupPrefs() {
+		document.querySelectorAll('form[data-tes-prefs]').forEach(function (form) {
+			var all = form.querySelector('[data-tes-prefs-all]');
+			var wrap = form.querySelector('[data-tes-prefs-all-wrap]');
+			var boxes = Array.prototype.slice.call(form.querySelectorAll('input[name="topics[]"]'));
+			if (!all || !wrap || !boxes.length) { return; }
+
+			function sync() {
+				var on = boxes.filter(function (b) { return b.checked; }).length;
+				all.checked = on === boxes.length;
+				all.indeterminate = on > 0 && on < boxes.length;
+			}
+			all.addEventListener('change', function () {
+				boxes.forEach(function (b) { b.checked = all.checked; });
+				sync();
+			});
+			boxes.forEach(function (b) { b.addEventListener('change', sync); });
+			sync();
+			wrap.hidden = false;
+		});
+	}
+
 	function init() {
 		document.querySelectorAll('form[data-tes-mailer]').forEach(setupForm);
+		setupPrefs();
 		setupPopup();
 		setupCapture();
 		setupQueue();

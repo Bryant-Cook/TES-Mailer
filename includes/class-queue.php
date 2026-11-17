@@ -120,16 +120,22 @@ class Queue {
 		return (bool) $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL
 	}
 
-	/** Queue a campaign for every subscribed contact in one query. Returns the row count. */
+	/**
+	 * Queue a campaign for every subscribed contact in one query. Returns the row count.
+	 * Contacts who turned off the campaign's topic on the preferences page are left out.
+	 */
 	public static function enqueue_campaign( $campaign_id ) {
 		global $wpdb;
-		$now = DB::now();
-		$sql = $wpdb->prepare(
+		$now   = DB::now();
+		$c     = Campaigns::get( $campaign_id );
+		$topic = $c ? Subscribers::topic_for( $c->type ) : '';
+		$sql   = $wpdb->prepare(
 			'INSERT IGNORE INTO ' . DB::table( 'queue' ) . " (kind, ref_id, subscriber_id, email, priority, payload, status, send_after, created_at)
-			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed'",
+			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND FIND_IN_SET(%s, optouts) = 0",
 			$campaign_id,
 			$now,
-			$now
+			$now,
+			$topic
 		);
 		$wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL
 		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . DB::table( 'queue' ) . " WHERE kind = 'campaign' AND ref_id = %d", $campaign_id ) );
