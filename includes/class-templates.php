@@ -90,6 +90,9 @@ class Templates {
 				// {{email}} is filled after color_modes() runs, so it cannot be pre-linked there.
 				// Left as plain text, Gmail links it in its own blue. Every text link is red, so link it here.
 				'{{email}}'      => $email ? self::red_link( 'mailto:' . $email, $email ) : '',
+				// The address as a red link to the person's preferences page. The Gmail app paints
+				// mailto links blue, but it keeps the color of normal web links.
+				'{{email_prefs}}' => $email ? self::red_link( Subscribers::prefs_url( $sub ), $email ) : '',
 				'{{email_raw}}'  => esc_html( $email ),
 			)
 		);
@@ -105,13 +108,13 @@ class Templates {
 
 	/**
 	 * Escaped link text in red spans. Phone mail apps (Gmail, iOS Mail) detect email addresses
-	 * even inside our own link and paint them blue. Splitting the address at "@" into two
-	 * colored spans stops the detection, and the spans keep the red if an app resets the link.
+	 * even inside our own link and paint them blue. A zero-width non-joiner after "@" (invisible)
+	 * means the text no longer reads as an address, and the spans keep the red if an app resets the link.
 	 */
 	private static function red_text( $escaped ) {
 		$span  = '<span class="mc-' . substr( self::RED_TXT, 1 ) . '" style="color:' . self::RED_TXT . ';text-decoration:underline;">';
 		$parts = explode( '@', $escaped, 2 );
-		return 2 === count( $parts ) ? $span . $parts[0] . '</span>' . $span . '@' . $parts[1] . '</span>' : $span . $escaped . '</span>';
+		return 2 === count( $parts ) ? $span . $parts[0] . '</span>' . $span . '@&zwnj;' . $parts[1] . '</span>' : $span . $escaped . '</span>';
 	}
 
 	/** Subject lines: "{first_name}" is dropped cleanly when unknown. */
@@ -1219,7 +1222,7 @@ class Templates {
 		// button() escapes its URL, which would strip the {{prefs_url}} placeholder, so swap it in after.
 		$tmp    = 'https://prefs.placeholder.invalid/';
 		$inner .= '<p style="margin:8px 0 20px;">' . str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, 'Choose My Emails', 'red' ) ) . '</p>';
-		$inner .= self::p( 'You asked for this link on theepicstorm.com for {{email}}. The link is private to you, so please do not forward this email.', true, 14 );
+		$inner .= self::p( 'You asked for this link on theepicstorm.com for {{email_prefs}}. The link is private to you, so please do not forward this email.', true, 14 );
 		return self::layout(
 			self::row( $inner, null, '32px 32px 28px' ),
 			array(
