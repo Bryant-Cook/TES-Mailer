@@ -438,7 +438,9 @@ class Templates {
 	private static function wrap_run( $text ) {
 		$open   = '<span class="gb-s"><span class="gb-d">';
 		$close  = '</span></span>';
-		$pieces = preg_split( '/([\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}\x{200D}]+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE );
+		// Emoji and link placeholders ({{email}}, {{email_prefs}}) stay outside the layers. The
+		// placeholders become red links after this runs, and inside the layers red turns blue in Gmail.
+		$pieces = preg_split( '/([\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}\x{200D}]+|\{\{email(?:_prefs)?\}\})/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE );
 		if ( false === $pieces ) {
 			return $open . $text . $close;
 		}
