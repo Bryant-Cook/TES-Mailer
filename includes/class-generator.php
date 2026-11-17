@@ -529,7 +529,7 @@ class Generator {
 				'type'      => 'invite',
 				'period'    => wp_date( 'Y-m-d' ),
 				'status'    => 'draft',
-				'subject'   => 'More Storm is coming to your inbox ⚡ Choose your emails',
+				'subject'   => 'More Storm is coming to your inbox — choose your emails ⛈️',
 				'preheader' => 'A new weekly video recap is here. Pick the emails you want, or unsubscribe.',
 				'data'      => array(
 					'eyebrow'  => 'THE EPIC STORM · EMAIL PREFERENCES',
