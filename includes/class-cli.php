@@ -42,6 +42,9 @@ class CLI {
 	 * [--sleeves]
 	 * : Build the four quarterly Sleeve Report drafts for a year (--period=YYYY, default next year).
 	 *
+	 * [--invite]
+	 * : Create the one-time "choose your emails" invite draft for every subscriber.
+	 *
 	 * [--weekly]
 	 * : Build the weekly video recap (--period=YYYY-MM-DD send date, default the next one).
 	 *
@@ -49,6 +52,12 @@ class CLI {
 	 * : Rebuild the draft even if one exists.
 	 */
 	public function generate( $args, $assoc ) {
+		if ( isset( $assoc['invite'] ) ) {
+			$id = Generator::create_invite_draft();
+			$c  = Campaigns::get( $id );
+			\WP_CLI::success( sprintf( 'Invite Campaign %d (%s): %s', $id, $c->status, $c->subject ) );
+			return;
+		}
 		if ( isset( $assoc['weekly'] ) ) {
 			$date = $assoc['period'] ?? Generator::next_weekly_date();
 			$res  = Generator::generate_weekly( $date, isset( $assoc['force'] ) );

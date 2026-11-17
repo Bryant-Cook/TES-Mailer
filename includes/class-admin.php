@@ -216,6 +216,7 @@ class Admin {
 			'sleeves'        => 'Sleeve Report',
 			'recording'      => 'Coming Up on the Channel',
 			'weekly'         => 'Weekly Video Recap',
+			'invite'         => 'Email Preferences Invite',
 			'announcement'   => 'Announcement',
 		);
 		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
@@ -452,12 +453,18 @@ class Admin {
 			self::field( 'Button URL', 'd[button_url]', $d['button_url'] ?? Coupons::shop_url(), 'url' );
 			self::field( 'Extra body text (optional)', 'd[body]', $d['body'] ?? '', 'textarea' );
 		} else {
-			self::field( 'Body', 'd[body]', $d['body'] ?? '', 'textarea' );
-			self::product_select( 'Featured product', 'd[product_id]', $d['product_id'] ?? 0 );
-			self::field( 'Button label', 'd[button]', $d['button'] ?? 'Get It Now' );
+			if ( 'invite' === $c->type ) {
+				echo '<p class="description">Separate the intro paragraphs with a blank line. The list of email types comes from the preferences page topics.</p>';
+				self::field( 'Note below the list', 'd[body]', $d['body'] ?? '', 'textarea' );
+				self::field( 'Button label', 'd[button]', $d['button'] ?? 'Choose My Emails' );
+			} else {
+				self::field( 'Body', 'd[body]', $d['body'] ?? '', 'textarea' );
+				self::product_select( 'Featured product', 'd[product_id]', $d['product_id'] ?? 0 );
+				self::field( 'Button label', 'd[button]', $d['button'] ?? 'Get It Now' );
+			}
 		}
 
-		$no_guides = in_array( $c->type, array( 'sleeves', 'recording' ), true );
+		$no_guides = in_array( $c->type, array( 'sleeves', 'recording', 'invite' ), true );
 		if ( ! $no_guides ) {
 			echo '<h2>Sideboard guides row</h2>';
 		}
@@ -468,7 +475,7 @@ class Admin {
 		for ( $i = 0; ! $no_guides && $i < 3; $i++ ) {
 			self::product_select( 'Guide ' . ( $i + 1 ), 'd[guides][' . $i . ']', $d['guides'][ $i ] ?? 0, Settings::get( 'guides_category' ) );
 		}
-		if ( 'recording' !== $c->type ) {
+		if ( ! in_array( $c->type, array( 'recording', 'invite' ), true ) ) {
 			self::review_select( $d['review_id'] ?? 0 );
 		}
 		if ( $is_video_digest || 'sale' === $c->type ) {

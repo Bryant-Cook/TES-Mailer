@@ -133,6 +133,9 @@ class Campaigns {
 		if ( 'weekly' === $c->type ) {
 			return Templates::weekly( $c->d, $c );
 		}
+		if ( 'invite' === $c->type ) {
+			return Templates::invite( $c->d, $c );
+		}
 		return Templates::newsletter( $c->d, $c );
 	}
 

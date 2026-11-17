@@ -1215,6 +1215,49 @@ class Templates {
 		);
 	}
 
+	/**
+	 * One-time invite to every subscriber: more emails are coming, here is every email type
+	 * (the weekly recap marked NEW), choose yours or unsubscribe. Goes to everyone subscribed,
+	 * because the campaign type "invite" belongs to no topic.
+	 */
+	public static function invite( $d, $c = null ) {
+		$tmp    = 'https://prefs.placeholder.invalid/';
+		$intro  = self::h1( $d['headline'] ?? 'Choose Your Emails' );
+		$intro .= self::p( 'Hey {{first_name}},' );
+		foreach ( array_filter( array_map( 'trim', explode( "\n\n", (string) ( $d['intro'] ?? '' ) ) ) ) as $para ) {
+			$intro .= self::p( $para );
+		}
+		// button() escapes its URL, which would strip the {{prefs_url}} placeholder, so swap it in after.
+		$intro .= '<p style="margin:8px 0 0;">' . str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, $d['button'] ?? 'Choose My Emails', 'red' ) ) . '</p>';
+		$rows   = self::row( $intro, null, '32px 32px 24px' );
+
+		$list = self::label( 'The emails you can get' );
+		foreach ( Subscribers::TOPICS as $key => $t ) {
+			if ( 'news' !== $t['group'] ) {
+				continue;
+			}
+			$list .= '<div style="padding:14px 0;border-top:1px solid ' . self::LINE . ';">';
+			$list .= ! empty( $t['optin'] ) ? self::text_pill( 'NEW' ) : '';
+			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:' . self::HEAD . ';">' . self::e( $t['label'] ) . '</p>';
+			$list .= self::p( $t['desc'] . ( ! empty( $t['optin'] ) ? ' It is off until you turn it on.' : '' ), true, 15 );
+			$list .= '</div>';
+		}
+		$rows .= self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:22px 24px 8px;">' . $list . '</td></tr></table>', null, '0 32px 24px' );
+
+		$outro  = ! empty( $d['body'] ) ? self::p( $d['body'], true, 15 ) : '';
+		$outro .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:15px;line-height:24px;color:' . self::MUTED . ';">Not for you anymore? <a href="{{unsub_url}}" style="color:' . self::RED_TXT . ';text-decoration:underline;">Unsubscribe from everything</a>.</p>';
+		$rows  .= self::row( $outro, null, '0 32px 32px' );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => $c->subject ?? 'Choose your emails',
+				'preheader' => $c->preheader ?? '',
+				'eyebrow'   => $d['eyebrow'] ?? '',
+			)
+		);
+	}
+
 	/** The private preferences link, sent when someone on the list uses the public preferences page. */
 	public static function prefs_link() {
 		$inner  = self::h1( 'Choose Your Emails' );

@@ -517,6 +517,31 @@ class Generator {
 		}
 	}
 
+	/**
+	 * One-time "choose your emails" invite draft for every subscriber. It waits as a draft
+	 * until Bryant sets a send time and approves it.
+	 *
+	 * @return int Campaign ID.
+	 */
+	public static function create_invite_draft() {
+		return Campaigns::create(
+			array(
+				'type'      => 'invite',
+				'period'    => wp_date( 'Y-m-d' ),
+				'status'    => 'draft',
+				'subject'   => 'More Storm is coming to your inbox ⚡ Choose your emails',
+				'preheader' => 'A new weekly video recap is here. Pick the emails you want, or unsubscribe.',
+				'data'      => array(
+					'eyebrow'  => 'THE EPIC STORM · EMAIL PREFERENCES',
+					'headline' => 'Choose Your Emails',
+					'intro'    => "The EPIC Storm is about to get a lot more active in your inbox! New campaigns are on the way, starting with a brand-new weekly recap of every video from the channel.\n\nBefore that starts, this is your chance to get exactly what you want. Turn on the emails you like, turn off the ones you do not, or unsubscribe from everything. It takes about 30 seconds.",
+					'body'     => 'Happy with what you get now? You do not need to do anything. The weekly recap is off until you turn it on, and everything else stays the same.',
+					'button'   => 'Choose My Emails',
+				),
+			)
+		);
+	}
+
 	/* ------------------------------------------------------------------
 	 * Weekly video recap (opt-in, every Saturday)
 	 * ------------------------------------------------------------------ */
