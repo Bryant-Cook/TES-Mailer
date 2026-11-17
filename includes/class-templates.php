@@ -243,6 +243,9 @@ class Templates {
 				if ( 1 === count( $borders ) && isset( $map['border'][ key( $borders ) ] ) ) {
 					$classes[] = 'ml-' . substr( key( $borders ), 1 );
 				}
+				if ( $lock && false !== stripos( $m[1], 'border-radius' ) ) {
+					$classes[] = 'gr';
+				}
 				$tag = $m[0];
 				if ( $lock ) {
 					$tag = str_replace( 'style="' . $m[1] . '"', 'style="' . rtrim( $m[1], '; ' ) . ';' . $lock . '"', $tag );
@@ -341,7 +344,9 @@ class Templates {
 		}
 		$logo  = '.tes-head{background-image:none!important;background-color:#ffffff!important;}.logo-dm{display:none!important;}.logo-lm{display:block!important;max-height:none!important;overflow:visible!important;}';
 		$light = '<style id="tes-modes">:root{color-scheme:light dark;supported-color-schemes:light dark;}@media (prefers-color-scheme:light){' . implode( '', $rules ) . $logo . '}</style>';
-		$gmail = '<style>u + .body .gb-s{background:#000000;mix-blend-mode:screen;}u + .body .gb-d{background:#000000;mix-blend-mode:difference;}</style>';
+		// On phones, Gmail lightens a rounded box's background color, and that color shows at the
+		// curved corners under the locked gradient. Clear it there; the gradient alone colors the box.
+		$gmail = '<style>u + .body .gb-s{background:#000000;mix-blend-mode:screen;}u + .body .gb-d{background:#000000;mix-blend-mode:difference;}@media only screen and (max-width:700px){u + .body .gr{background-color:transparent!important;}}</style>';
 		return $light . $gmail;
 	}
 
@@ -369,6 +374,7 @@ class Templates {
 				.fluid{width:100%!important;max-width:100%!important;}
 				.gimg{width:200px!important;height:200px!important;}
 				.hide-sm{display:none!important;}
+				.eb-dot{display:none!important;}
 			}
 		</style>';
 		// Apple Mail data-detector links: own block, because Gmail drops any block with selectors it does not support.
@@ -401,7 +407,16 @@ class Templates {
 		$out .= '<a href="' . $home . '" style="text-decoration:none;"><img class="logo-dm" src="' . $dark . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a>';
 		$out .= '<!--[if !mso]><!--><div class="logo-lm" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
 		if ( $eyebrow ) {
-			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p>';
+			// "Coming up on the channel · November 16": each part stays on one line, so on phones
+			// the date wraps as a unit, and the dot hides there (.eb-dot in the mobile styles).
+			$parts = array_map( 'trim', explode( '·', (string) $eyebrow ) );
+			$nw    = array_map(
+				function ( $part ) {
+					return '<span style="white-space:nowrap;">' . self::e( $part ) . '</span>';
+				},
+				array_filter( $parts, 'strlen' )
+			);
+			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . implode( '<span class="eb-dot">&nbsp;·</span> ', $nw ) . '</p>';
 		}
 		return $out . '</td></tr>';
 	}
