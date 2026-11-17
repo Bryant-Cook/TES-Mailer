@@ -181,7 +181,9 @@ class CLI {
 				$email->placeholders['{order_number}'] = $order->get_order_number();
 				$email->placeholders['{order_date}']   = wc_format_datetime( $order->get_date_created() );
 				$subject                = '[TEST] ' . $email->get_subject();
-				$html                   = $email->style_inline( $email->get_content_html() );
+				// Same steps as a real send: WooCommerce inlines the CSS, then the woocommerce_mail_content
+				// filter adds the dark-mode locks and Gmail fixes (Templates::color_modes).
+				$html                   = apply_filters( 'woocommerce_mail_content', $email->style_inline( $email->get_content_html() ) );
 			} else {
 				$items   = array_map( static fn( $i ) => (int) $i->get_product_id(), array_values( $order->get_items() ) );
 				$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub );
