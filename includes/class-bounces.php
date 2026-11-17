@@ -99,12 +99,21 @@ class Bounces {
 		return array( 'email' => $email, 'type' => $type );
 	}
 
-	/** True if the address's domain has an MX record, or an A record as the fallback mail host. */
+	/**
+	 * True if the address's domain has a real MX record.
+	 * An A record alone does not count: parked domains such as dont-reply.me have one but take no mail.
+	 * A "null MX" (a single MX that points to ".") means the domain refuses all mail.
+	 */
 	public static function domain_accepts_mail( $email ) {
 		$domain = substr( strrchr( $email, '@' ), 1 );
 		if ( ! $domain ) {
 			return false;
 		}
-		return checkdnsrr( $domain . '.', 'MX' ) || checkdnsrr( $domain . '.', 'A' );
+		$hosts = array();
+		if ( ! getmxrr( $domain . '.', $hosts ) ) {
+			return false;
+		}
+		$hosts = array_filter( $hosts, static fn( $h ) => '' !== trim( $h, '. ' ) );
+		return ! empty( $hosts );
 	}
 }
