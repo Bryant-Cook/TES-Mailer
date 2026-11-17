@@ -52,6 +52,7 @@ class Templates {
 			'#1c1c1c' => '#f7f7f7',
 			'#000000' => '#ffffff',
 			'#010101' => '#f2f2f2',
+			'#2a2a2a' => '#e2e2e2', // Lines and table header bands (backgrounds, because Gmail flips borders).
 			'#f34022' => '#eb0400',
 			'#3d86c2' => '#0078ba',
 		),
@@ -174,7 +175,7 @@ class Templates {
 	}
 
 	public static function divider() {
-		return '<tr><td style="padding:0 32px;background:' . self::PANEL . ';" class="px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid ' . self::LINE . ';font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>';
+		return '<tr><td style="padding:0 32px;background:' . self::PANEL . ';" class="px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:' . self::LINE . ';font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>';
 	}
 
 	public static function img( $src, $alt, $width, $link = '', $class = 'fluid' ) {
