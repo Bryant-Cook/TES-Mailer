@@ -31,6 +31,19 @@ class WC_Emails {
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'before_order_details' ), 5, 2 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'after_order_details' ), 15 );
 		add_filter( 'woocommerce_get_order_item_totals', array( __CLASS__, 'admin_order_totals' ), 20, 2 );
+		add_filter( 'woocommerce_order_item_class', array( __CLASS__, 'note_row_class' ), 10, 3 );
+	}
+
+	/**
+	 * Tag an item row whose purchase note prints below it (same test as WooCommerce's
+	 * email-order-items.php), so the row line sits under the note, not between the two.
+	 */
+	public static function note_row_class( $class, $item, $order ) {
+		if ( self::$in_admin_email || ! $order instanceof \WC_Order || ! $order->is_paid() || ! is_callable( array( $item, 'get_product' ) ) ) {
+			return $class;
+		}
+		$product = $item->get_product();
+		return ( $product && $product->get_purchase_note() ) ? $class . ' has-note' : $class;
 	}
 
 	/**
@@ -149,7 +162,7 @@ class WC_Emails {
 			font-family:' . $t::F_BODY . '; font-size:15px; line-height:24px; color:' . $t::TEXT . ';
 		}
 		#body_content p { margin:0 0 16px; }
-		#body_content a, a { color:' . $t::BLUE . '; text-decoration:underline; }
+		#body_content a, a { color:' . $t::RED_TXT . '; text-decoration:underline; }
 		#body_content h1 { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:30px; line-height:36px; color:' . $t::RED_TXT . '; text-transform:uppercase; margin:0 0 16px; }
 		#body_content h2, #body_content h2 a { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:20px; line-height:26px; color:' . $t::HEAD . '; margin:24px 0 12px; text-decoration:none; }
 		#body_content h3 { font-family:' . $t::F_LABEL . '; font-weight:700; font-size:19px; letter-spacing:2px; color:' . $t::RED_TXT . '; margin:20px 0 8px; text-transform:uppercase; }
@@ -159,6 +172,8 @@ class WC_Emails {
 		#body_content table.td, #body_content .email-order-details { width:100%; background:' . $t::CARD . '; border:0 !important; border-collapse:collapse; border-radius:8px; }
 		#body_content .td, #body_content th.td, #body_content td.td { color:' . $t::TEXT . '; border:0 !important; padding:12px; vertical-align:middle; }
 		#body_content th.td, #body_content td.td { background-image:linear-gradient(' . $t::LINE . ',' . $t::LINE . '); background-size:100% 1px; background-position:0 100%; background-repeat:no-repeat; }
+		#body_content tr.has-note td, #body_content tr.has-note td.td { background-image:none; }
+		#body_content tr.has-note + tr td { padding:0 12px 14px; background-image:linear-gradient(' . $t::LINE . ',' . $t::LINE . '); background-size:100% 1px; background-position:0 100%; background-repeat:no-repeat; }
 		#body_content thead th.td, #body_content thead td.td { background:' . $t::LINE . '; background-image:linear-gradient(' . $t::LINE . ',' . $t::LINE . '); background-size:auto; }
 		#body_content th, #body_content tfoot th { color:' . $t::HEAD . '; font-weight:bold; text-align:left; }
 		#body_content .order-totals-total th, #body_content .order-totals-total td, #body_content .order-totals-total .woocommerce-Price-amount { font-size:18px; color:' . $t::HEAD . '; font-weight:bold; }

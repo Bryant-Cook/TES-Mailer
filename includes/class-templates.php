@@ -388,7 +388,7 @@ class Templates {
 			$rules[] = '.ml-' . substr( $dark, 1 ) . '{border-color:' . $light . '!important;}';
 		}
 		// WooCommerce table row lines are 1px gradients (Gmail flips borders); light lines in light mode.
-		$rules[] = 'td.td,th.td{background-image:linear-gradient(#e2e2e2,#e2e2e2)!important;}';
+		$rules[] = 'td.td,th.td,tr.has-note+tr td{background-image:linear-gradient(#e2e2e2,#e2e2e2)!important;}tr.has-note td{background-image:none!important;}';
 		$logo  = '.tes-head{background-image:none!important;background-color:#ffffff!important;}.logo-dm{display:none!important;}.logo-lm{display:block!important;max-height:none!important;overflow:visible!important;}';
 		$light = '<style id="tes-modes">:root{color-scheme:light dark;supported-color-schemes:light dark;}@media (prefers-color-scheme:light){' . implode( '', $rules ) . $logo . '}</style>';
 		// On phones, Gmail lightens a rounded box's background color, and that color shows at the
@@ -412,7 +412,7 @@ class Templates {
 			@font-face{font-family:\'Alfa Slab One\';font-style:normal;font-weight:400 900;src:url(' . esc_url( self::asset( 'assets/fonts/alfa-slab-one.woff2' ) ) . ') format(\'woff2\');}
 			@font-face{font-family:\'Bebas Neue\';font-style:normal;font-weight:400 700;src:url(' . esc_url( self::asset( 'assets/fonts/bebas-neue.woff2' ) ) . ') format(\'woff2\');}
 			body{margin:0!important;padding:0!important;background:' . self::BG . ';}
-			a{color:' . self::BLUE . ';}
+			a{color:' . self::RED_TXT . ';}
 			@media only screen and (max-width:620px){
 				.container{width:100%!important;}
 				.px{padding-left:18px!important;padding-right:18px!important;}
@@ -668,8 +668,8 @@ class Templates {
 		$out  .= '<p style="margin:0 0 10px;font-size:22px;letter-spacing:3px;color:' . self::GOLD . ';" aria-label="' . (int) $r['rating'] . ' out of 5 stars">' . $stars . '</p>';
 		$out  .= '<p style="margin:0 0 12px;font-family:Georgia,serif;font-style:italic;font-size:17px;line-height:27px;color:' . self::TEXT . ';">“' . self::e( $r['text'] ) . '”</p>';
 		$prod_url = $r['product_url'] ?? $r['url'];
-		$out     .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $prod_url ) . '" style="color:' . self::BLUE . ';">' . self::e( $r['product'] ) . '</a>'
-			. ' · <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::BLUE . ';">See more reviews</a></p>';
+		$out     .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $prod_url ) . '" style="color:' . self::RED_TXT . ';">' . self::e( $r['product'] ) . '</a>'
+			. ' · <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::RED_TXT . ';">See more reviews</a></p>';
 		$out  .= '</td></tr></table>';
 		return self::row( $out );
 	}
