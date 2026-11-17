@@ -158,7 +158,8 @@ class WC_Emails {
 		   (Templates::color_modes) stays dark, so the header band and lines are backgrounds. */
 		#body_content table.td, #body_content .email-order-details { width:100%; background:' . $t::CARD . '; border:0 !important; border-collapse:collapse; border-radius:8px; }
 		#body_content .td, #body_content th.td, #body_content td.td { color:' . $t::TEXT . '; border:0 !important; padding:12px; vertical-align:middle; }
-		#body_content thead th, #body_content thead td { background:' . $t::LINE . '; }
+		#body_content th.td, #body_content td.td { background-image:linear-gradient(' . $t::LINE . ',' . $t::LINE . '); background-size:100% 1px; background-position:0 100%; background-repeat:no-repeat; }
+		#body_content thead th.td, #body_content thead td.td { background:' . $t::LINE . '; background-image:linear-gradient(' . $t::LINE . ',' . $t::LINE . '); background-size:auto; }
 		#body_content th, #body_content tfoot th { color:' . $t::HEAD . '; font-weight:bold; text-align:left; }
 		#body_content .order-totals-total th, #body_content .order-totals-total td, #body_content .order-totals-total .woocommerce-Price-amount { font-size:18px; color:' . $t::HEAD . '; font-weight:bold; }
 		#body_content .wc-item-meta, #body_content .wc-item-meta p, #body_content .order-item-data, #body_content small { color:' . $t::MUTED . '; font-size:13px; line-height:20px; }

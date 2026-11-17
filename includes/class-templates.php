@@ -385,6 +385,8 @@ class Templates {
 		foreach ( self::LIGHT['border'] as $dark => $light ) {
 			$rules[] = '.ml-' . substr( $dark, 1 ) . '{border-color:' . $light . '!important;}';
 		}
+		// WooCommerce table row lines are 1px gradients (Gmail flips borders); light lines in light mode.
+		$rules[] = 'td.td,th.td{background-image:linear-gradient(#e2e2e2,#e2e2e2)!important;}';
 		$logo  = '.tes-head{background-image:none!important;background-color:#ffffff!important;}.logo-dm{display:none!important;}.logo-lm{display:block!important;max-height:none!important;overflow:visible!important;}';
 		$light = '<style id="tes-modes">:root{color-scheme:light dark;supported-color-schemes:light dark;}@media (prefers-color-scheme:light){' . implode( '', $rules ) . $logo . '}</style>';
 		// On phones, Gmail lightens a rounded box's background color, and that color shows at the
