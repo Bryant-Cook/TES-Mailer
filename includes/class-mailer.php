@@ -75,6 +75,12 @@ class Mailer {
 		$m->XMailer  = ' ';
 		$m->setFrom( $s['from_email'], $s['from_name'], false );
 		$m->Sender = $s['bounce_email'] ? $s['bounce_email'] : $s['from_email'];
+		// Amazon SES replaces the envelope sender with its own address, then forwards each bounce
+		// to the Return-Path header, or to the From address when there is none. Without this
+		// header, bounces went to info@ (Bryant's Gmail) and the IMAP cleaner never saw them.
+		if ( $s['bounce_email'] ) {
+			$m->addCustomHeader( 'Return-Path', '<' . $s['bounce_email'] . '>' );
+		}
 		if ( $s['reply_to'] ) {
 			$m->addReplyTo( $s['reply_to'] );
 		}

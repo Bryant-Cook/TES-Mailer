@@ -160,8 +160,8 @@ class WC_Emails {
 	}
 
 	/**
-	 * Text links use the heading color, underlined. Gmail's phone app shifts colored text in
-	 * dark mode (red links came out gold), but white/near-black does not shift.
+	 * Text links are red and underlined, like the other emails. Red text stays outside the
+	 * Gmail blend layers, so the Gmail app keeps it red.
 	 * Buttons (block links or class "button") keep their own colors.
 	 */
 	private static function link_color( $html ) {
@@ -180,7 +180,7 @@ class WC_Emails {
 						return $tag;
 					}
 				}
-				$want = 'color:' . Templates::HEAD . ';text-decoration:underline;';
+				$want = 'color:' . Templates::RED_TXT . ';text-decoration:underline;';
 				if ( preg_match( '/\sstyle="([^"]*)"/i', $tag, $sm ) ) {
 					$style = preg_replace( '/(^|;)\s*(color|text-decoration)\s*:[^;]*/i', '$1', $sm[1] );
 					$style = trim( preg_replace( '/;{2,}/', ';', $style ), '; ' );
@@ -200,7 +200,7 @@ class WC_Emails {
 			font-family:' . $t::F_BODY . '; font-size:15px; line-height:24px; color:' . $t::TEXT . ';
 		}
 		#body_content p { margin:0 0 16px; }
-		#body_content a, a { color:' . $t::HEAD . '; text-decoration:underline; }
+		#body_content a, a { color:' . $t::RED_TXT . '; text-decoration:underline; }
 		#body_content h1 { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:30px; line-height:36px; color:' . $t::RED_TXT . '; text-transform:uppercase; margin:0 0 16px; }
 		#body_content h2, #body_content h2 a { font-family:' . $t::F_HEAD . '; font-weight:900; font-size:20px; line-height:26px; color:' . $t::HEAD . '; margin:24px 0 12px; text-decoration:none; }
 		#body_content h3 { font-family:' . $t::F_LABEL . '; font-weight:700; font-size:19px; letter-spacing:2px; color:' . $t::RED_TXT . '; margin:20px 0 8px; text-transform:uppercase; }
