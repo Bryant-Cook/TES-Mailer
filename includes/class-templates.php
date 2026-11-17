@@ -356,7 +356,8 @@ class Templates {
 	 * into their own blue links. Inside the blend layers that blue comes out gold. So link them
 	 * first, in the text's own color with no underline: Gmail leaves existing links alone.
 	 * Email addresses open mail; order numbers open My Account > Orders; dates go to the site.
-	 * Street lines are address lines (in <address>) that contain a digit.
+	 * Every line of an <address> gets linked (to Maps), because Gmail reads the lines as one
+	 * address and links any line left plain (the city and country turned gold).
 	 */
 	private static function link_run( $text, $color, $in_address ) {
 		$color = $color ? $color : self::TEXT;
@@ -387,7 +388,7 @@ class Templates {
 			}
 			return $out;
 		}
-		if ( $in_address && preg_match( '/\d/', $plain ) ) {
+		if ( $in_address ) {
 			$url = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( trim( $plain ) );
 			return '<a href="' . esc_url( $url ) . '"' . $class . $style . '>' . self::wrap_run( $text ) . '</a>';
 		}
