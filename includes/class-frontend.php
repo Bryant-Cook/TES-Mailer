@@ -17,6 +17,7 @@ class Frontend {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		add_action( 'wp_footer', array( __CLASS__, 'popup' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_prefs' ), 5 );
+		add_shortcode( 'tes_email_signup', array( __CLASS__, 'public_prefs_html' ) );
 	}
 
 	public static function ip() {
@@ -129,10 +130,25 @@ class Frontend {
 				'button'  => 'Subscribe',
 				'id'      => 'tes-mailer-' . wp_rand( 1000, 9999 ),
 				'name'    => false,
+				'topics'  => false, // True: topic checkboxes (the public preferences page).
 			)
 		);
 		$id  = esc_attr( $a['id'] );
 		$out = '<form class="tes-mailer-form tes-mailer-form--' . esc_attr( $a['context'] ) . '" data-tes-mailer="' . esc_attr( $a['context'] ) . '" novalidate>';
+		if ( $a['topics'] ) {
+			// Every news topic starts checked here: the person came to this page to choose.
+			$out .= '<fieldset class="tes-mailer-prefs-group"><legend><h2 class="font-title-stack color-primary-1 text-uppercase mb-0">Choose Your Emails</h2></legend><ul class="tes-mailer-pref-list">';
+			foreach ( Subscribers::TOPICS as $key => $t ) {
+				if ( 'news' !== $t['group'] ) {
+					continue;
+				}
+				$tid  = $id . '-' . str_replace( '_', '-', $key );
+				$out .= '<li class="tes-mailer-pref"><input type="checkbox" class="tes-mailer-check" id="' . esc_attr( $tid ) . '" name="topics[]" value="' . esc_attr( $key ) . '" aria-describedby="' . esc_attr( $tid ) . '-desc" checked>';
+				$out .= '<span class="tes-mailer-pref-text"><label for="' . esc_attr( $tid ) . '" class="tes-mailer-pref-label">' . esc_html( $t['label'] ) . '</label>';
+				$out .= '<span id="' . esc_attr( $tid ) . '-desc" class="tes-mailer-pref-desc d-block color-secondary-1 reverse">' . esc_html( $t['desc'] ) . '</span></span></li>';
+			}
+			$out .= '</ul></fieldset>';
+		}
 		$out .= '<div class="tes-mailer-fields d-flex align-items-stretch">';
 		if ( $a['name'] ) {
 			$out .= '<label for="' . $id . '-name" class="visually-hidden">First name</label>';
@@ -245,6 +261,11 @@ class Frontend {
 		self::no_cache();
 		$sub    = Subscribers::get_by_token( sanitize_text_field( wp_unslash( $_GET['t'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		$notice = '';
+		if ( ! $sub ) {
+			// No link from an email (or an old one): the public page, where anyone can sign up
+			// or get their private preferences link by email.
+			Frontend::render_page( 'Email Preferences', self::public_prefs_html(), 'sidebar' );
+		}
 
 		if ( $sub && 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_tes_prefs'] ?? '' ) ), 'tes_prefs_' . $sub->id ) ) {
 			$action = sanitize_key( $_POST['tes_action'] ?? '' );
@@ -261,6 +282,26 @@ class Frontend {
 		}
 
 		Frontend::render_page( 'Email Preferences', self::prefs_html( $sub, $notice ), 'sidebar' );
+	}
+
+	/**
+	 * Public preferences page (shortcode [tes_email_signup], and the prefs URL without a token).
+	 * New addresses sign up with the topics they check. An address already on the list
+	 * gets its private preferences link by email, so nobody can change someone else's emails.
+	 */
+	public static function public_prefs_html() {
+		$out  = '<p class="tes-mailer-prefs-intro mt-3">Get The EPIC Storm in your inbox. Choose the emails you want, then enter your email address.</p>';
+		$out .= '<p>Already on the list? Enter your email address and select Save My Emails. We will email you a private link where you can change your emails or unsubscribe.</p>';
+		$out .= self::form(
+			array(
+				'context' => 'prefs',
+				'button'  => 'Save My Emails',
+				'id'      => 'tes-mailer-prefs-form',
+				'name'    => true,
+				'topics'  => true,
+			)
+		);
+		return '<div class="tes-mailer-prefs tes-mailer-prefs--public">' . $out . '</div>';
 	}
 
 	private static function prefs_html( $sub, $notice ) {

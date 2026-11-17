@@ -59,6 +59,7 @@ class Queue {
 		$summary = array();
 		try {
 			Daily::maybe_run();
+			Generator::maybe_generate_weekly();
 			Campaigns::start_due();
 			if ( class_exists( 'WooCommerce' ) ) {
 				Carts::scan();
@@ -129,9 +130,11 @@ class Queue {
 		$now   = DB::now();
 		$c     = Campaigns::get( $campaign_id );
 		$topic = $c ? Subscribers::topic_for( $c->type ) : '';
+		// Opt-in topics (the weekly recap) go only to people who turned them on.
+		$match = Subscribers::is_optin( $topic ) ? 'FIND_IN_SET(%s, optins) > 0' : 'FIND_IN_SET(%s, optouts) = 0';
 		$sql   = $wpdb->prepare(
 			'INSERT IGNORE INTO ' . DB::table( 'queue' ) . " (kind, ref_id, subscriber_id, email, priority, payload, status, send_after, created_at)
-			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND FIND_IN_SET(%s, optouts) = 0",
+			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND {$match}", // phpcs:ignore WordPress.DB.PreparedSQL -- $match is one of two fixed strings.
 			$campaign_id,
 			$now,
 			$now,

@@ -5,6 +5,8 @@ TES Mailer is a WordPress plugin for theepicstorm.com. It replaces Mailchimp. It
 ## What it does
 
 - Monthly newsletter. On the 27th, it ranks the last month of long-form videos by views and builds a draft with the top 3. Each video gets a title and a blurb from the video description's DECK DESCRIPTION section. If a guide matches the deck, the video also gets a Sideboard Guide button. The draft also gets best-selling guides, a 5-star review quote, and the featured token pack. You get a Mac push. You approve it, and it sends on the 1st at 10am.
+- Weekly video recap (opt-in). Every Friday at 1pm, it finds the long-form videos from the past week (Monday, Wednesday, and Friday) and builds a recap draft. Each video gets its day, a Watch button, its Sideboard Guide button, and the guide's star rating when it has reviews. The draft also gets a review quote (a review of one of that week's guides first, then every 5-star review in turn) and the featured token pack. It sends Saturday at 10am, only to subscribers who checked "Weekly video recap" on the preferences page. Subject lines and preheaders rotate every week. Settings > Weekly video recap turns on auto-send.
+- Public preferences page at /email-preferences/ (shortcode `[tes_email_signup]`). New addresses sign up with the emails they check. An address already on the list gets its private preferences link by email, at most once every 15 minutes.
 - Year in Storm (Annual wrap-up). On December 20, it ranks the last 365 days of long-form videos by views and builds a draft with the top 5 videos of the year, top sideboard guides of the year, a 5-star review quote, and the featured token pack, scheduled for December 28 at 10am.
 - Black Friday & Holiday Sale. One-click draft builder for the annual 25% off TES Merch sale (`STORM25SAVE`, Nov 27 – Dec 31).
 - Subscriber manager. You can add, unsubscribe, delete, import Mailchimp CSVs, and export CSV.
@@ -38,7 +40,8 @@ $W tes-mailer tick                       # one queue run
 $W tes-mailer generate --force           # rebuild next month's draft
 $W tes-mailer generate --yearly --force  # build/rebuild the Year in Storm annual recap
 $W tes-mailer generate --sale            # create a Black Friday / Holiday Sale draft
-$W tes-mailer test <campaign-id|welcome|coupon_reminder|abandoned|post_purchase|guide_update|wc> --to=you@example.com
+$W tes-mailer generate --weekly [--period=YYYY-MM-DD] [--force]  # build the weekly recap
+$W tes-mailer test <campaign-id|welcome|prefs_link|coupon_reminder|abandoned|post_purchase|guide_update|wc> --to=you@example.com
 $W tes-mailer import <file.csv> [--status=subscribed]
 $W tes-mailer dns                        # DNS records to add
 ```

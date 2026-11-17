@@ -624,17 +624,39 @@ class Templates {
 		return $card ? self::button( $card['url'], 'Sideboard Guide', 'blue' ) : '';
 	}
 
-	/** #1 video: full width. */
-	public static function video_hero( $v ) {
+	/** Grey label pill with any text (the day a video went live, for example). */
+	public static function text_pill( $text ) {
+		return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:#333333;border-radius:4px;padding:3px 10px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:2px;color:#ffffff;">' . self::e( $text ) . '</td></tr></table>';
+	}
+
+	/** "★★★★★ Guide rated 5.0 out of 5 from 2 reviews", from real WooCommerce ratings. Empty when the guide has no reviews. */
+	public static function guide_rating( $v ) {
+		$p = ! empty( $v['guide_id'] ) && function_exists( 'wc_get_product' ) ? wc_get_product( (int) $v['guide_id'] ) : null;
+		if ( ! $p || $p->get_review_count() < 1 ) {
+			return '';
+		}
+		$avg   = (float) $p->get_average_rating();
+		$n     = (int) $p->get_review_count();
+		$full  = (int) round( $avg );
+		$stars = str_repeat( '★', $full ) . str_repeat( '☆', 5 - $full );
+		$text  = sprintf( 'Guide rated %s out of 5 from %d %s', number_format( $avg, 1 ), $n, 1 === $n ? 'review' : 'reviews' );
+		return '<p style="margin:12px 0 0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';"><span style="color:' . self::GOLD . ';letter-spacing:2px;" aria-hidden="true">' . $stars . '</span> ' . self::e( $text ) . '</p>';
+	}
+
+	/** #1 video: full width. $pill replaces the "#1 MOST WATCHED" label (the weekly recap uses the day). */
+	public static function video_hero( $v, $pill = '' ) {
 		$out  = self::img( $v['thumb'], 'Watch: ' . $v['title'], 536, $v['url'] );
 		$out .= '<div style="height:18px;line-height:18px;font-size:0;">&nbsp;</div>';
-		$out .= self::rank_pill( 1 );
+		$out .= $pill ? self::text_pill( $pill ) : self::rank_pill( 1 );
 		$out .= self::h2( $v['title'], 24 );
 		$out .= self::video_meta( $v );
 		if ( ! empty( $v['blurb'] ) ) {
 			$out .= self::p( $v['blurb'] );
 		}
 		$out .= self::button( $v['url'], 'Watch Now', 'red', false, false, true ) . self::guide_button( $v );
+		if ( $pill ) {
+			$out .= self::guide_rating( $v );
+		}
 		return self::row( $out );
 	}
 
@@ -746,6 +768,45 @@ class Templates {
 		}
 		for ( $offset = 1; $offset < count( $videos ); $offset += 2 ) {
 			$rows .= self::video_pair( array_slice( $videos, $offset, 2 ), $offset + 1 );
+		}
+		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube', 'outline', true ) . '</p>', null, '0 32px 28px' );
+
+		$rows .= self::divider();
+		$rows .= self::product_grid( $d['guides'] ?? array(), $d['guides_title'] ?? '', $d['guides_text'] ?? '' );
+		$rows .= self::quote( $d['review_id'] ?? 0 );
+		if ( ! empty( $d['product_id'] ) ) {
+			$rows .= self::product_feature( $d['product_id'], $d['product_eyebrow'] ?? 'Shop the Storm', 'Shop Now', $d['product_text'] ?? '' );
+		}
+		$rows .= self::row( '', null, '8px 32px' );
+
+		return self::layout(
+			$rows,
+			array(
+				'title'     => $c->subject ?? 'The EPIC Storm',
+				'preheader' => $c->preheader ?? '',
+				'eyebrow'   => $d['eyebrow'] ?? '',
+			)
+		);
+	}
+
+	/**
+	 * Weekly video recap: every long-form video from the week, full width and
+	 * in upload order, each with its day, Watch button, and sideboard guide.
+	 * Then the review quote and the featured product (the token pack).
+	 */
+	public static function weekly( $d, $c = null ) {
+		$rows   = '';
+		$intro  = self::h1( $d['headline'] ?? '' );
+		$intro .= ! empty( $d['subheadline'] ) ? '<p style="margin:0 0 18px;font-family:' . self::F_LABEL . ';font-weight:700;font-size:22px;letter-spacing:1.5px;color:' . self::HEAD . ';">' . self::e( $d['subheadline'] ) . '</p>' : '';
+		$intro .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
+		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+
+		foreach ( array_values( $d['videos'] ?? array() ) as $i => $v ) {
+			if ( $i > 0 ) {
+				$rows .= self::divider();
+			}
+			$at    = ! empty( $v['published'] ) ? strtotime( $v['published'] ) : 0;
+			$rows .= self::video_hero( $v, $at ? strtoupper( wp_date( 'l', $at ) ) : 'NEW VIDEO' );
 		}
 		$rows .= self::row( '<p style="margin:0;text-align:center;">' . self::button( 'https://www.youtube.com/c/theepicstorm/videos', 'See Every Video on YouTube', 'outline', true ) . '</p>', null, '0 32px 28px' );
 
@@ -1108,6 +1169,24 @@ class Templates {
 				'title'     => $c ? Campaigns::fill( $c, $c->subject ) : 'Coming Up on the Channel',
 				'preheader' => $c ? Campaigns::fill( $c, $c->preheader ) : '', // Fill {QUEUE_COUNT} and {NEXT_DECK} here too.
 				'eyebrow'   => $d['eyebrow'] ?? 'COMING UP ON THE CHANNEL',
+			)
+		);
+	}
+
+	/** The private preferences link, sent when someone on the list uses the public preferences page. */
+	public static function prefs_link() {
+		$inner  = self::h1( 'Your Email Preferences' );
+		$inner .= self::p( 'Hey {{first_name}},' );
+		$inner .= self::p( 'Someone, probably you, asked to change the emails sent to {{email}}. Use the button below to choose your emails or unsubscribe. The link is private to you, so do not forward this email.' );
+		// button() escapes its URL, which would strip the {{prefs_url}} placeholder, so swap it in after.
+		$tmp    = 'https://prefs.placeholder.invalid/';
+		$inner .= '<p style="margin:8px 0 20px;">' . str_replace( esc_url( $tmp ), '{{prefs_url}}', self::button( $tmp, 'Choose My Emails', 'red' ) ) . '</p>';
+		$inner .= self::p( 'If you did not ask for this, you can ignore this email. Nothing changes until you save on that page.', true, 14 );
+		return self::layout(
+			self::row( $inner, null, '32px 32px 28px' ),
+			array(
+				'title'     => 'Your email preferences link',
+				'preheader' => 'Choose which emails you get from The EPIC Storm.',
 			)
 		);
 	}

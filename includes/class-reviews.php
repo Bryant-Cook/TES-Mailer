@@ -68,13 +68,16 @@ class Reviews {
 	 * Review quotes for emails
 	 * ------------------------------------------------------------------ */
 
-	private static function candidates() {
+	private static function candidates( $limit = 25 ) {
 		global $wpdb;
 		return $wpdb->get_col(
-			"SELECT c.comment_ID FROM {$wpdb->comments} c
-			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value = '5'
-			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND CHAR_LENGTH(c.comment_content) BETWEEN 40 AND 1500
-			ORDER BY c.comment_date_gmt DESC LIMIT 25"
+			$wpdb->prepare(
+				"SELECT c.comment_ID FROM {$wpdb->comments} c
+				INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value = '5'
+				WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND CHAR_LENGTH(c.comment_content) BETWEEN 40 AND 1500
+				ORDER BY c.comment_date_gmt DESC LIMIT %d",
+				(int) $limit
+			)
 		);
 	}
 
@@ -82,7 +85,7 @@ class Reviews {
 	 * Newest 5-star review on any of these products (4-star if none), or 0.
 	 * Used by product emails, so the quote is about the product being shown.
 	 */
-	public static function quote_for_products( array $product_ids ) {
+	public static function quote_for_products( array $product_ids, $min_length = 20 ) {
 		global $wpdb;
 		$ids = array_filter( array_map( 'intval', $product_ids ) );
 		if ( ! $ids ) {
@@ -92,8 +95,8 @@ class Reviews {
 		return (int) $wpdb->get_var(
 			"SELECT c.comment_ID FROM {$wpdb->comments} c
 			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value >= 4
-			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND c.comment_post_ID IN ({$in}) AND CHAR_LENGTH(c.comment_content) BETWEEN 20 AND 1500
-			ORDER BY m.meta_value DESC, c.comment_date_gmt DESC LIMIT 1" // phpcs:ignore WordPress.DB.PreparedSQL -- IDs are cast to int above.
+			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND c.comment_post_ID IN ({$in}) AND CHAR_LENGTH(c.comment_content) BETWEEN " . max( 1, (int) $min_length ) . " AND 1500
+			ORDER BY m.meta_value DESC, c.comment_date_gmt DESC LIMIT 1" // phpcs:ignore WordPress.DB.PreparedSQL -- IDs and the length are cast to int.
 		);
 	}
 
@@ -118,6 +121,40 @@ class Reviews {
 		}
 		$pick = $pick ? $pick : $ids[0];
 		update_option( 'tes_mailer_used_quotes', array_slice( array_merge( array( $pick ), $used ), 0, 6 ), false );
+		return $pick;
+	}
+
+	/**
+	 * Review for the weekly recap. First choice: a review of a guide shown in
+	 * that email (short reviews like "Very helpful" count, because the quote
+	 * sits next to its own video). Otherwise: every 5-star review in turn,
+	 * least recently used first, so a weekly send repeats a quote only after
+	 * the whole list is used. Its memory is separate from the newsletter's.
+	 */
+	public static function pick_weekly_quote_id( array $guide_ids ) {
+		$id = self::quote_for_products( $guide_ids, 10 );
+		if ( $id ) {
+			return $id;
+		}
+		$ids = array_map( 'intval', self::candidates( 200 ) );
+		if ( ! $ids ) {
+			return 0;
+		}
+		$used = array_map( 'intval', (array) get_option( 'tes_mailer_used_quotes_weekly', array() ) );
+		$pick = 0;
+		foreach ( $ids as $cand ) {
+			if ( ! in_array( $cand, $used, true ) ) {
+				$pick = $cand;
+				break;
+			}
+		}
+		if ( ! $pick ) {
+			// Every review was used: start over with the one used longest ago.
+			$pick = (int) end( $used );
+			$pick = in_array( $pick, $ids, true ) ? $pick : $ids[0];
+		}
+		$used = array_values( array_diff( $used, array( $pick ) ) );
+		update_option( 'tes_mailer_used_quotes_weekly', array_slice( array_merge( array( $pick ), $used ), 0, max( 1, count( $ids ) - 1 ) ), false );
 		return $pick;
 	}
 

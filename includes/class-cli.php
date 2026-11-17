@@ -26,7 +26,7 @@ class CLI {
 	}
 
 	/**
-	 * Build a newsletter, Year in Storm, or Black Friday Sale draft now.
+	 * Build a newsletter, Year in Storm, weekly recap, or Black Friday Sale draft now.
 	 *
 	 * ## OPTIONS
 	 *
@@ -42,10 +42,28 @@ class CLI {
 	 * [--sleeves]
 	 * : Build the four quarterly Sleeve Report drafts for a year (--period=YYYY, default next year).
 	 *
+	 * [--weekly]
+	 * : Build the weekly video recap (--period=YYYY-MM-DD send date, default the next one).
+	 *
 	 * [--force]
 	 * : Rebuild the draft even if one exists.
 	 */
 	public function generate( $args, $assoc ) {
+		if ( isset( $assoc['weekly'] ) ) {
+			$date = $assoc['period'] ?? Generator::next_weekly_date();
+			$res  = Generator::generate_weekly( $date, isset( $assoc['force'] ) );
+			if ( is_wp_error( $res ) ) {
+				\WP_CLI::error( $res->get_error_message() );
+			}
+			$c = Campaigns::get( $res );
+			\WP_CLI::success( sprintf( 'Weekly recap Campaign %d (%s) sends %s: %s', $res, $c->status, Campaigns::utc_to_local( $c->scheduled_at ), $c->subject ) );
+			\WP_CLI::log( 'Preheader: ' . $c->preheader );
+			foreach ( $c->d['videos'] ?? array() as $v ) {
+				\WP_CLI::log( sprintf( '%s | %s | deck: %s | guide: %s', $v['published'], $v['title'], $v['deck'] ?: '-', $v['guide_id'] ? get_the_title( $v['guide_id'] ) : '-' ) );
+			}
+			\WP_CLI::log( 'Review: ' . ( $c->d['review_id'] ? ( Reviews::quote( $c->d['review_id'] )['product'] ?? '-' ) : 'none' ) );
+			return;
+		}
 		if ( isset( $assoc['sleeves'] ) ) {
 			$year = (int) ( $assoc['period'] ?? ( (int) wp_date( 'Y' ) + 1 ) );
 			for ( $q = 1; $q <= 4; $q++ ) {
@@ -148,6 +166,9 @@ class CLI {
 		} elseif ( 'welcome' === $what ) {
 			$subject = '[TEST] ' . Settings::get( 'welcome_subject' );
 			$html    = Templates::personalize( Templates::welcome( $sub, 'STORM-TEST01' ), $sub );
+		} elseif ( 'prefs_link' === $what ) {
+			$subject = '[TEST] Your email preferences link for The EPIC Storm';
+			$html    = Templates::personalize( Templates::prefs_link(), $sub );
 		} elseif ( 'coupon_reminder' === $what ) {
 			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'coupon_reminder_subject' ), $sub );
 			$html    = Templates::personalize( Templates::coupon_reminder( $sub, 'STORM-TEST01', time() + 5 * DAY_IN_SECONDS ), $sub );

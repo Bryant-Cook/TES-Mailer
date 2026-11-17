@@ -30,6 +30,7 @@ class Rest {
 					'source'     => array( 'type' => 'string' ),
 					'website'    => array( 'type' => 'string' ),
 					'turnstile'  => array( 'type' => 'string' ),
+					'topics'     => array( 'type' => array( 'array', 'null' ) ),
 				),
 			)
 		);
@@ -76,7 +77,16 @@ class Rest {
 			return $fail( 'The spam check did not pass. Please try again.', 403 );
 		}
 
-		$source = in_array( $req['source'], array( 'footer', 'popup', 'page' ), true ) ? $req['source'] : 'footer';
+		$source = in_array( $req['source'], array( 'footer', 'popup', 'page', 'prefs' ), true ) ? $req['source'] : 'footer';
+		// Topics come only from the public preferences page. Only news topics can be picked there.
+		$topics = null;
+		if ( is_array( $req['topics'] ) ) {
+			$news   = array_keys( array_filter( Subscribers::TOPICS, static fn( $t ) => 'news' === $t['group'] ) );
+			$topics = array_values( array_intersect( array_map( 'sanitize_key', $req['topics'] ), $news ) );
+			if ( ! $topics ) {
+				return $fail( 'Check at least one email you want.' );
+			}
+		}
 		$res    = Subscribers::subscribe(
 			$email,
 			array(
@@ -87,8 +97,21 @@ class Rest {
 			)
 		);
 
+		$sub = $res['subscriber'];
+		if ( $sub && null !== $topics && 'exists' !== $res['result'] ) {
+			// New or returning subscriber: save what they checked. Order emails they did not turn off stay on.
+			$orders = array_filter( array_keys( Subscribers::TOPICS ), static fn( $k ) => 'orders' === Subscribers::TOPICS[ $k ]['group'] && Subscribers::wants( $sub, $k ) );
+			Subscribers::save_prefs( $sub, array_merge( $topics, $orders ) );
+		}
+
 		switch ( $res['result'] ) {
 			case 'exists':
+				if ( null !== $topics ) {
+					// Nobody proves they own an address by typing it, so mail the private link instead of saving.
+					self::send_prefs_link( $sub );
+					$msg = 'You are already on the list. We just emailed you a private link where you can change your emails.';
+					break;
+				}
 				$msg = 'You are already on the list. Thanks for being here!';
 				break;
 			case 'resubscribed':
@@ -98,6 +121,16 @@ class Rest {
 				$msg = ( Settings::get( 'welcome_enabled' ) && ! Coupons::is_past_customer( $email ) ) ? 'You are in! Check your inbox for your 10% TES merch code.' : 'You are in! Thanks for subscribing.';
 		}
 		return new \WP_REST_Response( array( 'ok' => true, 'message' => $msg ) );
+	}
+
+	/** Queue the "your preferences link" email, at most once every 15 minutes per address. */
+	private static function send_prefs_link( $sub ) {
+		$key = 'tes_mailer_pl_' . md5( $sub->email );
+		if ( get_transient( $key ) ) {
+			return;
+		}
+		set_transient( $key, 1, 15 * MINUTE_IN_SECONDS );
+		Queue::enqueue( 'prefs_link', $sub->email, array( 'subscriber_id' => $sub->id, 'priority' => 1 ) );
 	}
 
 	public static function unsubscribe( \WP_REST_Request $req ) {

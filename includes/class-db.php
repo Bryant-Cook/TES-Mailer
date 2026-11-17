@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class DB {
 
-	const VERSION = '1.4.0';
+	const VERSION = '1.5.0';
 
 	public static function table( $name ) {
 		global $wpdb;
@@ -35,6 +35,7 @@ class DB {
 		// Status values: subscribed, unsubscribed, cleaned, nonsubscribed.
 		// "nonsubscribed" = a buyer who never opted in. They get order-related emails only.
 		// optouts = comma-separated email topics the person turned off (see Subscribers::TOPICS).
+		// optins = comma-separated opt-in topics the person turned on (topics with 'optin' => true start off).
 		dbDelta(
 			"CREATE TABLE {$subs} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -48,6 +49,7 @@ class DB {
 			bounces tinyint(3) unsigned NOT NULL DEFAULT 0,
 			coupon_code varchar(40) NOT NULL DEFAULT '',
 			optouts varchar(255) NOT NULL DEFAULT '',
+			optins varchar(255) NOT NULL DEFAULT '',
 			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
 			signup_ip varchar(45) NOT NULL DEFAULT '',
 			created_at datetime NOT NULL,

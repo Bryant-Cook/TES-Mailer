@@ -130,6 +130,9 @@ class Campaigns {
 		if ( 'recording' === $c->type ) {
 			return Templates::recording( $c->d, $c );
 		}
+		if ( 'weekly' === $c->type ) {
+			return Templates::weekly( $c->d, $c );
+		}
 		return Templates::newsletter( $c->d, $c );
 	}
 

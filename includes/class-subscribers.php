@@ -17,13 +17,23 @@ class Subscribers {
 	 * group "news" topics need status "subscribed" (marketing opt-in).
 	 * group "orders" topics also reach buyers who never opted in ("nonsubscribed").
 	 * campaigns = campaign types in the topic. kinds = queue kinds in the topic.
+	 * optin = true: the topic starts off for everyone, and only people who check it get it
+	 * (stored in the "optins" column). Other topics start on (turned off in "optouts").
 	 * The welcome email is not a topic: it goes out once, right after signup.
 	 */
 	const TOPICS = array(
+		'weekly'        => array(
+			'group'     => 'news',
+			'label'     => 'Weekly video recap',
+			'desc'      => 'Every new video from the week, with the sideboard guide for each deck. It arrives Saturday morning.',
+			'campaigns' => array( 'weekly' ),
+			'kinds'     => array(),
+			'optin'     => true,
+		),
 		'newsletter'    => array(
 			'group'     => 'news',
-			'label'     => 'Monthly newsletter',
-			'desc'      => 'The top videos of the month, best-selling sideboard guides, and a featured deal. It arrives on the 1st of each month. In December, you also get the Year in Storm recap.',
+			'label'     => 'Monthly best of',
+			'desc'      => 'The 3 most-watched videos of the month, best-selling sideboard guides, and a featured deal. It arrives on the 1st of each month. In December, you also get the Year in Storm recap.',
 			'campaigns' => array( 'newsletter', 'year_in_review' ),
 			'kinds'     => array(),
 		),
@@ -87,6 +97,21 @@ class Subscribers {
 		return array_values( array_intersect( $list, array_keys( self::TOPICS ) ) );
 	}
 
+	/** Opt-in topic keys this person turned on. */
+	public static function optins( $sub ) {
+		$list = array_filter( explode( ',', (string) ( $sub->optins ?? '' ) ) );
+		return array_values( array_intersect( $list, self::optin_topics() ) );
+	}
+
+	/** Topic keys that start off (see "optin" in TOPICS). */
+	public static function optin_topics() {
+		return array_keys( array_filter( self::TOPICS, static fn( $t ) => ! empty( $t['optin'] ) ) );
+	}
+
+	public static function is_optin( $topic ) {
+		return ! empty( self::TOPICS[ $topic ]['optin'] );
+	}
+
 	/** True when this person should get emails in a topic. Unknown topics follow the status alone. */
 	public static function wants( $sub, $topic ) {
 		if ( ! $sub ) {
@@ -96,6 +121,9 @@ class Subscribers {
 		$allowed = 'orders' === $group ? array( 'subscribed', 'nonsubscribed' ) : array( 'subscribed' );
 		if ( ! in_array( $sub->status, $allowed, true ) ) {
 			return false;
+		}
+		if ( self::is_optin( $topic ) ) {
+			return in_array( $topic, self::optins( $sub ), true );
 		}
 		return ! in_array( $topic, self::optouts( $sub ), true );
 	}
@@ -108,12 +136,14 @@ class Subscribers {
 	public static function save_prefs( $sub, array $on, $reason = '' ) {
 		$on = array_values( array_intersect( $on, array_keys( self::TOPICS ) ) );
 		if ( ! $on ) {
-			self::update( $sub->id, array( 'optouts' => '' ) );
+			self::update( $sub->id, array( 'optouts' => '', 'optins' => '' ) );
 			return self::unsubscribe( $sub, $reason );
 		}
 		$news   = array_filter( $on, static fn( $k ) => 'news' === self::TOPICS[ $k ]['group'] );
+		$optin  = self::optin_topics();
 		$fields = array(
-			'optouts' => implode( ',', array_diff( array_keys( self::TOPICS ), $on ) ),
+			'optouts' => implode( ',', array_diff( array_keys( self::TOPICS ), $optin, $on ) ),
+			'optins'  => implode( ',', array_intersect( $optin, $on ) ),
 			'status'  => $news ? 'subscribed' : 'nonsubscribed',
 		);
 		if ( $sub->status !== $fields['status'] ) {

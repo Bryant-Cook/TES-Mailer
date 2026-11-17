@@ -77,6 +77,14 @@
 				email.focus();
 				return;
 			}
+			// Preferences page form: the topic checkboxes, if the form has them.
+			var boxes = form.querySelectorAll('input[name="topics[]"]');
+			var topics = Array.prototype.filter.call(boxes, function (b) { return b.checked; }).map(function (b) { return b.value; });
+			if (boxes.length && !topics.length) {
+				show('Check at least one email you want.', false);
+				boxes[0].focus();
+				return;
+			}
 			btn.disabled = true;
 			form.classList.add('is-busy');
 			show('Signing you up…', true);
@@ -91,6 +99,7 @@
 						first_name: first ? first.value : '',
 						website: form.querySelector('input[name="website"]').value,
 						source: form.getAttribute('data-tes-mailer'),
+						topics: boxes.length ? topics : null,
 						turnstile: t
 					})
 				});

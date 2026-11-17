@@ -194,6 +194,38 @@ class YouTube {
 		return array_slice( $videos, 0, $count );
 	}
 
+	/**
+	 * Long-form videos published between two Unix times, oldest first
+	 * (Monday, Wednesday, Friday). Skips Shorts and premieres that are not live yet.
+	 *
+	 * @return array|\WP_Error Video cards for the template.
+	 */
+	public static function videos_between( $since, $until ) {
+		if ( ! Settings::yt_key() ) {
+			return new \WP_Error( 'yt', 'No YouTube API key.' );
+		}
+		$ids = self::uploads_since( $since );
+		if ( is_wp_error( $ids ) || ! $ids ) {
+			return $ids;
+		}
+		$items = self::details( $ids );
+		if ( is_wp_error( $items ) ) {
+			return $items;
+		}
+		$min    = (int) Settings::get( 'min_video_seconds' );
+		$videos = array();
+		foreach ( $items as $it ) {
+			$secs = self::duration_seconds( $it['contentDetails']['duration'] ?? '' );
+			$at   = strtotime( $it['snippet']['publishedAt'] ?? '' );
+			if ( $secs < $min || 'none' !== ( $it['snippet']['liveBroadcastContent'] ?? 'none' ) || ! $at || $at < $since || $at > $until ) {
+				continue;
+			}
+			$videos[] = self::to_card( $it, $secs );
+		}
+		usort( $videos, static fn( $a, $b ) => strtotime( $a['published'] ) <=> strtotime( $b['published'] ) );
+		return $videos;
+	}
+
 	public static function to_card( $it, $secs ) {
 		$sn     = $it['snippet'];
 		$desc   = self::parse_description( $sn['description'] ?? '' );

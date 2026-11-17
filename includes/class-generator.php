@@ -517,6 +517,173 @@ class Generator {
 		}
 	}
 
+	/* ------------------------------------------------------------------
+	 * Weekly video recap (opt-in, every Saturday)
+	 * ------------------------------------------------------------------ */
+
+	/** "HH:MM" from a setting, or the fallback. */
+	private static function hhmm( $setting, $fallback ) {
+		$v = (string) Settings::get( $setting );
+		return preg_match( '/^\d{1,2}:\d{2}$/', $v ) ? $v : $fallback;
+	}
+
+	/** Send time for a recap date ("2026-11-21") at the newsletter send time, as a Unix time. */
+	public static function weekly_send_ts( $date ) {
+		return ( new \DateTimeImmutable( $date . ' ' . self::hhmm( 'newsletter_send_time', '10:00' ) . ':00', Settings::tz() ) )->getTimestamp();
+	}
+
+	/**
+	 * Build time for a recap date: the last "weekly_build_day" before the send
+	 * day, at "weekly_build_time" (Friday 1pm for a Saturday send).
+	 */
+	public static function weekly_build_ts( $date ) {
+		$send  = new \DateTimeImmutable( $date . ' 00:00:00', Settings::tz() );
+		$back  = ( (int) $send->format( 'w' ) - (int) Settings::get( 'weekly_build_day' ) + 7 ) % 7;
+		$build = $send->modify( '-' . $back . ' days' )->setTime( ...array_map( 'intval', explode( ':', self::hhmm( 'weekly_build_time', '13:00' ) ) ) );
+		return min( $build->getTimestamp(), self::weekly_send_ts( $date ) - HOUR_IN_SECONDS );
+	}
+
+	/** The next recap date ("Y-m-d") whose send time has not passed. */
+	public static function next_weekly_date() {
+		$day = (int) Settings::get( 'weekly_send_day' );
+		$d   = new \DateTimeImmutable( 'today', Settings::tz() );
+		for ( $i = 0; $i < 8; $i++ ) {
+			$date = $d->modify( '+' . $i . ' days' );
+			if ( (int) $date->format( 'w' ) === $day && self::weekly_send_ts( $date->format( 'Y-m-d' ) ) > time() ) {
+				return $date->format( 'Y-m-d' );
+			}
+		}
+		return $d->modify( '+7 days' )->format( 'Y-m-d' );
+	}
+
+	/** Line for a recap date from a multi-line setting. Moves one line forward every week. */
+	private static function weekly_line( $setting, $date ) {
+		$lines = array_values( array_filter( array_map( 'trim', explode( "\n", (string) Settings::get( $setting ) ) ) ) );
+		if ( ! $lines ) {
+			return '';
+		}
+		$week = (int) floor( strtotime( $date . ' 12:00:00 UTC' ) / WEEK_IN_SECONDS );
+		return $lines[ $week % count( $lines ) ];
+	}
+
+	/** Fill {DECKS}, {FIRST_DECK}, and {VIDEO_COUNT} from the week's videos. */
+	private static function weekly_fill( $text, $videos ) {
+		$decks = array_values( array_unique( array_map( static fn( $v ) => $v['deck'] ? $v['deck'] : $v['title'], $videos ) ) );
+		$n     = count( $decks );
+		if ( $n < 2 ) {
+			$list = $decks[0] ?? 'new decks';
+		} elseif ( 2 === $n ) {
+			$list = $decks[0] . ' and ' . $decks[1];
+		} else {
+			$list = implode( ', ', array_slice( $decks, 0, -1 ) ) . ', and ' . $decks[ $n - 1 ];
+		}
+		return strtr(
+			(string) $text,
+			array(
+				'{DECKS}'       => $list,
+				'{FIRST_DECK}'  => $decks[0] ?? 'new decks',
+				'{VIDEO_COUNT}' => (string) count( $videos ),
+			)
+		);
+	}
+
+	/**
+	 * Build the recap for one send date from the videos published since the
+	 * last recap was built (one week before this build time).
+	 *
+	 * @return int|\WP_Error Campaign ID.
+	 */
+	public static function generate_weekly( $date, $force = false ) {
+		$existing = Campaigns::get_by_period( $date, 'weekly' );
+		if ( $existing && ! $force ) {
+			return (int) $existing->id;
+		}
+		if ( $existing && in_array( $existing->status, array( 'sending', 'sent' ), true ) ) {
+			return new \WP_Error( 'sent', 'That recap already went out.' );
+		}
+		$build  = self::weekly_build_ts( $date );
+		$videos = YouTube::videos_between( $build - WEEK_IN_SECONDS, min( time(), self::weekly_send_ts( $date ) ) );
+		if ( is_wp_error( $videos ) ) {
+			return $videos;
+		}
+		if ( ! $videos ) {
+			return new \WP_Error( 'empty', 'No new long-form videos this week.' );
+		}
+		$videos = array_slice( $videos, 0, 6 );
+		$guides = array_values( array_unique( array_filter( array_map( 'intval', wp_list_pluck( $videos, 'guide_id' ) ) ) ) );
+
+		$data = array(
+			'eyebrow'         => 'THIS WEEK ON THE CHANNEL · ' . strtoupper( wp_date( 'F j', self::weekly_send_ts( $date ) ) ),
+			'headline'        => (string) Settings::get( 'weekly_headline' ),
+			'subheadline'     => 'New videos every Monday, Wednesday, and Friday 🔥',
+			'intro'           => (string) Settings::get( 'weekly_intro' ),
+			'videos'          => $videos,
+			'guides'          => array(),
+			'guides_title'    => '',
+			'guides_text'     => '',
+			'product_id'      => (int) Settings::get( 'featured_product_id' ),
+			'product_eyebrow' => 'SHOP THE STORM',
+			'review_id'       => Reviews::pick_weekly_quote_id( $guides ),
+		);
+		$fields = array(
+			'subject'      => self::weekly_fill( self::weekly_line( 'weekly_subjects', $date ), $videos ),
+			'preheader'    => self::weekly_fill( self::weekly_line( 'weekly_preheaders', $date ), $videos ),
+			'data'         => $data,
+			'status'       => 'review',
+			'scheduled_at' => gmdate( 'Y-m-d H:i:s', self::weekly_send_ts( $date ) ),
+		);
+		if ( '' === $fields['subject'] ) {
+			$fields['subject'] = self::weekly_fill( 'This week on the channel: {DECKS} ⚡', $videos );
+		}
+		if ( $existing ) {
+			Campaigns::update( $existing->id, $fields );
+			return (int) $existing->id;
+		}
+		return Campaigns::create( array_merge( $fields, array( 'type' => 'weekly', 'period' => $date ) ) );
+	}
+
+	/**
+	 * Runs on every queue tick (every 5 minutes). Between the build time and
+	 * the send time, it builds the recap once. A YouTube error or an empty
+	 * week retries once an hour, with one Mac push per send date.
+	 */
+	public static function maybe_generate_weekly() {
+		if ( ! Settings::get( 'weekly_enabled' ) ) {
+			return;
+		}
+		$date = self::next_weekly_date();
+		$now  = time();
+		if ( $now < self::weekly_build_ts( $date ) || $now >= self::weekly_send_ts( $date ) ) {
+			return;
+		}
+		$skip = array_filter( array_map( 'trim', explode( ',', (string) Settings::get( 'weekly_skip_dates' ) ) ) );
+		if ( in_array( $date, $skip, true ) || Campaigns::get_by_period( $date, 'weekly' ) ) {
+			return;
+		}
+		$tried = (array) get_option( 'tes_mailer_weekly_tried', array() );
+		if ( ( $tried['date'] ?? '' ) === $date && $now - (int) ( $tried['at'] ?? 0 ) < HOUR_IN_SECONDS ) {
+			return;
+		}
+		$first = ( $tried['date'] ?? '' ) !== $date;
+		update_option( 'tes_mailer_weekly_tried', array( 'date' => $date, 'at' => $now ), false );
+
+		$label = wp_date( 'M j', self::weekly_send_ts( $date ) );
+		$id    = self::generate_weekly( $date );
+		if ( is_wp_error( $id ) ) {
+			if ( $first ) {
+				Notify::push( sprintf( 'Weekly recap for %s is not built yet: %s. It tries again every hour until the send time.', $label, rtrim( $id->get_error_message(), '.' ) ) );
+			}
+			return;
+		}
+		$c = Campaigns::get( $id );
+		if ( Settings::get( 'weekly_auto_send' ) ) {
+			Campaigns::schedule( $id, $c->scheduled_at );
+			Notify::push( sprintf( 'Weekly recap is scheduled for %s: %s', Campaigns::utc_to_local( $c->scheduled_at ), Campaigns::subject( $c ) ) );
+		} else {
+			Notify::push( sprintf( 'Weekly recap for %s is ready to review in WP Admin > TES Mailer: %s', $label, Campaigns::subject( $c ) ) );
+		}
+	}
+
 	/**
 	 * Apply the Settings switches to upcoming Sleeve Reports: unschedule the ones
 	 * that are switched off, put back the ones switched on again, and move send

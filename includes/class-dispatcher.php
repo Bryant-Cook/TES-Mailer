@@ -33,6 +33,8 @@ class Dispatcher {
 				return self::post_purchase( $row );
 			case 'guide_update':
 				return self::guide_update( $row, $payload );
+			case 'prefs_link':
+				return self::prefs_link( $row );
 		}
 		return self::skip( 'unknown kind' );
 	}
@@ -57,6 +59,19 @@ class Dispatcher {
 				'one_click_url' => Subscribers::one_click_url( $sub ),
 				'bulk'          => true,
 			)
+		);
+	}
+
+	/** Private preferences link, asked for on the public preferences page. Not tracked: it is a sign-in style email. */
+	private static function prefs_link( $row ) {
+		$sub = Subscribers::get( $row->subscriber_id );
+		if ( ! $sub || 'cleaned' === $sub->status ) {
+			return self::skip( 'no contact' );
+		}
+		return Mailer::send(
+			$sub->email,
+			'Your email preferences link for The EPIC Storm',
+			Templates::personalize( Templates::prefs_link(), $sub )
 		);
 	}
 

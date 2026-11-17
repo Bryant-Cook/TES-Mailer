@@ -198,6 +198,16 @@ class Admin {
 		return '<br><small>Off: ' . esc_html( implode( ', ', $labels ) ) . '</small>';
 	}
 
+	/** Opt-in topics this person turned on, for the subscriber list. */
+	private static function optins_note( $r ) {
+		$on = Subscribers::optins( $r );
+		if ( ! $on ) {
+			return '';
+		}
+		$labels = array_map( static fn( $k ) => Subscribers::TOPICS[ $k ]['label'], $on );
+		return '<br><small>On: ' . esc_html( implode( ', ', $labels ) ) . '</small>';
+	}
+
 	private static function type_label( $type ) {
 		$labels = array(
 			'newsletter'     => 'Newsletter',
@@ -205,6 +215,7 @@ class Admin {
 			'sale'           => 'Sale',
 			'sleeves'        => 'Sleeve Report',
 			'recording'      => 'Coming Up on the Channel',
+			'weekly'         => 'Weekly Video Recap',
 			'announcement'   => 'Announcement',
 		);
 		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
@@ -367,7 +378,7 @@ class Admin {
 		$preview = wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_preview&id=' . $c->id ), 'tes_mailer_preview' );
 		$local   = $c->scheduled_at ? Campaigns::utc_to_local( $c->scheduled_at, 'Y-m-d\TH:i' ) : '';
 
-		$is_video_digest = in_array( $c->type, array( 'newsletter', 'year_in_review' ), true );
+		$is_video_digest = in_array( $c->type, array( 'newsletter', 'year_in_review', 'weekly' ), true );
 
 		echo '<div class="wrap tes-admin"><h1>' . esc_html( self::type_label( $c->type ) ) . ' ' . self::status_badge( $c->status ) . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::notice();
@@ -409,7 +420,7 @@ class Admin {
 				self::field( 'Format', $n . '[format]', $v['format'] ?? '' );
 				self::field( 'Views', $n . '[views]', $v['views'] ?? 0, 'number' );
 				self::field( 'Length', $n . '[duration]', $v['duration'] ?? '' );
-				echo '<input type="hidden" name="' . esc_attr( $n . '[id]' ) . '" value="' . esc_attr( $v['id'] ?? '' ) . '"><input type="hidden" name="' . esc_attr( $n . '[deck]' ) . '" value="' . esc_attr( $v['deck'] ?? '' ) . '">';
+				echo '<input type="hidden" name="' . esc_attr( $n . '[id]' ) . '" value="' . esc_attr( $v['id'] ?? '' ) . '"><input type="hidden" name="' . esc_attr( $n . '[deck]' ) . '" value="' . esc_attr( $v['deck'] ?? '' ) . '"><input type="hidden" name="' . esc_attr( $n . '[published]' ) . '" value="' . esc_attr( $v['published'] ?? '' ) . '">';
 				self::product_select( 'Sideboard guide button', $n . '[guide_id]', $v['guide_id'] ?? 0, Settings::get( 'guides_category' ) );
 			}
 		} elseif ( 'recording' === $c->type ) {
@@ -507,7 +518,7 @@ class Admin {
 			'review_id' => absint( $in['review_id'] ?? 0 ),
 			'product_id'=> absint( $in['product_id'] ?? 0 ),
 		);
-		if ( in_array( $type, array( 'newsletter', 'year_in_review' ), true ) ) {
+		if ( in_array( $type, array( 'newsletter', 'year_in_review', 'weekly' ), true ) ) {
 			$out['subheadline']     = sanitize_text_field( $in['subheadline'] ?? '' );
 			$out['guides_title']    = sanitize_text_field( $in['guides_title'] ?? '' );
 			$out['guides_text']     = sanitize_text_field( $in['guides_text'] ?? '' );
@@ -526,6 +537,7 @@ class Admin {
 					'duration' => sanitize_text_field( $v['duration'] ?? '' ),
 					'deck'     => sanitize_text_field( $v['deck'] ?? '' ),
 					'guide_id' => absint( $v['guide_id'] ?? 0 ),
+					'published'=> sanitize_text_field( $v['published'] ?? '' ),
 				);
 			}
 		} elseif ( 'recording' === $type ) {
@@ -603,7 +615,11 @@ class Admin {
 				wp_safe_redirect( add_query_arg( 'tes_msg', rawurlencode( 'Reset to the default copy.' ), $edit ) );
 				exit;
 			}
-			$res = 'year_in_review' === $c->type ? Generator::generate_yearly( $c->period, true ) : Generator::generate( $c->period, true );
+			if ( 'weekly' === $c->type ) {
+				$res = Generator::generate_weekly( $c->period, true );
+			} else {
+				$res = 'year_in_review' === $c->type ? Generator::generate_yearly( $c->period, true ) : Generator::generate( $c->period, true );
+			}
 			$go( is_wp_error( $res ) ? $res->get_error_message() : 'Draft rebuilt from YouTube.', is_wp_error( $res ) );
 		}
 
@@ -615,7 +631,7 @@ class Admin {
 				'preheader'    => sanitize_text_field( wp_unslash( $_POST['preheader'] ?? '' ) ),
 				'data'         => self::clean_data( $_POST['d'] ?? array(), $c->type ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 				'scheduled_at' => $send_at ? Campaigns::local_to_utc( str_replace( 'T', ' ', $send_at ) ) : null,
-				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( in_array( $c->type, array( 'newsletter', 'year_in_review', 'sale', 'sleeves', 'recording' ), true ) ? 'review' : 'draft' ),
+				'status'       => 'scheduled' === $c->status ? 'scheduled' : ( in_array( $c->type, array( 'newsletter', 'year_in_review', 'sale', 'sleeves', 'recording', 'weekly' ), true ) ? 'review' : 'draft' ),
 			)
 		);
 		$c = Campaigns::get( $id );
@@ -1004,7 +1020,7 @@ class Admin {
 
 		echo '<table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Source</th><th>Joined</th><th>Last email</th><th>Actions</th></tr></thead><tbody>';
 		foreach ( $res['rows'] as $r ) {
-			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( trim( $r->first_name . ' ' . $r->last_name ) ) . '</td><td>' . self::status_badge( $r->status ) . self::optouts_note( $r ) . '</td><td>' . esc_html( $r->source ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->created_at, 'M j, Y' ) ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->last_sent_at, 'M j, Y' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( trim( $r->first_name . ' ' . $r->last_name ) ) . '</td><td>' . self::status_badge( $r->status ) . self::optins_note( $r ) . self::optouts_note( $r ) . '</td><td>' . esc_html( $r->source ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->created_at, 'M j, Y' ) ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->last_sent_at, 'M j, Y' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<form method="post" action="' . self::post_url( 'sub_action' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
 			self::hidden( 'sub_action' );
 			echo '<input type="hidden" name="id" value="' . (int) $r->id . '">';
@@ -1177,6 +1193,18 @@ class Admin {
 				'recording_count'      => array( 'Decks shown in the email', 'number', 'Default: 8. The rest are counted as "more in the queue".' ),
 				'recording_capacity'   => array( 'Decks you record per month', 'number', 'Set this to show "Only X recording slots left this month." 0 hides that line.' ),
 				'recording_product_id' => array( 'Donation deck product ID', 'number', 'Default: 256285 (YouTube Donation Decks). New orders add a "details pending" row to the queue.' ),
+			),
+			'Weekly video recap' => array(
+				'weekly_enabled'    => array( 'Build the weekly video recap', 'checkbox', 'Opt-in only: it goes to subscribers who checked "Weekly video recap" on the preferences page.' ),
+				'weekly_send_day'   => array( 'Send on day of the week', 'number', '0 = Sunday ... 6 = Saturday. Default: 6. Sends at the newsletter send time.' ),
+				'weekly_build_day'  => array( 'Build the draft on day of the week', 'number', 'Default: 5 (Friday).' ),
+				'weekly_build_time' => array( 'Build the draft at (HH:MM)', 'text', 'Default: 13:00, one hour after the Friday upload.' ),
+				'weekly_auto_send'  => array( 'Schedule automatically (no approval)', 'checkbox', 'Off: each recap waits in Campaigns for you to approve it. You get a Mac push either way.' ),
+				'weekly_skip_dates' => array( 'Skip these send dates', 'text', 'YYYY-MM-DD, comma-separated.' ),
+				'weekly_headline'   => array( 'Headline', 'text' ),
+				'weekly_intro'      => array( 'Intro text', 'textarea' ),
+				'weekly_subjects'   => array( 'Subject lines (one per line, rotates every week)', 'textarea', 'Tokens: {DECKS} = the week\'s decks, {FIRST_DECK}, {VIDEO_COUNT}.' ),
+				'weekly_preheaders' => array( 'Preheaders (one per line, rotates every week)', 'textarea', 'Line 1 sends with subject line 1, and so on. Same tokens as the subject lines.' ),
 			),
 			'Sleeve Report (quarterly)' => array(
 				'sleeves_enabled'   => array( 'Send the Sleeve Report every year', 'checkbox', 'Unchecking this unschedules every upcoming Sleeve Report. Checking it again puts them back.' ),
