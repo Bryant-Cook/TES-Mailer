@@ -29,6 +29,7 @@ class Templates {
 	const RED_TXT   = '#f34022';
 	const BLUE      = '#3d86c2';
 	const GOLD      = '#f6b83f';
+	const GREEN     = '#0dbe22'; // Prices, from the site's dark theme (.price). Light: #177e23.
 	const HEAD_BG   = '#000000'; // Logo bar.
 	const FOOT_BG   = '#010101';
 	const FOOT_TXT  = '#8a8a8a';
@@ -44,6 +45,7 @@ class Templates {
 			'#f34022' => '#eb0400',
 			'#3d86c2' => '#0078ba',
 			'#f6b83f' => '#956000',
+			'#0dbe22' => '#177e23',
 			'#8a8a8a' => '#676767',
 			'#bdbdbd' => '#4a4a4a',
 		),
@@ -646,7 +648,7 @@ class Templates {
 		$blurb = $blurb ? $blurb : $c['desc'];
 		$text  = self::label( $eyebrow ) . self::h2( $c['name'], 22 );
 		$text .= $blurb ? self::p( $blurb, true, 15 ) : '';
-		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:' . self::HEAD . ';">' . self::e( $c['price'] ) . '</p>';
+		$text .= '<p style="margin:0 0 14px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:20px;color:' . self::GREEN . ';">' . self::e( $c['price'] ) . '</p>';
 		$text .= self::button( $c['url'], $button, 'blue' );
 		$table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr>'
 			. '<td class="col card1" width="45%" valign="middle" style="padding:18px 9px 18px 18px;">' . self::img( $c['image'], $c['name'], 230, $c['url'] ) . '</td>'
