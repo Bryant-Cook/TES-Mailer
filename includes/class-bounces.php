@@ -6,6 +6,7 @@
  * addresses hurts inbox placement, so this reads a bounce mailbox over IMAP,
  * finds the failed address in each report, and marks it "cleaned".
  * Hard bounces (5.x.x) clean right away. Three soft bounces (4.x.x) also clean.
+ * A soft bounce to a domain with no mail server counts as hard. Delay warnings do not count.
  *
  * Set "bounce_email" (Return-Path) and the IMAP fields in Settings to turn it on.
  * Runs from the CLI tick only, every 30 minutes.
@@ -45,7 +46,7 @@ class Bounces {
 			$hit = self::parse( $raw );
 			if ( $hit ) {
 				$sub = Subscribers::get_by_email( $hit['email'] );
-				if ( $sub ) {
+				if ( $sub && 'delayed' !== $hit['type'] ) {
 					if ( 'hard' === $hit['type'] || $sub->bounces + 1 >= 3 ) {
 						Subscribers::update( $sub->id, array( 'status' => 'cleaned', 'bounces' => $sub->bounces + 1 ) );
 						Queue::cancel_for_email( $sub->email, array( 'campaign', 'welcome', 'abandoned', 'post_purchase' ) );
@@ -80,12 +81,30 @@ class Bounces {
 		if ( ! $email ) {
 			return null;
 		}
+		// "Action: delayed" is only a warning. The final report comes later, so do not count it.
+		if ( preg_match( '/^Action:\s*delayed/mi', $raw ) ) {
+			return array( 'email' => $email, 'type' => 'delayed' );
+		}
 		$type = 'hard';
 		if ( preg_match( '/^Status:\s*(\d)\.\d+\.\d+/mi', $raw, $m ) ) {
 			$type = '5' === $m[1] ? 'hard' : 'soft';
 		} elseif ( preg_match( '/mailbox (is )?full|quota|temporar|try again later/i', $raw ) ) {
 			$type = 'soft';
 		}
+		// SES gives up after about 9 hours of retries and reports "4.4.7 Message expired".
+		// If the domain has no mail server at all, the address can never work, so clean it now.
+		if ( 'soft' === $type && ! self::domain_accepts_mail( $email ) ) {
+			$type = 'hard';
+		}
 		return array( 'email' => $email, 'type' => $type );
+	}
+
+	/** True if the address's domain has an MX record, or an A record as the fallback mail host. */
+	public static function domain_accepts_mail( $email ) {
+		$domain = substr( strrchr( $email, '@' ), 1 );
+		if ( ! $domain ) {
+			return false;
+		}
+		return checkdnsrr( $domain . '.', 'MX' ) || checkdnsrr( $domain . '.', 'A' );
 	}
 }
