@@ -317,18 +317,27 @@ class Templates {
 				if ( in_array( $tag, $void, true ) || '/>' === substr( $part, -2 ) ) {
 					continue;
 				}
-				$parent = $stack ? end( $stack ) : array( 'gray' => true, 'skip' => false );
+				$parent = $stack ? end( $stack ) : array( 'gray' => true, 'skip' => false, 'color' => self::TEXT, 'link' => false, 'addr' => false );
 				$gray   = $parent['gray'];
 				$skip   = $parent['skip'];
+				$color  = $parent['color'];
 				if ( preg_match( '/[";\s]color:\s*(#[0-9a-f]{3,6})/i', $part, $cm ) ) {
-					$gray = self::is_gray( self::hex( $cm[1] ) );
+					$color = self::hex( $cm[1] );
+					$gray  = self::is_gray( $color );
 				} elseif ( 'a' === $tag ) {
 					$gray = false;
 				}
 				if ( preg_match( '/\bclass="[^"]*\bgb-s\b/', $part ) || preg_match( '/display:\s*none/i', $part ) || in_array( $tag, array( 'style', 'script', 'title' ), true ) ) {
 					$skip = true;
 				}
-				$stack[] = array( 'tag' => $tag, 'gray' => $gray, 'skip' => $skip );
+				$stack[] = array(
+					'tag'   => $tag,
+					'gray'  => $gray,
+					'skip'  => $skip,
+					'color' => $color,
+					'link'  => $parent['link'] || 'a' === $tag,
+					'addr'  => $parent['addr'] || 'address' === $tag,
+				);
 				continue;
 			}
 			$top   = $stack ? end( $stack ) : null;
@@ -337,9 +346,37 @@ class Templates {
 				$out .= $part;
 				continue;
 			}
-			$out .= self::wrap_run( $part );
+			$out .= $top['link'] ? self::wrap_run( $part ) : self::link_run( $part, $top['color'], $top['addr'] );
 		}
 		return substr( $html, 0, $at ) . $out;
+	}
+
+	/**
+	 * The Gmail apps turn plain email addresses and street addresses into their own blue
+	 * links. Inside the blend layers that blue comes out gold. So link them first, in the
+	 * text's own color with no underline: Gmail leaves existing links alone.
+	 * Street lines are address lines (in <address>) that contain a digit.
+	 */
+	private static function link_run( $text, $color, $in_address ) {
+		$color = $color ? $color : self::TEXT;
+		$class = isset( self::LIGHT['color'][ $color ] ) ? ' class="mc-' . substr( $color, 1 ) . '"' : '';
+		$style = ' style="color:' . $color . ';text-decoration:none;"';
+		$plain = html_entity_decode( $text, ENT_QUOTES, 'UTF-8' );
+		if ( preg_match( '/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $plain ) ) {
+			$pieces = preg_split( '/([A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,})/i', $text, -1, PREG_SPLIT_DELIM_CAPTURE );
+			$out    = '';
+			foreach ( $pieces as $i => $piece ) {
+				$out .= 1 === $i % 2
+					? '<a href="mailto:' . esc_attr( $piece ) . '"' . $class . $style . '>' . self::wrap_run( $piece ) . '</a>'
+					: ( '' === $piece ? '' : self::wrap_run( $piece ) );
+			}
+			return $out;
+		}
+		if ( $in_address && preg_match( '/\d/', $plain ) ) {
+			$url = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( trim( $plain ) );
+			return '<a href="' . esc_url( $url ) . '"' . $class . $style . '>' . self::wrap_run( $text ) . '</a>';
+		}
+		return self::wrap_run( $text );
 	}
 
 	/** One text run in the blend layers, with any emoji left outside. */
@@ -668,8 +705,8 @@ class Templates {
 		$out  .= '<p style="margin:0 0 10px;font-size:22px;letter-spacing:3px;color:' . self::GOLD . ';" aria-label="' . (int) $r['rating'] . ' out of 5 stars">' . $stars . '</p>';
 		$out  .= '<p style="margin:0 0 12px;font-family:Georgia,serif;font-style:italic;font-size:17px;line-height:27px;color:' . self::TEXT . ';">“' . self::e( $r['text'] ) . '”</p>';
 		$prod_url = $r['product_url'] ?? $r['url'];
-		$out     .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $prod_url ) . '" style="color:' . self::RED_TXT . ';">' . self::e( $r['product'] ) . '</a>'
-			. ' · <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::RED_TXT . ';">See more reviews</a></p>';
+		$out     .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:14px;color:' . self::MUTED . ';">— ' . self::e( $r['author'] ) . ', on <a href="' . esc_url( $prod_url ) . '" style="color:' . self::MUTED . ';text-decoration:underline;">' . self::e( $r['product'] ) . '</a>'
+			. ' · <a href="' . esc_url( $r['url'] ) . '" style="color:' . self::MUTED . ';text-decoration:underline;">See more reviews</a></p>';
 		$out  .= '</td></tr></table>';
 		return self::row( $out );
 	}
