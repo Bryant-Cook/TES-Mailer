@@ -293,7 +293,7 @@ class Frontend {
 			$unsub .= '<p class="color-secondary-1 reverse">This stops every email on this page. Order receipts still arrive.</p>';
 			$unsub .= '<form method="post" class="tes-mailer-prefs-form">' . $nonce;
 			$unsub .= '<label for="tes-unsub-reason" class="tes-mailer-label">Why are you leaving? (optional)</label>';
-			$unsub .= '<select id="tes-unsub-reason" name="reason" class="tes-mailer-input"><option value="">Choose a reason</option><option>Too many emails</option><option>Not interested anymore</option><option>I never signed up</option><option>Other</option></select>';
+			$unsub .= '<select id="tes-unsub-reason" name="reason" class="tes-mailer-input tes-select"><option value="">Choose a reason</option><option>Too many emails</option><option>Not interested anymore</option><option>I never signed up</option><option>Other</option></select>';
 			$unsub .= '<button type="submit" name="tes_action" value="unsubscribe" class="btn tes-mailer-btn tes-mailer-btn--danger bg-color-primary-1 color-white font-header-stack text-uppercase mt-3">Unsubscribe from All</button>';
 			$unsub .= '</form></section>';
 		}
