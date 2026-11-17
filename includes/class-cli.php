@@ -124,6 +124,9 @@ class CLI {
 	 * [--to=<email>]
 	 * : Recipient. Default: the test address in settings.
 	 *
+	 * [--email=<id>]
+	 * : WooCommerce email for the wc test: new_order, customer_processing_order, customer_completed_order (default), customer_invoice, customer_refunded_order.
+	 *
 	 * [--order=<id>]
 	 * : Order to use for post_purchase and wc tests.
 	 *
@@ -175,7 +178,18 @@ class CLI {
 				if ( ! has_filter( 'woocommerce_email_styles', array( WC_Emails::class, 'styles' ) ) ) {
 					WC_Emails::hooks(); // Preview the TES design even while it is switched off.
 				}
-				$email                  = WC()->mailer()->emails['WC_Email_Customer_Completed_Order'];
+				// --email picks the WooCommerce email: new_order (the store owner's copy), customer_processing_order,
+				// customer_completed_order (default), customer_invoice, customer_refunded_order, ...
+				$id     = sanitize_key( $assoc['email'] ?? 'customer_completed_order' );
+				$email  = null;
+				foreach ( WC()->mailer()->get_emails() as $candidate ) {
+					if ( $candidate->id === $id ) {
+						$email = $candidate;
+					}
+				}
+				if ( ! $email ) {
+					\WP_CLI::error( 'Unknown WooCommerce email: ' . $id . '. Try new_order or customer_completed_order.' );
+				}
 				$email->object          = $order;
 				$email->recipient       = $to;
 				$email->placeholders['{order_number}'] = $order->get_order_number();
