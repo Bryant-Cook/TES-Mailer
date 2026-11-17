@@ -228,8 +228,10 @@ class Templates {
 					}
 					if ( 'color' === $prop && isset( $map['color'][ $hex ] ) ) {
 						$classes[] = 'mc-' . substr( $hex, 1 );
-					} elseif ( in_array( $prop, array( 'background', 'background-color' ), true ) && isset( $map['background'][ $hex ] ) ) {
-						$classes[] = 'mb-' . substr( $hex, 1 );
+					} elseif ( in_array( $prop, array( 'background', 'background-color' ), true ) ) {
+						if ( isset( $map['background'][ $hex ] ) ) {
+							$classes[] = 'mb-' . substr( $hex, 1 );
+						}
 						if ( ! $has_img ) {
 							$lock = 'background-image:linear-gradient(' . $hex . ',' . $hex . ');';
 						}
@@ -266,7 +268,15 @@ class Templates {
 			},
 			$html
 		);
-		// Text blocks with no blocks, images, or block links inside.
+		// Badges (spans with their own background): wrap the text inside the badge.
+		$html = preg_replace_callback(
+			'/(<span\b[^>]*background[^>]*>)([^<]+)<\/span>/i',
+			function ( $m ) use ( $open, $close ) {
+				return self::gray_text( $m[1] ) ? $m[1] . $open . $m[2] . $close . '</span>' : $m[0];
+			},
+			$html
+		);
+		// Text blocks with no blocks, images, block links, or badges inside.
 		$html = preg_replace_callback(
 			'/(<(p|h1|h2|h3|li|td|th)\b[^>]*>)((?:(?!<\/?(?:table|tr|td|th|p|div|img|h1|h2|h3|ul|ol|li)\b).)*?)(<\/\2>)/is',
 			function ( $m ) use ( $open, $close ) {
@@ -390,11 +400,10 @@ class Templates {
 		$out  = '<tr><td align="center" class="tes-head" background="' . $black . '" bgcolor="' . self::HEAD_BG . '" style="background-color:' . self::HEAD_BG . ';background-image:url(' . $black . ');padding:26px 24px 22px;border-bottom:4px solid ' . self::RED . ';">';
 		$out .= '<a href="' . $home . '" style="text-decoration:none;"><img class="logo-dm" src="' . $dark . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a>';
 		$out .= '<!--[if !mso]><!--><div class="logo-lm" style="display:none;max-height:0;overflow:hidden;"><a href="' . $home . '" style="text-decoration:none;"><img src="' . $light . '" width="230" alt="The EPIC Storm" style="' . $img . '"></a></div><!--<![endif]-->';
-		$out .= '</td></tr>';
 		if ( $eyebrow ) {
-			$out .= '<tr><td align="center" style="background:' . self::PANEL . ';padding:16px 24px 0;"><p style="margin:0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p></td></tr>';
+			$out .= '<p style="margin:14px 0 0;font-family:' . self::F_LABEL . ';font-weight:700;font-size:16px;letter-spacing:3px;color:' . self::MUTED . ';text-transform:uppercase;">' . self::e( $eyebrow ) . '</p>';
 		}
-		return $out;
+		return $out . '</td></tr>';
 	}
 
 	/** Icon class from the site footer (ACF) -> PNG file in assets/img/social. */
