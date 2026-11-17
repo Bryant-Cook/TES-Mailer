@@ -352,9 +352,10 @@ class Templates {
 	}
 
 	/**
-	 * The Gmail apps turn plain email addresses and street addresses into their own blue
-	 * links. Inside the blend layers that blue comes out gold. So link them first, in the
-	 * text's own color with no underline: Gmail leaves existing links alone.
+	 * The Gmail apps turn plain email addresses, street addresses, dates, and order numbers
+	 * into their own blue links. Inside the blend layers that blue comes out gold. So link them
+	 * first, in the text's own color with no underline: Gmail leaves existing links alone.
+	 * Email addresses open mail; order numbers open My Account > Orders; dates go to the site.
 	 * Street lines are address lines (in <address>) that contain a digit.
 	 */
 	private static function link_run( $text, $color, $in_address ) {
@@ -362,13 +363,27 @@ class Templates {
 		$class = isset( self::LIGHT['color'][ $color ] ) ? ' class="mc-' . substr( $color, 1 ) . '"' : '';
 		$style = ' style="color:' . $color . ';text-decoration:none;"';
 		$plain = html_entity_decode( $text, ENT_QUOTES, 'UTF-8' );
-		if ( preg_match( '/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $plain ) ) {
-			$pieces = preg_split( '/([A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,})/i', $text, -1, PREG_SPLIT_DELIM_CAPTURE );
+		$email = '[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}';
+		$month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?';
+		$date  = $month . '\s+\d{1,2},?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{2,4}';
+		$order = '#\d{4,}';
+		$any   = '/(' . $email . '|' . $date . '|' . $order . ')/i';
+		if ( preg_match( $any, $plain ) ) {
+			$pieces = preg_split( $any, $text, -1, PREG_SPLIT_DELIM_CAPTURE );
 			$out    = '';
 			foreach ( $pieces as $i => $piece ) {
-				$out .= 1 === $i % 2
-					? '<a href="mailto:' . esc_attr( $piece ) . '"' . $class . $style . '>' . self::wrap_run( $piece ) . '</a>'
-					: ( '' === $piece ? '' : self::wrap_run( $piece ) );
+				if ( 1 !== $i % 2 ) {
+					$out .= '' === $piece ? '' : self::wrap_run( $piece );
+					continue;
+				}
+				if ( preg_match( '/^' . $email . '$/i', $piece ) ) {
+					$href = 'mailto:' . $piece;
+				} elseif ( '#' === $piece[0] ) {
+					$href = function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( 'orders' ) : home_url( '/my-account/orders/' );
+				} else {
+					$href = home_url( '/' );
+				}
+				$out .= '<a href="' . esc_attr( $href ) . '"' . $class . $style . '>' . self::wrap_run( $piece ) . '</a>';
 			}
 			return $out;
 		}
