@@ -92,7 +92,7 @@ class Tracking {
 			static function ( $m ) use ( $kind, $ref, $sub_id, $campaign ) {
 				$url = html_entity_decode( $m[1], ENT_QUOTES, 'UTF-8' );
 				// Leave mailto, preferences, and unsubscribe links alone.
-				if ( ! preg_match( '#^https?://#i', $url ) || false !== strpos( $url, 'tes_email=prefs' ) || false !== strpos( $url, '/tes-mailer/v1/' ) ) {
+				if ( ! preg_match( '#^https?://#i', $url ) || Subscribers::is_prefs_url( $url ) || false !== strpos( $url, '/tes-mailer/v1/' ) ) {
 					return $m[0];
 				}
 				$url = self::utm( $url, $campaign );

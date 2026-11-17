@@ -25,7 +25,7 @@ class Subscribers {
 		'weekly'        => array(
 			'group'     => 'news',
 			'label'     => 'Weekly video recap',
-			'desc'      => 'Every new video from the week, with the sideboard guide for each deck. It arrives Saturday morning.',
+			'desc'      => 'Every new video from the week in one email. It arrives Saturday morning.',
 			'campaigns' => array( 'weekly' ),
 			'kinds'     => array(),
 			'optin'     => true,
@@ -369,16 +369,44 @@ class Subscribers {
 		);
 	}
 
-	/** Recipient-specific links. */
+	/**
+	 * The Email Preferences page (/email-preferences/). One page serves both views:
+	 * without a token it is the public signup page, with ?t=<token> it is that person's preferences.
+	 */
+	public static function prefs_page_id() {
+		static $id = null;
+		if ( null === $id ) {
+			$id = (int) Settings::get( 'prefs_page_id' );
+			if ( ! $id || 'publish' !== get_post_status( $id ) ) {
+				$page = get_page_by_path( 'email-preferences' );
+				$id   = $page && 'publish' === $page->post_status ? (int) $page->ID : 0;
+			}
+		}
+		return $id;
+	}
+
+	/** Public preferences page URL. Falls back to the old /?tes_email=prefs address when the page is missing. */
+	public static function prefs_base_url() {
+		$id = self::prefs_page_id();
+		return $id ? get_permalink( $id ) : add_query_arg( 'tes_email', 'prefs', home_url( '/' ) );
+	}
+
+	/** True for a preferences link (new page or old address). Tracking leaves these alone. */
+	public static function is_prefs_url( $url ) {
+		if ( false !== strpos( $url, 'tes_email=prefs' ) ) {
+			return true;
+		}
+		$id = self::prefs_page_id();
+		return $id && false !== strpos( $url, (string) wp_parse_url( get_permalink( $id ), PHP_URL_PATH ) );
+	}
+
+	/** Recipient-specific links: the preferences page plus the person's token. */
 	public static function prefs_url( $sub, $action = '' ) {
-		$args = array(
-			'tes_email' => 'prefs',
-			't'         => $sub->token,
-		);
+		$args = array( 't' => $sub->token );
 		if ( $action ) {
 			$args['do'] = $action;
 		}
-		return add_query_arg( $args, home_url( '/' ) );
+		return add_query_arg( $args, self::prefs_base_url() );
 	}
 
 	public static function one_click_url( $sub ) {

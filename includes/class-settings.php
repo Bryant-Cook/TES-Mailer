@@ -56,12 +56,13 @@ class Settings {
 			'recording_count'        => 8,        // Decks shown in the email.
 			'recording_product_id'   => 256285,   // YouTube Donation Decks product.
 			'recording_capacity'     => 0,        // Decks per month. 0 = no "slots left" line.
-			'recording_page_id'      => 0,
+			'recording_page_id'      => 0,        // Public "Recording Queue" page (created from the Recording Queue screen).
+			'prefs_page_id'          => 0,        // Email Preferences page. 0 = the page with the slug "email-preferences".
 			'recording_skip_dates'   => '',       // Send dates to skip, YYYY-MM-DD, comma-separated.
 			// Subject lines, one per line. Each send uses the next line. Blank = reuse the last send's subject.
 			'recording_subjects'     => "Coming up on the channel: {NEXT_DECK} and more!\nUP NEXT 🔥 {NEXT_DECK} hits the channel soon\n{QUEUE_COUNT} decks on the recording queue ⚡ Here is what is next\nThe next two weeks of storm 🌪️ {NEXT_DECK} leads the way\nFresh off the queue: {NEXT_DECK} and more decks on deck ⚡\nWhat I am playing next 🔥 Your donation decks are on the list",
 			// Preheaders, one per line. Line N sends with subject line N. Blank = reuse the last send's preheader.
-			'recording_preheaders'   => "{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.\nSee the full lineup and grab the decklists before the videos go live.\n{NEXT_DECK} is first in line. Here is everything after it.\nCommunity donation decks and new brews, with every decklist linked.\nBrew along with me: every deck on the queue has its decklist linked.\n{NEXT_DECK} leads off {QUEUE_COUNT} decks waiting to hit the channel.",        // Public "Recording Queue" page (created from the Recording Queue screen).
+			'recording_preheaders'   => "{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.\nSee the full lineup and grab the decklists before the videos go live.\n{NEXT_DECK} is first in line. Here is everything after it.\nCommunity donation decks and new brews, with every decklist linked.\nBrew along with me: every deck on the queue has its decklist linked.\n{NEXT_DECK} leads off {QUEUE_COUNT} decks waiting to hit the channel.",
 			// Weekly video recap (opt-in topic "weekly"): the week's long-form videos, every Saturday.
 			'weekly_enabled'         => 1,
 			'weekly_send_day'        => 6,        // 0 = Sunday ... 6 = Saturday. Sends at the newsletter send time.
@@ -70,10 +71,10 @@ class Settings {
 			'weekly_auto_send'       => 0,        // 0 = each recap waits for approval. 1 = schedule automatically.
 			'weekly_skip_dates'      => '',       // Send dates to skip, YYYY-MM-DD, comma-separated.
 			'weekly_headline'        => 'This Week on the Channel',
-			'weekly_intro'           => 'Here is every new video from this week. If one of these decks is your deck, the sideboard guide is linked right below the video.',
+			'weekly_intro'           => 'Here is every new video from this week, in the order they went live. If you missed one, now is a great time to catch up.',
 			// Tokens: {DECKS} = "Doomsday, Cycle Storm, and Oops", {FIRST_DECK}, {VIDEO_COUNT}. Filled when the recap is built.
 			'weekly_subjects'        => "This week on the channel: {DECKS} ⚡\nYour weekly storm recap 🌪️ {VIDEO_COUNT} new videos\nMissed a video this week? {FIRST_DECK} and more 🔥\n{VIDEO_COUNT} new decks this week ⚡ {DECKS}",
-			'weekly_preheaders'      => "Every video from this week, plus the sideboard guides for these decks.\nCatch up on the week: {DECKS}.\nThe full week on the channel, with decklists and sideboard guides.\nWatch the week's videos and grab the guide for the deck you play.",
+			'weekly_preheaders'      => "Every video from this week in one place.\nCatch up on the week: {DECKS}.\nThe full week on the channel, from Monday to Friday.\nMissed one? Here are all {VIDEO_COUNT} videos from this week.",
 			// Quarterly Sleeve Report (recurs every year).
 			'sleeves_enabled'        => 1,
 			'sleeves_q1'             => 1,

@@ -255,10 +255,18 @@ class Frontend {
 	 * ------------------------------------------------------------------ */
 
 	public static function maybe_prefs() {
-		if ( ( $_GET['tes_email'] ?? '' ) !== 'prefs' ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$page   = Subscribers::prefs_page_id();
+		$legacy = ( $_GET['tes_email'] ?? '' ) === 'prefs'; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! $legacy && ! ( $page && is_page( $page ) ) ) {
 			return;
 		}
 		self::no_cache();
+		// Old links (/?tes_email=prefs&t=...) in emails already sent: move to the page, keeping t and do.
+		if ( $legacy && $page && 'GET' === ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) {
+			$keep = array_intersect_key( array_map( 'sanitize_text_field', wp_unslash( $_GET ) ), array_flip( array( 't', 'do' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+			wp_safe_redirect( add_query_arg( $keep, get_permalink( $page ) ), 301 );
+			exit;
+		}
 		$sub    = Subscribers::get_by_token( sanitize_text_field( wp_unslash( $_GET['t'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		$notice = '';
 		if ( ! $sub ) {
