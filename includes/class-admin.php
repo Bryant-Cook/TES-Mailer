@@ -261,13 +261,23 @@ class Admin {
 		}
 		echo '</tbody></table>';
 
+		$all_triggers = self::triggers();
+		$recurring    = array_filter( $all_triggers, static fn( $t ) => 'recurring' === ( $t['section'] ?? '' ) );
+		echo '<h2 class="tes-section-head">Recurring emails</h2>';
+		echo '<p class="tes-section-desc">Emails that build on a schedule. Click one to edit its subject lines, copy, and schedule, preview it, or send a test.</p>';
+		echo '<table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Subject</th><th>When it runs</th><th>Status</th></tr></thead><tbody>';
+		foreach ( $recurring as $key => $t ) {
+			$url = admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=' . $key );
+			echo '<tr><td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $t['title'] ) . '</strong></a></td><td><a href="' . esc_url( $url ) . '">' . esc_html( $t['subject'] ) . '</a></td><td>' . esc_html( $t['when'] ) . '</td><td>' . self::trigger_badge( $t ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+		echo '</tbody></table>';
+
 		echo '<h2 class="tes-section-head">Triggers</h2>';
 		echo '<p class="tes-section-desc">Automated emails that send based on subscriber, checkout, or product activity. Click any trigger to edit its settings, preview the design, or send a test.</p>';
 		echo '<table class="widefat striped tes-table"><thead><tr><th>Trigger</th><th>Subject</th><th>When it runs</th><th>Status</th><th>Sent (30d)</th><th>Opened</th><th>Clicked</th><th>Orders</th><th>Revenue</th></tr></thead><tbody>';
-		foreach ( self::triggers() as $key => $t ) {
+		foreach ( array_diff_key( $all_triggers, $recurring ) as $key => $t ) {
 			$url    = admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=' . $key );
-			$active = (bool) Settings::get( $t['enable_key'] );
-			$badge  = '<span class="tes-badge tes-badge--' . ( $active ? 'active' : 'off' ) . '">' . ( $active ? 'Active' : 'Off' ) . '</span>';
+			$badge  = self::trigger_badge( $t );
 			$st     = $t['stats_kind'] ? Tracking::stats( $t['stats_kind'] ) : null;
 			echo '<tr>';
 			echo '<td><a href="' . esc_url( $url ) . '"><strong>' . esc_html( $t['title'] ) . '</strong></a></td>';
@@ -281,7 +291,7 @@ class Admin {
 				echo '<td>' . (int) $st['orders'] . '</td>';
 				echo '<td>' . esc_html( wp_strip_all_tags( wc_price( $st['revenue'] ) ) ) . '</td>';
 			} else {
-				echo '<td colspan="5"><em>Creates an Announcement draft in Campaigns above</em></td>';
+				echo '<td colspan="5"><em>' . esc_html( $t['note'] ?? 'Creates an Announcement draft in Campaigns above' ) . '</em></td>';
 			}
 			echo '</tr>';
 		}
@@ -383,7 +393,11 @@ class Admin {
 
 		echo '<div class="wrap tes-admin"><h1>' . esc_html( self::type_label( $c->type ) ) . ' ' . self::status_badge( $c->status ) . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::notice();
-		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns</a></p>';
+		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns</a>';
+		if ( isset( self::triggers()[ $c->type ] ) ) {
+			echo ' &nbsp;|&nbsp; <a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=' . $c->type ) ) . '">Subject lines and schedule for every ' . esc_html( self::type_label( $c->type ) ) . ' email</a>';
+		}
+		echo '</p>';
 		if ( $c->total ) {
 			echo '<p><strong>Progress:</strong> ' . (int) $c->sent . ' of ' . (int) $c->total . ' sent' . ( $c->failed ? ', ' . (int) $c->failed . ' failed' : '' ) . '.</p>';
 			self::stats_cards( Tracking::stats( 'campaign', (int) $c->id ) );
@@ -689,6 +703,15 @@ class Admin {
 	 * Triggers (automated flows under Campaigns)
 	 * ------------------------------------------------------------------ */
 
+	/** Active / Off badge for a trigger. A trigger with no enable_key is always on. */
+	private static function trigger_badge( $t ) {
+		if ( '' === $t['enable_key'] ) {
+			return '<span class="tes-badge tes-badge--active">Always on</span>';
+		}
+		$active = (bool) Settings::get( $t['enable_key'] );
+		return '<span class="tes-badge tes-badge--' . ( $active ? 'active' : 'off' ) . '">' . ( $active ? 'Active' : 'Off' ) . '</span>';
+	}
+
 	private static function triggers() {
 		$pct       = (int) Settings::get( 'coupon_percent' );
 		$exp_days  = (int) Settings::get( 'coupon_days' );
@@ -697,6 +720,13 @@ class Admin {
 		$d1        = (int) Settings::get( 'abandoned_delay1' );
 		$d2_hrs    = (int) round( (int) Settings::get( 'abandoned_delay2' ) / 60 );
 		$pp_days   = (int) Settings::get( 'post_purchase_days' );
+		$groups    = self::setting_groups();
+		$day_names = array( 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' );
+		$send_time = wp_date( 'g:ia', strtotime( 'today ' . Settings::get( 'newsletter_send_time' ) ) );
+		$w_build   = $day_names[ (int) Settings::get( 'weekly_build_day' ) % 7 ] . ' at ' . wp_date( 'g:ia', strtotime( 'today ' . Settings::get( 'weekly_build_time' ) ) );
+		$w_send    = $day_names[ (int) Settings::get( 'weekly_send_day' ) % 7 ] . ' at ' . $send_time;
+		$w_appr    = Settings::get( 'weekly_auto_send' ) ? 'schedules itself' : 'waits in Campaigns above for your approval';
+		$r_appr    = Settings::get( 'recording_auto_send' ) ? 'schedules itself' : 'waits in Campaigns above for your approval';
 
 		return array(
 			'welcome'         => array(
@@ -790,6 +820,75 @@ class Admin {
 					'guide_announce_enabled' => array( 'Automatically create an Announcement draft when a new Sideboard Guide product is published', 'checkbox' ),
 				),
 			),
+			'newsletter'      => array(
+				'title'      => 'Monthly Newsletter',
+				'subject'    => 'Rotates monthly: ' . strtok( (string) Settings::get( 'subjects' ), "\n" ),
+				'when'       => 'Builds on day ' . (int) Settings::get( 'newsletter_gen_day' ) . ' and sends on day ' . (int) Settings::get( 'newsletter_send_day' ) . " of each month at {$send_time}. " . ( Settings::get( 'newsletter_auto_send' ) ? 'Sends automatically if you do not approve it in time.' : 'Waits in Campaigns above for your approval.' ),
+				'enable_key' => '',
+				'stats_kind' => '',
+				'note'       => 'Each newsletter shows in Campaigns above once it builds',
+				'section'    => 'recurring',
+				'fields'     => $groups['Monthly newsletter'],
+			),
+			'year_in_review'  => array(
+				'title'      => 'Year in Storm',
+				'subject'    => (string) Settings::get( 'yearly_subject' ),
+				'when'       => 'Builds December ' . (int) Settings::get( 'yearly_gen_day' ) . ' and sends December ' . (int) Settings::get( 'yearly_send_day' ) . " at {$send_time}, after your approval.",
+				'enable_key' => 'yearly_enabled',
+				'stats_kind' => '',
+				'note'       => 'Each recap shows in Campaigns above once it builds',
+				'section'    => 'recurring',
+				'fields'     => $groups['Year in Storm'],
+			),
+			'sleeves'         => array(
+				'title'      => 'Sleeve Report (Quarterly)',
+				'subject'    => 'Each quarter has its own subject, set in its campaign',
+				'when'       => 'Sends on day ' . (int) Settings::get( 'sleeves_send_day' ) . ' of months ' . Settings::get( 'sleeves_months' ) . " at {$send_time}. Next year's copy schedules " . (int) Settings::get( 'sleeves_lead_days' ) . ' days ahead.',
+				'enable_key' => 'sleeves_enabled',
+				'stats_kind' => '',
+				'note'       => 'All four quarters show in Campaigns above',
+				'section'    => 'recurring',
+				'fields'     => $groups['Sleeve Report (quarterly)'],
+			),
+			'sale'            => array(
+				'title'      => 'Black Friday Sale',
+				'subject'    => ( $sale = self::sample_source( 'sale' ) ) ? Campaigns::subject( $sale ) : 'Set in the campaign once it builds',
+				'when'       => 'Builds ' . (int) Settings::get( 'sale_lead_days' ) . " days before Black Friday and sends on Black Friday at {$send_time}. " . ( Settings::get( 'sale_auto_send' ) ? 'Schedules itself.' : 'Waits in Campaigns above for your approval.' ),
+				'enable_key' => 'sale_enabled',
+				'stats_kind' => '',
+				'note'       => 'Each sale email shows in Campaigns above once it builds',
+				'section'    => 'recurring',
+				'fields'     => $groups['Black Friday sale'],
+			),
+			'weekly'          => array(
+				'title'      => 'Weekly Video Recap (Opt-in)',
+				'subject'    => 'Rotates weekly: ' . strtok( (string) Settings::get( 'weekly_subjects' ), "\n" ),
+				'when'       => "Builds {$w_build} from that week's videos, then {$w_appr}. Sends {$w_send} to opted-in subscribers only.",
+				'enable_key' => 'weekly_enabled',
+				'stats_kind' => '',
+				'note'       => 'Each recap shows in Campaigns above once it builds',
+				'section'    => 'recurring',
+				'fields'     => $groups['Weekly video recap'],
+			),
+			'recording'       => array(
+				'title'      => 'Coming Up on the Channel',
+				'subject'    => 'Rotates every send: ' . strtok( (string) Settings::get( 'recording_subjects' ), "\n" ),
+				'when'       => 'Sends on days ' . Settings::get( 'recording_days' ) . " of each month at {$send_time}. Builds " . (int) Settings::get( 'recording_lead_days' ) . " days ahead, then {$r_appr}.",
+				'enable_key' => 'recording_enabled',
+				'stats_kind' => '',
+				'note'       => 'Each email shows in Campaigns above once it builds',
+				'section'    => 'recurring',
+				'fields'     => $groups['Recording Queue email'],
+			),
+			'prefs_link'      => array(
+				'title'      => 'Email Preferences Link',
+				'subject'    => 'Your email preferences link for The EPIC Storm',
+				'when'       => 'When someone already on the list enters their address on the public /email-preferences/ page',
+				'enable_key' => '',
+				'stats_kind' => '',
+				'note'       => 'Not tracked: it is a private sign-in style link',
+				'fields'     => array(),
+			),
 		);
 	}
 
@@ -867,8 +966,68 @@ class Admin {
 					'subject' => $subj,
 					'html'    => Templates::personalize( Templates::announcement( $d, $c_obj ), $sub ),
 				);
+			case 'weekly':
+				// This week's recap so far; before Monday's video is live, last week's.
+				$date   = Generator::next_weekly_date();
+				$fields = Generator::weekly_fields( $date );
+				if ( is_wp_error( $fields ) ) {
+					$date   = wp_date( 'Y-m-d', Generator::weekly_send_ts( $date ) - WEEK_IN_SECONDS );
+					$fields = Generator::weekly_fields( $date );
+				}
+				if ( is_wp_error( $fields ) ) {
+					return array( 'subject' => 'No videos to preview', 'html' => '<p style="color:#fff;font-family:sans-serif;padding:24px;">' . esc_html( $fields->get_error_message() ) . '</p>' );
+				}
+				return self::sample_campaign( 'weekly', $date, $fields, $sub );
+			case 'recording':
+				$date = Generator::next_recording_date();
+				return self::sample_campaign( 'recording', $date, Generator::recording_fields( $date ), $sub );
+			case 'newsletter':
+			case 'year_in_review':
+			case 'sleeves':
+			case 'sale':
+				$c = self::sample_source( $key );
+				if ( ! $c ) {
+					return array( 'subject' => 'Nothing built yet', 'html' => '<p style="color:#fff;font-family:sans-serif;padding:24px;">This email has not been built yet. Its preview shows here once it is in Campaigns.</p>' );
+				}
+				return array(
+					'subject' => Templates::personalize_text( Campaigns::subject( $c ), $sub ),
+					'html'    => Templates::personalize( Campaigns::render( $c ), $sub ),
+				);
+			case 'prefs_link':
+				return array(
+					'subject' => 'Your email preferences link for The EPIC Storm',
+					'html'    => Templates::personalize( Templates::prefs_link(), $sub ),
+				);
 		}
 		return null;
+	}
+
+	/** The next unsent campaign of a type, or else the last one sent. Recurring email previews use it. */
+	private static function sample_source( $type ) {
+		global $wpdb;
+		$t  = DB::table( 'campaigns' );
+		$id = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t} WHERE type = %s AND status NOT IN ('sent','sending') ORDER BY scheduled_at IS NULL, scheduled_at ASC, id ASC LIMIT 1", $type ) ) // phpcs:ignore WordPress.DB.PreparedSQL
+			?: $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t} WHERE type = %s ORDER BY id DESC LIMIT 1", $type ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return $id ? Campaigns::get( (int) $id ) : null;
+	}
+
+	/** Subject and HTML for an unsaved campaign built from generator fields (trigger previews and tests). */
+	private static function sample_campaign( $type, $date, $fields, $sub ) {
+		$c = (object) array(
+			'id'           => 0,
+			'type'         => $type,
+			'period'       => $date,
+			'status'       => 'review',
+			'subject'      => $fields['subject'],
+			'preheader'    => $fields['preheader'],
+			'scheduled_at' => $fields['scheduled_at'],
+			'data'         => wp_json_encode( $fields['data'] ),
+			'd'            => $fields['data'],
+		);
+		return array(
+			'subject' => Templates::personalize_text( Campaigns::subject( $c ), $sub ),
+			'html'    => Templates::personalize( Campaigns::render( $c ), $sub ),
+		);
 	}
 
 	private static function trigger_editor( $key ) {
@@ -879,12 +1038,12 @@ class Admin {
 		}
 		$t       = $all[ $key ];
 		$s       = Settings::all();
-		$active  = (bool) Settings::get( $t['enable_key'] );
-		$badge   = '<span class="tes-badge tes-badge--' . ( $active ? 'active' : 'off' ) . '">' . ( $active ? 'Active' : 'Off' ) . '</span>';
+		$badge   = self::trigger_badge( $t );
 		$mode    = ( 'guide_update' === $key && 'multi' === ( $_GET['mode'] ?? '' ) ) ? 'guide_update_multi' : $key; // phpcs:ignore WordPress.Security.NonceVerification
 		$preview = wp_nonce_url( admin_url( 'admin-post.php?action=tes_mailer_preview_trigger&trigger=' . $mode ), 'tes_mailer_preview_trigger' );
 
-		echo '<div class="wrap tes-admin"><h1>Trigger: ' . esc_html( $t['title'] ) . ' ' . $badge . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		$is_recurring = 'recurring' === ( $t['section'] ?? '' );
+		echo '<div class="wrap tes-admin"><h1>' . ( $is_recurring ? '' : 'Trigger: ' ) . esc_html( $t['title'] ) . ' ' . $badge . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::notice();
 		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">← All campaigns & triggers</a></p>';
 		echo '<p><strong>When it runs:</strong> ' . esc_html( $t['when'] ) . '</p>';
@@ -903,7 +1062,10 @@ class Admin {
 		echo '<div class="tes-editor"><form method="post" action="' . self::post_url( 'save_trigger' ) . '" class="tes-editor-form">'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::hidden( 'save_trigger' );
 		echo '<input type="hidden" name="trigger" value="' . esc_attr( $key ) . '">';
-		echo '<h2>Trigger Settings</h2>';
+		echo '<h2>' . ( $is_recurring ? 'Email Settings' : 'Trigger Settings' ) . '</h2>';
+		if ( ! $t['fields'] ) {
+			echo '<p class="description">This email has no settings. It sends only when someone asks for it.</p>';
+		}
 		foreach ( $t['fields'] as $fkey => $f ) {
 			$val  = $s[ $fkey ] ?? '';
 			$type = $f[1];
@@ -920,6 +1082,9 @@ class Admin {
 			}
 		}
 
+		if ( 'sleeves' === $key ) {
+			self::sleeves_schedule_table();
+		}
 		echo '<div class="tes-actions">';
 		echo '<button class="button button-primary" name="do" value="save">Save</button> ';
 		echo '<button class="button" name="do" value="test">Save and send test to ' . esc_html( Settings::get( 'test_email' ) ) . '</button>';
@@ -975,7 +1140,8 @@ class Admin {
 		if ( $out ) {
 			Settings::update( $out );
 		}
-		$do   = sanitize_key( $_POST['do'] ?? 'save' );
+		$synced = 'sleeves' === $key ? Generator::sync_sleeves() : array();
+		$do     = sanitize_key( $_POST['do'] ?? 'save' );
 		$edit = admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=' . $key );
 
 		if ( 'test' === $do ) {
@@ -992,7 +1158,7 @@ class Admin {
 			wp_safe_redirect( add_query_arg( array( 'tes_msg' => rawurlencode( $msg ), 'tes_err' => is_wp_error( $res ) ? 1 : 0 ), $edit ) );
 			exit;
 		}
-		wp_safe_redirect( add_query_arg( 'tes_msg', rawurlencode( 'Trigger settings saved.' ), $edit ) );
+		wp_safe_redirect( add_query_arg( 'tes_msg', rawurlencode( 'Settings saved.' . ( $synced ? ' Sleeve Report: ' . implode( '; ', $synced ) . '.' : '' ) ), $edit ) );
 		exit;
 	}
 
@@ -1157,6 +1323,8 @@ class Admin {
 				'from_email'       => array( 'From email', 'email' ),
 				'reply_to'         => array( 'Reply-to (optional)', 'email' ),
 				'test_email'       => array( 'Send test emails to', 'email' ),
+				'newsletter_send_time' => array( 'Send time for scheduled emails (24h, site time)', 'text', 'The newsletter, weekly recap, Coming Up, Sleeve Report, and sale all send at this time.' ),
+				'yt_api_key'           => array( 'YouTube API key (blank = theme key)', 'password' ),
 				'postal_address'   => array( 'Mailing address in the email footer', 'textarea', 'One line per address line. US law requires an address in marketing email.' ),
 				'per_hour'         => array( 'Emails per hour, all kinds', 'number', 'DreamHost allows about 100 per hour.' ),
 				'reserve_per_hour' => array( 'Kept free each hour for order emails', 'number', 'The newsletter never uses these.' ),
@@ -1172,7 +1340,6 @@ class Admin {
 			'Monthly newsletter'    => array(
 				'newsletter_gen_day'   => array( 'Build the draft on day', 'number' ),
 				'newsletter_send_day'  => array( 'Send on day', 'number' ),
-				'newsletter_send_time' => array( 'Send at (24h, site time)', 'text' ),
 				'newsletter_auto_send' => array( 'Send automatically if I do not approve in time', 'checkbox' ),
 				'newsletter_window_days' => array( 'Rank videos from the last N days', 'number' ),
 				'min_video_seconds'    => array( 'Skip videos shorter than (seconds)', 'number', 'Keeps Shorts out.' ),
@@ -1181,7 +1348,8 @@ class Admin {
 				'intro'                => array( 'Intro text', 'textarea' ),
 				'featured_product_id'  => array( 'Featured product ID', 'number', 'Default: Mini-Token Combo Pack.' ),
 				'featured_product_text'=> array( 'Featured product blurb', 'textarea', 'Blank = the product short description.' ),
-				'yt_api_key'           => array( 'YouTube API key (blank = theme key)', 'password' ),
+			),
+			'Year in Storm'         => array(
 				'yearly_enabled'       => array( 'Build the annual "Year in Storm" recap in December', 'checkbox' ),
 				'yearly_gen_day'       => array( 'Build Year in Storm draft on December day', 'number', 'Default: 20 (December 20).' ),
 				'yearly_send_day'      => array( 'Planned Year in Storm send on December day', 'number', 'Default: 28 (December 28).' ),
@@ -1225,7 +1393,7 @@ class Admin {
 				'sleeves_outer_id'  => array( 'Outer sleeve product ID', 'number', 'Default: 261662 (KMC Hyper Phoenix, Blue).' ),
 				'sleeves_inner_id'  => array( 'Inner sleeve product ID', 'number', 'Default: 261660 (KMC Hard Perfect Fit).' ),
 			),
-			'Welcome and 10% popup' => array(
+			'Welcome email'         => array(
 				'welcome_enabled'    => array( 'Send the welcome email', 'checkbox' ),
 				'welcome_subject'    => array( 'Welcome subject', 'text' ),
 				'welcome_intro'      => array( 'Welcome text', 'textarea' ),
@@ -1239,12 +1407,6 @@ class Admin {
 				'coupon_reminder_enabled'   => array( 'Send a reminder before the welcome code expires', 'checkbox' ),
 				'coupon_reminder_days_left' => array( 'Send reminder when N days are left', 'number', 'Default: 5 (Day 25 on a 30-day code).' ),
 				'coupon_reminder_subject'   => array( 'Welcome code reminder subject', 'text' ),
-				'popup_enabled'      => array( 'Show the popup to first-time visitors', 'checkbox' ),
-				'popup_delay'        => array( 'Show after (seconds)', 'number' ),
-				'popup_scroll'       => array( 'Or after scrolling (%)', 'number' ),
-				'popup_days'         => array( 'Hide for (days) after closing', 'number' ),
-				'popup_headline'     => array( 'Popup headline', 'text' ),
-				'popup_text'         => array( 'Popup text', 'textarea' ),
 			),
 			'Store emails'          => array(
 				'abandoned_enabled'      => array( 'Send abandoned checkout reminders', 'checkbox' ),
@@ -1256,19 +1418,29 @@ class Admin {
 				'post_purchase_days'     => array( 'Send after (days)', 'number' ),
 				'post_purchase_subject'  => array( 'Review request subject', 'text' ),
 				'reviews_auto_approve'   => array( 'Publish reviews right away (they come from verified buyers)', 'checkbox' ),
-				'checkout_optin_enabled' => array( 'Show the newsletter checkbox at checkout', 'checkbox' ),
-				'checkout_optin_label'   => array( 'Checkbox text', 'text' ),
 				'guide_announce_enabled'     => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),
 				'guide_update_enabled'       => array( 'Email past buyers when an existing sideboard guide is updated', 'checkbox' ),
 				'guide_update_delay'         => array( 'Sideboard guide update batching window (minutes)', 'number', 'Combines multiple updated guides into 1 email per buyer. Default: 120.' ),
 				'guide_update_subject'       => array( 'Sideboard guide update subject (1 guide)', 'text', 'Tokens: {deck}, {first_name}' ),
 				'guide_update_subject_multi' => array( 'Sideboard guide update subject (multiple guides)', 'text', 'Tokens: {count}, {decks}, {first_name}' ),
+			),
+			'Black Friday sale'     => array(
 				'sale_enabled'           => array( 'Build the Black Friday sale email every year', 'checkbox', 'Built 2 weeks before Black Friday. The coupon dates are set to Black Friday through Dec 31 at the same time.' ),
 				'sale_auto_send'         => array( 'Schedule it automatically for Black Friday', 'checkbox', 'Off: it waits in Campaigns for your approval. You get a Mac push either way.' ),
 				'sale_lead_days'         => array( 'Build it this many days before Black Friday', 'number', 'Default: 14.' ),
 				'sale_coupon_code'       => array( 'Black Friday / Holiday promo code', 'text', 'Default: STORM25SAVE.' ),
 				'sale_coupon_percent'    => array( 'Black Friday / Holiday discount (%)', 'number', 'Default: 25.' ),
 				'sale_end_label'         => array( 'Black Friday / Holiday sale end date label', 'text', 'Default: December 31.' ),
+			),
+			'Signup popup and checkout' => array(
+				'popup_enabled'      => array( 'Show the popup to first-time visitors', 'checkbox' ),
+				'popup_delay'        => array( 'Show after (seconds)', 'number' ),
+				'popup_scroll'       => array( 'Or after scrolling (%)', 'number' ),
+				'popup_days'         => array( 'Hide for (days) after closing', 'number' ),
+				'popup_headline'     => array( 'Popup headline', 'text' ),
+				'popup_text'         => array( 'Popup text', 'textarea' ),
+				'checkout_optin_enabled' => array( 'Show the newsletter checkbox at checkout', 'checkbox' ),
+				'checkout_optin_label'   => array( 'Checkbox text', 'text' ),
 			),
 			'Advanced'              => array(
 				'bounce_email' => array( 'Bounce address (Return-Path)', 'email', 'A mailbox only for bounces, for example bounces@theepicstorm.com.' ),
@@ -1289,7 +1461,16 @@ class Admin {
 		self::notice();
 		echo '<form method="post" action="' . self::post_url( 'settings' ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput
 		self::hidden( 'settings' );
+		echo '<p>Settings for each email (subject lines, copy, and schedule) are on that email\'s page under <a href="' . esc_url( admin_url( 'admin.php?page=tes-mailer-campaigns' ) ) . '">Campaigns</a>.</p>';
+		$on_email_pages = array();
+		foreach ( self::triggers() as $t ) {
+			$on_email_pages += $t['fields'];
+		}
 		foreach ( self::setting_groups() as $group => $fields ) {
+			$fields = array_diff_key( $fields, $on_email_pages );
+			if ( ! $fields ) {
+				continue;
+			}
 			echo '<h2>' . esc_html( $group ) . '</h2><table class="form-table" role="presentation"><tbody>';
 			foreach ( $fields as $key => $f ) {
 				$id   = 'tes-set-' . $key;
@@ -1317,9 +1498,6 @@ class Admin {
 				echo '</td></tr>';
 			}
 			echo '</tbody></table>';
-			if ( 'Sleeve Report (quarterly)' === $group ) {
-				self::sleeves_schedule_table();
-			}
 		}
 		submit_button( 'Save settings' );
 		echo '</form></div>';

@@ -442,6 +442,36 @@ class Generator {
 		if ( $existing && in_array( $existing->status, array( 'sending', 'sent' ), true ) ) {
 			return new \WP_Error( 'sent', 'That email already went out.' );
 		}
+		$fields = self::recording_fields( $date );
+		if ( $existing ) {
+			Campaigns::update( $existing->id, $fields );
+			return (int) $existing->id;
+		}
+		return Campaigns::create( array_merge( $fields, array( 'type' => 'recording', 'period' => $date ) ) );
+	}
+
+	/** The next "Coming Up" send date ("Y-m-d") whose send time has not passed, skipped dates left out. */
+	public static function next_recording_date() {
+		$days = array_filter( array_map( 'intval', explode( ',', (string) Settings::get( 'recording_days' ) ) ) );
+		$skip = array_filter( array_map( 'trim', explode( ',', (string) Settings::get( 'recording_skip_dates' ) ) ) );
+		sort( $days );
+		for ( $m = 0; $m < 3; $m++ ) {
+			$month = new \DateTimeImmutable( 'first day of +' . $m . ' month', Settings::tz() );
+			foreach ( $days as $day ) {
+				$date = $month->format( 'Y-m-' ) . sprintf( '%02d', min( 28, max( 1, $day ) ) );
+				if ( ! in_array( $date, $skip, true ) && strtotime( self::recording_send_utc( $date ) . ' UTC' ) > time() ) {
+					return $date;
+				}
+			}
+		}
+		return wp_date( 'Y-m-d' );
+	}
+
+	/**
+	 * Campaign fields for one "Coming Up" send date, without saving anything.
+	 * The trigger preview uses this too.
+	 */
+	public static function recording_fields( $date ) {
 		global $wpdb;
 		$last_id = $wpdb->get_var( 'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE type = 'recording' AND status IN ('sent','scheduled','sending') ORDER BY scheduled_at DESC LIMIT 1" );
 		$last    = $last_id ? Campaigns::get( $last_id ) : null;
@@ -467,18 +497,13 @@ class Generator {
 			$preheader = $last ? $last->preheader : '{QUEUE_COUNT} decks on the recording queue, including donation decks from the community.';
 		}
 
-		$fields = array(
+		return array(
 			'subject'      => $subject,
 			'preheader'    => $preheader,
 			'data'         => $data,
 			'status'       => 'review',
 			'scheduled_at' => self::recording_send_utc( $date ),
 		);
-		if ( $existing ) {
-			Campaigns::update( $existing->id, $fields );
-			return (int) $existing->id;
-		}
-		return Campaigns::create( array_merge( $fields, array( 'type' => 'recording', 'period' => $date ) ) );
 	}
 
 	/** Build each email "recording_lead_days" ahead; schedule it when auto-send is on. */
@@ -626,6 +651,24 @@ class Generator {
 		if ( $existing && in_array( $existing->status, array( 'sending', 'sent' ), true ) ) {
 			return new \WP_Error( 'sent', 'That recap already went out.' );
 		}
+		$fields = self::weekly_fields( $date );
+		if ( is_wp_error( $fields ) ) {
+			return $fields;
+		}
+		if ( $existing ) {
+			Campaigns::update( $existing->id, $fields );
+			return (int) $existing->id;
+		}
+		return Campaigns::create( array_merge( $fields, array( 'type' => 'weekly', 'period' => $date ) ) );
+	}
+
+	/**
+	 * Campaign fields for one recap date, without saving anything. The trigger
+	 * preview uses this too.
+	 *
+	 * @return array|\WP_Error
+	 */
+	public static function weekly_fields( $date ) {
 		$build  = self::weekly_build_ts( $date );
 		$videos = YouTube::videos_between( $build - WEEK_IN_SECONDS, min( time(), self::weekly_send_ts( $date ) ) );
 		if ( is_wp_error( $videos ) ) {
@@ -660,11 +703,7 @@ class Generator {
 		if ( '' === $fields['subject'] ) {
 			$fields['subject'] = self::weekly_fill( 'This week on the channel: {DECKS} ⚡', $videos );
 		}
-		if ( $existing ) {
-			Campaigns::update( $existing->id, $fields );
-			return (int) $existing->id;
-		}
-		return Campaigns::create( array_merge( $fields, array( 'type' => 'weekly', 'period' => $date ) ) );
+		return $fields;
 	}
 
 	/**
