@@ -165,6 +165,32 @@ class Campaigns {
 		return $dt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
 	}
 
+	/** Human name of a campaign type, used in the admin and in push notifications. */
+	public static function type_label( $type ) {
+		$labels = array(
+			'newsletter'     => 'Newsletter',
+			'year_in_review' => 'Year in Storm',
+			'sale'           => 'Sale',
+			'sleeves'        => 'Sleeve Report',
+			'recording'      => 'Coming Up on the Channel',
+			'weekly'         => 'Weekly Video Recap',
+			'invite'         => 'Email Preferences Invite',
+			'announcement'   => 'Announcement',
+		);
+		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
+	}
+
+	/**
+	 * Real campaign throughput per hour. The cron tick runs every 5 minutes, and one
+	 * tick sends at most about 70 emails in its 50-second limit, so the per_hour
+	 * setting alone overstates the speed.
+	 */
+	public static function per_hour_real() {
+		$per_tick = min( (int) Settings::get( 'per_tick' ), 70 );
+		$hourly   = (int) Settings::get( 'per_hour' ) - (int) Settings::get( 'reserve_per_hour' );
+		return max( 1, min( $per_tick * 12, $hourly ) );
+	}
+
 	public static function utc_to_local( $utc, $format = 'M j, Y g:ia' ) {
 		if ( ! $utc ) {
 			return '';
@@ -191,7 +217,7 @@ class Campaigns {
 				'html'         => self::render( $c ),
 			)
 		);
-		Notify::push( sprintf( 'Newsletter scheduled: %s (%s)', $c->subject, self::utc_to_local( $utc ) ) );
+		Notify::push( sprintf( '%s scheduled for %s: %s', self::type_label( $c->type ), self::utc_to_local( $utc ), self::subject( $c ) ) );
 		return true;
 	}
 
@@ -232,8 +258,8 @@ class Campaigns {
 		);
 		$total = Queue::enqueue_campaign( $id );
 		self::update( $id, array( 'total' => $total ) );
-		$hours = max( 1, ceil( $total / max( 1, (int) Settings::get( 'per_hour' ) ) ) );
-		Notify::push( sprintf( 'Newsletter sending started: %d recipients, about %d hours to finish.', $total, $hours ) );
+		$done = gmdate( 'Y-m-d H:i:s', time() + (int) ceil( $total / self::per_hour_real() * 3600 ) );
+		Notify::push( sprintf( '%s started sending to %d subscribers. Last emails go out around %s: %s', self::type_label( $c->type ), $total, self::utc_to_local( $done, 'g:ia' ), self::subject( $c ) ) );
 		return $total;
 	}
 
@@ -265,7 +291,8 @@ class Campaigns {
 			if ( 0 === $n( 'queued' ) + $n( 'sending' ) + $n( 'paused' ) ) {
 				$fields['status']      = 'sent';
 				$fields['finished_at'] = DB::now();
-				Notify::push( sprintf( 'Newsletter finished: %d sent, %d failed, %d skipped.', $fields['sent'], $fields['failed'], $n( 'skipped' ) ) );
+				$c = self::get( (int) $id );
+				Notify::push( sprintf( '%s finished: %d sent, %d failed, %d skipped.', self::type_label( $c ? $c->type : '' ), $fields['sent'], $fields['failed'], $n( 'skipped' ) ) );
 			}
 			self::update( (int) $id, $fields );
 		}

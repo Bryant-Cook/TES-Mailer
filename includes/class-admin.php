@@ -209,17 +209,7 @@ class Admin {
 	}
 
 	private static function type_label( $type ) {
-		$labels = array(
-			'newsletter'     => 'Newsletter',
-			'year_in_review' => 'Year in Storm',
-			'sale'           => 'Sale',
-			'sleeves'        => 'Sleeve Report',
-			'recording'      => 'Coming Up on the Channel',
-			'weekly'         => 'Weekly Video Recap',
-			'invite'         => 'Email Preferences Invite',
-			'announcement'   => 'Announcement',
-		);
-		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
+		return Campaigns::type_label( $type );
 	}
 
 	public static function page_campaigns() {
