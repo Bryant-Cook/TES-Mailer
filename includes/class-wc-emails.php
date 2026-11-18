@@ -156,7 +156,23 @@ class WC_Emails {
 
 	/** Last step on the inlined order email: one link color, then the light-mode and Gmail fixes. */
 	public static function finish( $html ) {
-		return Templates::color_modes( self::link_color( $html ) );
+		return Templates::color_modes( self::link_color( self::split_address_name( $html ) ) );
+	}
+
+	/**
+	 * Gmail turns a postal address into a Google Maps link. WooCommerce prints the
+	 * customer name as the first line of the same <address> block, so Gmail puts the
+	 * name inside that link too. Move the name into its own block above the street
+	 * lines, so only the address can be linked.
+	 */
+	private static function split_address_name( $html ) {
+		return preg_replace_callback(
+			'/(<address\b[^>]*>)\s*([^<]+?)\s*<br\s*\/?>\s*/i',
+			function ( $m ) {
+				return $m[1] . '<div class="address-name" style="font-weight:bold;color:' . Templates::HEAD . ';margin:0 0 4px;">' . $m[2] . '</div>';
+			},
+			$html
+		);
 	}
 
 	/**

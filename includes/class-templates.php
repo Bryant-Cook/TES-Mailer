@@ -362,7 +362,8 @@ class Templates {
 					'skip'  => $skip,
 					'color' => $color,
 					'link'  => $parent['link'] || 'a' === $tag,
-					'addr'  => $parent['addr'] || 'address' === $tag,
+					// The customer name line (WC_Emails::split_address_name) is not part of the Maps link.
+					'addr'  => ( $parent['addr'] || 'address' === $tag ) && ! preg_match( '/\bclass="[^"]*\baddress-name\b/', $part ),
 				);
 				continue;
 			}
