@@ -91,10 +91,12 @@ class Bounces {
 		// SES suppression notice ("did not send the message to this address because it is on the
 		// suppression list"). It quotes the original message, so the address is in its To: line.
 		// The address complained or hard-bounced before, so it can never get mail: clean it.
-		if ( ! $email && preg_match( '/on the suppression list/i', $raw ) && preg_match( '/^To:\s*(?:[^<\r\n]*<)?([^\s<>@]+@[^\s<>]+?)>?\s*$/mi', self::body_part( $raw ), $m ) ) {
-			$email = $m[1];
-			$email = Subscribers::normalize( $email );
-			return $email ? array( 'email' => $email, 'type' => 'hard' ) : null;
+		// A manual Gmail forward adds its own quoted To: line (info@), so skip our own addresses
+		// and use the last To: line left, which is the innermost quoted original.
+		if ( ! $email && preg_match( '/on the suppression list/i', $raw ) && preg_match_all( '/^To:\s*(?:[^<\r\n]*<)?([^\s<>@]+@[^\s<>]+?)>?\s*$/mi', self::body_part( $raw ), $all ) ) {
+			$own   = array_filter( array_map( array( Subscribers::class, 'normalize' ), array( Settings::get( 'from_email' ), Settings::get( 'bounce_email' ), Settings::get( 'reply_to' ), get_option( 'admin_email' ) ) ) );
+			$found = array_values( array_diff( array_filter( array_map( array( Subscribers::class, 'normalize' ), $all[1] ) ), $own ) );
+			return $found ? array( 'email' => end( $found ), 'type' => 'hard' ) : null;
 		}
 		$email = Subscribers::normalize( $email );
 		if ( ! $email ) {
