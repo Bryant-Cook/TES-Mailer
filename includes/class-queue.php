@@ -123,7 +123,8 @@ class Queue {
 
 	/**
 	 * Queue a campaign for every subscribed contact in one query. Returns the row count.
-	 * Contacts who turned off the campaign's topic on the preferences page are left out.
+	 * Contacts who turned off the campaign's topic on the preferences page are left out,
+	 * and so are contacts the sunset rule marked inactive (see Subscribers::sunset()).
 	 */
 	public static function enqueue_campaign( $campaign_id ) {
 		global $wpdb;
@@ -134,7 +135,7 @@ class Queue {
 		$match = Subscribers::is_optin( $topic ) ? 'FIND_IN_SET(%s, optins) > 0' : 'FIND_IN_SET(%s, optouts) = 0';
 		$sql   = $wpdb->prepare(
 			'INSERT IGNORE INTO ' . DB::table( 'queue' ) . " (kind, ref_id, subscriber_id, email, priority, payload, status, send_after, created_at)
-			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND {$match}", // phpcs:ignore WordPress.DB.PreparedSQL -- $match is one of two fixed strings.
+			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND inactive_at IS NULL AND {$match}", // phpcs:ignore WordPress.DB.PreparedSQL -- $match is one of two fixed strings.
 			$campaign_id,
 			$now,
 			$now,

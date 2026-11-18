@@ -6,6 +6,8 @@
  * addresses hurts inbox placement, so this reads a bounce mailbox over IMAP,
  * finds the failed address in each report, and marks it "cleaned".
  * Hard bounces (5.x.x) clean right away. Three soft bounces (4.x.x) also clean.
+ * SES suppression notices (the address complained or bounced before) clean right away.
+ * The same mailbox gets mailto unsubscribe requests from the List-Unsubscribe header.
  * A soft bounce to a domain with no mail server counts as hard. Delay warnings do not count.
  *
  * Set "bounce_email" (Return-Path) and the IMAP fields in Settings to turn it on.
@@ -30,7 +32,7 @@ class Bounces {
 		self::process();
 	}
 
-	/** @return array{checked:int, hard:int, soft:int}|\WP_Error */
+	/** @return array{checked:int, hard:int, soft:int, unsub:int}|\WP_Error */
 	public static function process( $limit = 200 ) {
 		$mbox = sprintf( '{%s:%d/imap/ssl}INBOX', Settings::get( 'imap_host' ), (int) Settings::get( 'imap_port' ) );
 		$imap = @imap_open( $mbox, Settings::get( 'imap_user' ), Settings::get( 'imap_pass' ), 0, 1 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
@@ -38,11 +40,20 @@ class Bounces {
 			imap_errors();
 			return new \WP_Error( 'imap', 'Could not open the bounce mailbox.' );
 		}
-		$out = array( 'checked' => 0, 'hard' => 0, 'soft' => 0 );
+		$out = array( 'checked' => 0, 'hard' => 0, 'soft' => 0, 'unsub' => 0 );
 		$ids = imap_search( $imap, 'UNSEEN' ) ?: array();
 		foreach ( array_slice( $ids, 0, $limit ) as $n ) {
 			++$out['checked'];
-			$raw = imap_fetchheader( $imap, $n ) . imap_body( $imap, $n, FT_PEEK );
+			$head = imap_fetchheader( $imap, $n );
+			$raw  = $head . imap_body( $imap, $n, FT_PEEK );
+			// An unsubscribe request from the mailto link in the List-Unsubscribe header.
+			$unsub = self::parse_unsubscribe( $head );
+			if ( $unsub ) {
+				Subscribers::unsubscribe( $unsub, 'mailto' );
+				++$out['unsub'];
+				imap_delete( $imap, $n );
+				continue;
+			}
 			$hit = self::parse( $raw );
 			if ( $hit ) {
 				$sub = Subscribers::get_by_email( $hit['email'] );
@@ -77,6 +88,14 @@ class Bounces {
 		} elseif ( preg_match( '/^X-Failed-Recipients:\s*([^\s,]+@[^\s,]+)/mi', $raw, $m ) ) {
 			$email = $m[1];
 		}
+		// SES suppression notice ("did not send the message to this address because it is on the
+		// suppression list"). It quotes the original message, so the address is in its To: line.
+		// The address complained or hard-bounced before, so it can never get mail: clean it.
+		if ( ! $email && preg_match( '/on the suppression list/i', $raw ) && preg_match( '/^To:\s*(?:[^<\r\n]*<)?([^\s<>@]+@[^\s<>]+?)>?\s*$/mi', self::body_part( $raw ), $m ) ) {
+			$email = $m[1];
+			$email = Subscribers::normalize( $email );
+			return $email ? array( 'email' => $email, 'type' => 'hard' ) : null;
+		}
 		$email = Subscribers::normalize( $email );
 		if ( ! $email ) {
 			return null;
@@ -97,6 +116,32 @@ class Bounces {
 			$type = 'hard';
 		}
 		return array( 'email' => $email, 'type' => $type );
+	}
+
+	/** Everything after the top-level headers (so the To: line found is the quoted original, not the notice's own). */
+	private static function body_part( $raw ) {
+		$parts = preg_split( '/\r?\n\r?\n/', $raw, 2 );
+		return $parts[1] ?? '';
+	}
+
+	/**
+	 * Find the subscriber in a mailto unsubscribe request. The subject is
+	 * "unsubscribe-<token>" (see Mailer::build). Without a token, use the From address.
+	 */
+	public static function parse_unsubscribe( $head ) {
+		if ( ! preg_match( '/^Subject:\s*(?:(?:re|fwd?):\s*)*unsubscribe(?:[\s-]+([a-f0-9]{32}))?\s*$/mi', $head, $m ) ) {
+			return null;
+		}
+		if ( ! empty( $m[1] ) ) {
+			$sub = Subscribers::get_by_token( $m[1] );
+			if ( $sub ) {
+				return $sub;
+			}
+		}
+		if ( preg_match( '/^From:\s*(?:[^<\r\n]*<)?([^\s<>@]+@[^\s<>]+?)>?\s*$/mi', $head, $f ) ) {
+			return Subscribers::get_by_email( $f[1] );
+		}
+		return null;
 	}
 
 	/**

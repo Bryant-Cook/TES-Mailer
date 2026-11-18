@@ -26,6 +26,11 @@ class Settings {
 			'per_hour'               => 90, // Total emails per hour, all kinds (DreamHost allows about 100).
 			'reserve_per_hour'       => 20, // Kept free each hour for order emails, welcome, and reminders.
 			'per_tick'               => 40,
+			// Sunset rule: subscribers with no open, click, signup, or preferences save in this many days
+			// stop getting campaigns. 0 = off. Order emails and automations still send.
+			'sunset_days'            => 180,
+			// Open and click tracking started on this date, so nobody counts as inactive before it plus sunset_days.
+			'sunset_since'           => '2026-11-16',
 			'style_wc_emails'        => 1,  // Use the TES design for WooCommerce order emails.
 			'transport'              => 'mail',
 			'smtp_host'              => '',

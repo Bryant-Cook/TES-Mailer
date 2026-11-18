@@ -144,7 +144,9 @@ class Subscribers {
 		$fields = array(
 			'optouts' => implode( ',', array_diff( array_keys( self::TOPICS ), $optin, $on ) ),
 			'optins'  => implode( ',', array_intersect( $optin, $on ) ),
-			'status'  => $news ? 'subscribed' : 'nonsubscribed',
+			'status'         => $news ? 'subscribed' : 'nonsubscribed',
+			'last_active_at' => DB::now(),
+			'inactive_at'    => null,
 		);
 		if ( $sub->status !== $fields['status'] ) {
 			$fields['unsubscribed_at'] = null;
@@ -234,6 +236,7 @@ class Subscribers {
 		$sub = self::get_by_email( $email );
 
 		if ( $sub && 'subscribed' === $sub->status ) {
+			self::mark_active( $sub->id ); // Signing up again shows they still want the emails.
 			return array( 'result' => 'exists', 'subscriber' => $sub );
 		}
 
@@ -243,6 +246,8 @@ class Subscribers {
 				'status'          => 'subscribed',
 				'unsubscribed_at' => null,
 				'bounces'         => 0,
+				'last_active_at'  => DB::now(),
+				'inactive_at'     => null,
 				'source'          => $sub->source ? $sub->source : sanitize_key( $args['source'] ?? '' ),
 				// They asked to join, so turn every news topic back on. Order topics they turned off stay off.
 				'optouts'         => implode( ',', array_filter( self::optouts( $sub ), static fn( $k ) => 'orders' === self::TOPICS[ $k ]['group'] ) ),
@@ -324,8 +329,49 @@ class Subscribers {
 		foreach ( $rows as $status => $r ) {
 			$out[ $status ] = (int) $r->n;
 		}
-		$out['all'] = array_sum( $out );
+		$out['all']      = array_sum( $out );
+		$out['inactive'] = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND inactive_at IS NOT NULL" );
 		return $out;
+	}
+
+	/** Record activity (open, click, signup, preferences save). Clears the sunset flag. */
+	public static function mark_active( $id ) {
+		global $wpdb;
+		if ( (int) $id > 0 ) {
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . DB::table( 'subscribers' ) . ' SET last_active_at = %s, inactive_at = NULL WHERE id = %d', DB::now(), (int) $id ) );
+		}
+	}
+
+	/**
+	 * Sunset rule. Inbox providers judge a sender by engagement, so subscribers with no
+	 * open, click, signup, or preferences save in "sunset_days" stop getting campaigns.
+	 * They stay subscribed: order emails and automations still send, and any activity
+	 * (a signup, a preferences save) brings them back.
+	 *
+	 * @return int Rows marked inactive.
+	 */
+	public static function sunset() {
+		global $wpdb;
+		$days = (int) Settings::get( 'sunset_days' );
+		if ( $days <= 0 ) {
+			return 0;
+		}
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+		// Tracking started on "sunset_since". Before that date plus sunset_days, nobody has a full record.
+		if ( strtotime( Settings::get( 'sunset_since' ) . ' UTC' ) > strtotime( $cutoff . ' UTC' ) ) {
+			return 0;
+		}
+		return (int) $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE ' . DB::table( 'subscribers' ) . " SET inactive_at = %s
+				WHERE status = 'subscribed' AND inactive_at IS NULL AND created_at < %s
+				  AND last_sent_at >= %s AND ( last_active_at IS NULL OR last_active_at < %s )",
+				DB::now(),
+				$cutoff,
+				$cutoff,
+				$cutoff
+			)
+		);
 	}
 
 	/** New subscribers since a UTC date. */
@@ -340,7 +386,9 @@ class Subscribers {
 		$t      = DB::table( 'subscribers' );
 		$where  = array( '1=1' );
 		$params = array();
-		if ( ! empty( $args['status'] ) && in_array( $args['status'], self::STATUSES, true ) ) {
+		if ( 'inactive' === ( $args['status'] ?? '' ) ) {
+			$where[] = "status = 'subscribed' AND inactive_at IS NOT NULL";
+		} elseif ( ! empty( $args['status'] ) && in_array( $args['status'], self::STATUSES, true ) ) {
 			$where[]  = 'status = %s';
 			$params[] = $args['status'];
 		}

@@ -89,6 +89,7 @@ class Admin {
 		echo '<section class="tes-cards">';
 		$cards = array(
 			'Subscribed'             => number_format( $counts['subscribed'] ),
+			'Inactive (no campaigns)' => number_format( $counts['inactive'] ),
 			'New in 30 days'         => number_format( $new30 ),
 			'Unsubscribed / cleaned' => number_format( $counts['unsubscribed'] + $counts['cleaned'] ),
 			'Queued emails'          => number_format( Queue::pending_count() ),
@@ -1167,7 +1168,7 @@ class Admin {
 		echo '<div class="wrap tes-admin"><h1>Subscribers</h1>';
 		self::notice();
 		echo '<ul class="subsubsub">';
-		$links = array( '' => 'All' ) + array_combine( Subscribers::STATUSES, array_map( 'ucfirst', Subscribers::STATUSES ) );
+		$links = array( '' => 'All' ) + array_combine( Subscribers::STATUSES, array_map( 'ucfirst', Subscribers::STATUSES ) ) + array( 'inactive' => 'Inactive (sunset)' );
 		$parts = array();
 		foreach ( $links as $key => $label ) {
 			$n       = $key ? $counts[ $key ] : $counts['all'];
@@ -1183,10 +1184,13 @@ class Admin {
 
 		echo '<table class="widefat striped tes-table"><thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Source</th><th>Joined</th><th>Last email</th><th>Actions</th></tr></thead><tbody>';
 		foreach ( $res['rows'] as $r ) {
-			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( trim( $r->first_name . ' ' . $r->last_name ) ) . '</td><td>' . self::status_badge( $r->status ) . self::optins_note( $r ) . self::optouts_note( $r ) . '</td><td>' . esc_html( $r->source ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->created_at, 'M j, Y' ) ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->last_sent_at, 'M j, Y' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<tr><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( trim( $r->first_name . ' ' . $r->last_name ) ) . '</td><td>' . self::status_badge( $r->status ) . ( $r->inactive_at ? '<br><small>Inactive since ' . esc_html( Campaigns::utc_to_local( $r->inactive_at, 'M j, Y' ) ) . ': no campaigns</small>' : '' ) . self::optins_note( $r ) . self::optouts_note( $r ) . '</td><td>' . esc_html( $r->source ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->created_at, 'M j, Y' ) ) . '</td><td>' . esc_html( Campaigns::utc_to_local( $r->last_sent_at, 'M j, Y' ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<form method="post" action="' . self::post_url( 'sub_action' ) . '" class="tes-inline">'; // phpcs:ignore WordPress.Security.EscapeOutput
 			self::hidden( 'sub_action' );
 			echo '<input type="hidden" name="id" value="' . (int) $r->id . '">';
+			if ( 'subscribed' === $r->status && $r->inactive_at ) {
+				echo '<button class="button button-small" name="do" value="reactivate">Reactivate</button> ';
+			}
 			if ( 'subscribed' === $r->status ) {
 				echo '<button class="button button-small" name="do" value="unsubscribe">Unsubscribe</button> ';
 			} else {
@@ -1236,6 +1240,8 @@ class Admin {
 		$do  = sanitize_key( $_POST['do'] ?? '' );
 		if ( $sub && 'unsubscribe' === $do ) {
 			Subscribers::unsubscribe( $sub, 'admin' );
+		} elseif ( $sub && 'reactivate' === $do ) {
+			Subscribers::mark_active( $sub->id );
 		} elseif ( $sub && 'subscribe' === $do ) {
 			Subscribers::subscribe( $sub->email, array( 'welcome' => false ) );
 		} elseif ( $sub && 'delete' === $do ) {
@@ -1318,6 +1324,7 @@ class Admin {
 				'postal_address'   => array( 'Mailing address in the email footer', 'textarea', 'One line per address line. US law requires an address in marketing email.' ),
 				'per_hour'         => array( 'Emails per hour, all kinds', 'number', 'DreamHost allows about 100 per hour.' ),
 				'reserve_per_hour' => array( 'Kept free each hour for order emails', 'number', 'The newsletter never uses these.' ),
+				'sunset_days'      => array( 'Stop campaigns after this many days with no opens or clicks', 'number', 'Inactive subscribers stay subscribed and still get order emails. A signup or preferences save brings them back. 0 = off.' ),
 				'transport'        => array( 'Send through', 'select', '', array( 'mail' => 'This server (PHP mail)', 'smtp' => 'An SMTP mailbox' ) ),
 				'smtp_host'        => array( 'SMTP host', 'text' ),
 				'smtp_port'        => array( 'SMTP port', 'number' ),

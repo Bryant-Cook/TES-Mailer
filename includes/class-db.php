@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class DB {
 
-	const VERSION = '1.5.0';
+	const VERSION = '1.6.0';
 
 	public static function table( $name ) {
 		global $wpdb;
@@ -36,6 +36,8 @@ class DB {
 		// "nonsubscribed" = a buyer who never opted in. They get order-related emails only.
 		// optouts = comma-separated email topics the person turned off (see Subscribers::TOPICS).
 		// optins = comma-separated opt-in topics the person turned on (topics with 'optin' => true start off).
+		// last_active_at = last open, click, signup, or preferences save.
+		// inactive_at = set by the sunset rule (no activity in "sunset_days"). Campaigns skip these rows.
 		dbDelta(
 			"CREATE TABLE {$subs} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -56,6 +58,8 @@ class DB {
 			updated_at datetime NOT NULL,
 			unsubscribed_at datetime DEFAULT NULL,
 			last_sent_at datetime DEFAULT NULL,
+			last_active_at datetime DEFAULT NULL,
+			inactive_at datetime DEFAULT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY email (email),
 			UNIQUE KEY token (token),
@@ -180,6 +184,9 @@ class DB {
 			KEY order_id (order_id)
 			) {$c};"
 		);
+
+		// Fill last_active_at from the opens and clicks logged before the column existed.
+		$wpdb->query( "UPDATE {$subs} s INNER JOIN (SELECT subscriber_id, MAX(created_at) m FROM {$events} WHERE subscriber_id > 0 GROUP BY subscriber_id) e ON e.subscriber_id = s.id SET s.last_active_at = e.m WHERE s.last_active_at IS NULL OR s.last_active_at < e.m" ); // phpcs:ignore WordPress.DB.PreparedSQL
 
 		update_option( 'tes_mailer_db_version', self::VERSION, false );
 	}

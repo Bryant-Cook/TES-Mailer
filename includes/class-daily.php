@@ -20,6 +20,10 @@ class Daily {
 		Generator::maybe_generate();
 		self::review_reminders();
 		Queue::prune();
+		$sunset = Subscribers::sunset();
+		if ( $sunset > 0 ) {
+			Notify::push( sprintf( 'Sunset rule: %d subscribers had no opens or clicks in %d days. They no longer get campaigns.', $sunset, (int) Settings::get( 'sunset_days' ) ) );
+		}
 		// Keep the server cron log (written by the crontab line) under 1 MB.
 		$log = dirname( Notify::file() ) . '/cron.log';
 		if ( file_exists( $log ) && filesize( $log ) > 1048576 ) {

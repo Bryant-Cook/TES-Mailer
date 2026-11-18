@@ -89,7 +89,12 @@ class Mailer {
 		$m->AltBody = $args['text'] ?? self::html_to_text( $html );
 
 		if ( ! empty( $args['one_click_url'] ) ) {
-			$m->addRawHeader( 'List-Unsubscribe', '<' . $args['one_click_url'] . '>, <mailto:' . $s['from_email'] . '?subject=unsubscribe>' );
+			// The mailto version goes to the bounce mailbox, which Bounces::process() reads.
+			// The subject carries the token, so the right row unsubscribes even from a forwarding address.
+			$token  = (string) wp_parse_url( $args['one_click_url'], PHP_URL_QUERY );
+			parse_str( $token, $q );
+			$mailto = ( $s['bounce_email'] ? $s['bounce_email'] : $s['from_email'] ) . '?subject=unsubscribe' . ( ! empty( $q['t'] ) ? '-' . $q['t'] : '' );
+			$m->addRawHeader( 'List-Unsubscribe', '<' . $args['one_click_url'] . '>, <mailto:' . $mailto . '>' );
 			$m->addRawHeader( 'List-Unsubscribe-Post', 'List-Unsubscribe=One-Click' );
 		}
 		if ( ! empty( $args['bulk'] ) ) {

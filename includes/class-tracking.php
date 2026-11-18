@@ -144,6 +144,7 @@ class Tracking {
 				'created_at'    => DB::now(),
 			)
 		);
+		Subscribers::mark_active( $sub_id );
 	}
 
 	public static function click( \WP_REST_Request $req ) {
