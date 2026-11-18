@@ -20,6 +20,10 @@ class Daily {
 		Generator::maybe_generate();
 		self::review_reminders();
 		Queue::prune();
+		// Catch scanner bursts the live check missed, then copy real opens and clicks into last_active_at.
+		$since = gmdate( 'Y-m-d H:i:s', time() - 3 * DAY_IN_SECONDS );
+		Tracking::flag_bursts( $since );
+		Subscribers::sync_activity( $since );
 		$sunset = Subscribers::sunset();
 		if ( $sunset > 0 ) {
 			Notify::push( sprintf( 'Sunset rule: %d subscribers had no opens or clicks in %d days. They no longer get campaigns.', $sunset, (int) Settings::get( 'sunset_days' ) ) );

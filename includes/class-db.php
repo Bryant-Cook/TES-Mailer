@@ -140,7 +140,7 @@ class DB {
 			) {$c};"
 		);
 
-		// Opens and clicks from tracked emails (see class-tracking.php).
+		// Opens and clicks from tracked emails (see class-tracking.php). Type: open, click, or botclick (scanner burst).
 		$events = self::table( 'events' );
 		dbDelta(
 			"CREATE TABLE {$events} (
@@ -186,7 +186,7 @@ class DB {
 		);
 
 		// Fill last_active_at from the opens and clicks logged before the column existed.
-		$wpdb->query( "UPDATE {$subs} s INNER JOIN (SELECT subscriber_id, MAX(created_at) m FROM {$events} WHERE subscriber_id > 0 GROUP BY subscriber_id) e ON e.subscriber_id = s.id SET s.last_active_at = e.m WHERE s.last_active_at IS NULL OR s.last_active_at < e.m" ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$wpdb->query( "UPDATE {$subs} s INNER JOIN (SELECT subscriber_id, MAX(created_at) m FROM {$events} WHERE subscriber_id > 0 AND type IN ('open','click') GROUP BY subscriber_id) e ON e.subscriber_id = s.id SET s.last_active_at = e.m WHERE s.last_active_at IS NULL OR s.last_active_at < e.m" ); // phpcs:ignore WordPress.DB.PreparedSQL
 
 		update_option( 'tes_mailer_db_version', self::VERSION, false );
 	}

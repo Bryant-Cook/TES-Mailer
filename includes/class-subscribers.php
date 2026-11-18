@@ -334,7 +334,25 @@ class Subscribers {
 		return $out;
 	}
 
-	/** Record activity (open, click, signup, preferences save). Clears the sunset flag. */
+	/**
+	 * Copy real opens and clicks (not scanner "botclick" rows) since $since into last_active_at.
+	 * Activity after a subscriber went inactive brings them back.
+	 */
+	public static function sync_activity( $since ) {
+		global $wpdb;
+		$s = DB::table( 'subscribers' );
+		$e = DB::table( 'events' );
+		return (int) $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$s} s INNER JOIN (SELECT subscriber_id, MAX(created_at) m FROM {$e} WHERE type IN ('open','click') AND subscriber_id > 0 AND created_at >= %s GROUP BY subscriber_id) x ON x.subscriber_id = s.id
+				SET s.last_active_at = x.m, s.inactive_at = NULL
+				WHERE s.last_active_at IS NULL OR s.last_active_at < x.m", // phpcs:ignore WordPress.DB.PreparedSQL
+				$since
+			)
+		);
+	}
+
+	/** Record activity (signup, preferences save). Clears the sunset flag. */
 	public static function mark_active( $id ) {
 		global $wpdb;
 		if ( (int) $id > 0 ) {

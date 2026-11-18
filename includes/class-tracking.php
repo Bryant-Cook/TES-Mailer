@@ -8,6 +8,9 @@
  *   the click and redirects. The link data is HMAC-signed (a keyed checksum),
  *   so the endpoint cannot be used to redirect to other sites.
  * - A 1x1 image logs opens. Apple Mail preloads images, so opens read high.
+ * - Company link scanners "click" every link within seconds of delivery. Clicks on three
+ *   different links within 5 seconds are a scanner burst: they become type "botclick",
+ *   which the stats and the sunset rule ignore (see flag_bursts()).
  * - A click sets a 30-day cookie. An order placed with that cookie is credited
  *   to the email in the order meta "_tes_mailer_attr".
  *
@@ -144,7 +147,53 @@ class Tracking {
 				'created_at'    => DB::now(),
 			)
 		);
-		Subscribers::mark_active( $sub_id );
+		// No mark_active() here: a scanner burst is only clear after its second click.
+		// Daily::maybe_run() copies real opens and clicks into last_active_at (Subscribers::sync_activity()).
+	}
+
+	/**
+	 * Mark scanner bursts. A person does not click three different links in the same email within
+	 * 5 seconds (they must return to the email each time). A scanner opens them all at once.
+	 * Every scanner burst seen so far hit 5 or more links. Two quick clicks can be a person.
+	 * Every click from that subscriber on that email from 5 seconds before each burst click
+	 * to 2 minutes after it becomes "botclick". A scanner that comes back later starts a new burst.
+	 *
+	 * @param string   $since  UTC datetime. Only clicks after it are checked.
+	 * @param int|null $sub_id Limit to one subscriber (the live check after each click).
+	 * @return int Clicks marked.
+	 */
+	public static function flag_bursts( $since, $sub_id = null ) {
+		global $wpdb;
+		$e     = DB::table( 'events' );
+		$extra = null !== $sub_id ? $wpdb->prepare( ' AND a.subscriber_id = %d', $sub_id ) : '';
+		$hits  = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT a.subscriber_id, a.kind, a.ref_id, a.created_at start
+				FROM {$e} a
+				INNER JOIN {$e} b ON b.subscriber_id = a.subscriber_id AND b.kind = a.kind AND b.ref_id = a.ref_id
+					AND b.type IN ('click','botclick') AND b.id <> a.id AND b.url <> a.url
+					AND ABS(TIMESTAMPDIFF(SECOND, a.created_at, b.created_at)) <= 5
+				WHERE a.type IN ('click','botclick') AND a.subscriber_id > 0 AND a.created_at >= %s{$extra}
+				GROUP BY a.id
+				HAVING COUNT(DISTINCT b.url) >= 2", // phpcs:ignore WordPress.DB.PreparedSQL
+				$since
+			)
+		);
+		$n = 0;
+		foreach ( $hits as $h ) {
+			$n += (int) $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$e} SET type = 'botclick' WHERE type = 'click' AND subscriber_id = %d AND kind = %s AND ref_id = %d
+					AND created_at BETWEEN %s - INTERVAL 5 SECOND AND %s + INTERVAL 120 SECOND", // phpcs:ignore WordPress.DB.PreparedSQL
+					$h->subscriber_id,
+					$h->kind,
+					$h->ref_id,
+					$h->start,
+					$h->start
+				)
+			);
+		}
+		return $n;
 	}
 
 	public static function click( \WP_REST_Request $req ) {
@@ -157,6 +206,9 @@ class Tracking {
 		}
 		if ( ! self::is_bot() ) {
 			self::log( 'click', $data[0], $data[1], $data[2], $url );
+			if ( (int) $data[2] > 0 ) {
+				self::flag_bursts( gmdate( 'Y-m-d H:i:s', time() - 180 ), (int) $data[2] );
+			}
 			$value = $data[0] . ':' . (int) $data[1];
 			setcookie( self::COOKIE, $value, array( 'expires' => time() + 30 * DAY_IN_SECONDS, 'path' => '/', 'secure' => is_ssl(), 'httponly' => true, 'samesite' => 'Lax' ) );
 		}
