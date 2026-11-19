@@ -22,12 +22,16 @@ class WC_Emails {
 	/** @var array<string, array{fee:float, net:float}> PayPal fee breakdown keyed by PayPal order ID from the live capture HTTP response. */
 	private static $paypal_captures = array();
 
+	/** @var array<string, array{fee:float, net:float}> WooPayments fee breakdown keyed by payment intent ID from the live intent HTTP response. */
+	private static $wcpay_captures = array();
+
 	public static function hooks() {
 		add_filter( 'woocommerce_locate_template', array( __CLASS__, 'locate' ), 20, 2 );
 		add_filter( 'woocommerce_email_styles', array( __CLASS__, 'styles' ), 99 );
 		// After WooCommerce inlines the CSS: add the light-mode classes and Gmail fixes (dark is the default).
 		add_filter( 'woocommerce_mail_content', array( __CLASS__, 'finish' ), 99 );
 		add_filter( 'http_response', array( __CLASS__, 'capture_paypal_breakdown' ), 10, 3 );
+		add_filter( 'http_response', array( __CLASS__, 'capture_wcpay_breakdown' ), 10, 3 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'before_order_details' ), 5, 2 );
 		add_action( 'woocommerce_email_order_details', array( __CLASS__, 'after_order_details' ), 15 );
 		add_filter( 'woocommerce_get_order_item_totals', array( __CLASS__, 'admin_order_totals' ), 20, 2 );
@@ -68,6 +72,57 @@ class WC_Emails {
 			);
 		}
 		return $response;
+	}
+
+	/**
+	 * WooPayments (credit and debit cards) has the same timing problem: it calls
+	 * update_order_status_from_intent() (which sends the admin New Order email) one line
+	 * before attach_transaction_fee_to_order() saves _wcpay_transaction_fee and _wcpay_net.
+	 * The intent response from the WooPayments server already holds the charge and its fee,
+	 * so keep the fee and net payout in memory for the admin email.
+	 */
+	public static function capture_wcpay_breakdown( $response, $parsed_args, $url ) {
+		if ( ! is_string( $url ) || false === strpos( $url, '/wcpay/intentions' ) ) {
+			return $response;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code < 200 || $code >= 300 ) {
+			return $response;
+		}
+		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $body ) || ! isset( $body['id'] ) || 0 !== strpos( (string) $body['id'], 'pi_' ) || empty( $body['charges']['data'] ) || ! is_array( $body['charges']['data'] ) ) {
+			return $response;
+		}
+		$charge = end( $body['charges']['data'] );
+		if ( ! is_array( $charge ) || empty( $charge['captured'] ) ) {
+			return $response;
+		}
+		$currency = (string) ( $charge['currency'] ?? $body['currency'] ?? 'usd' );
+		$totals   = $charge['fee_breakdown_v1']['totals'] ?? null;
+		if ( isset( $totals['fee']['amount'] ) ) {
+			$fee = self::stripe_amount( $totals['fee']['amount'], $totals['fee']['currency'] ?? $currency );
+			$net = isset( $totals['net']['amount'] ) ? self::stripe_amount( $totals['net']['amount'], $totals['net']['currency'] ?? $currency ) : null;
+		} elseif ( isset( $charge['application_fee_amount'] ) ) {
+			$fee = self::stripe_amount( $charge['application_fee_amount'], $currency );
+			$net = null;
+		} else {
+			return $response;
+		}
+		if ( null === $net && isset( $charge['amount'] ) ) {
+			$net = round( self::stripe_amount( $charge['amount'], $currency ) - $fee, 2 );
+		}
+		if ( null !== $net ) {
+			self::$wcpay_captures[ (string) $body['id'] ] = array( 'fee' => $fee, 'net' => $net );
+		}
+		return $response;
+	}
+
+	/** Stripe amounts are in the smallest currency unit (cents). WooPayments knows the zero-decimal currencies. */
+	private static function stripe_amount( $amount, $currency ) {
+		if ( class_exists( '\WC_Payments_Utils' ) && is_callable( array( '\WC_Payments_Utils', 'interpret_stripe_amount' ) ) ) {
+			return (float) \WC_Payments_Utils::interpret_stripe_amount( (int) $amount, strtolower( (string) $currency ) );
+		}
+		return round( (int) $amount / 100, 2 );
 	}
 
 	public static function before_order_details( $order, $sent_to_admin ) {
@@ -111,6 +166,10 @@ class WC_Emails {
 			$fee = (float) $wcpay_fee;
 			$net = ( '' !== (string) $wcpay_net && is_numeric( $wcpay_net ) ) ? (float) $wcpay_net : round( $total - $fee, 2 );
 			return array( 'fee' => $fee, 'net' => $net );
+		}
+		$intent_id = (string) $order->get_meta( '_intent_id', true );
+		if ( $intent_id && isset( self::$wcpay_captures[ $intent_id ] ) ) {
+			return self::$wcpay_captures[ $intent_id ];
 		}
 		$stripe_fee = $order->get_meta( '_stripe_fee', true );
 		$stripe_net = $order->get_meta( '_stripe_net', true );
