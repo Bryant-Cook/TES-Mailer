@@ -152,7 +152,10 @@ class CLI {
 	 * : Recipient. Default: the test address in settings.
 	 *
 	 * [--email=<id>]
-	 * : WooCommerce email for the wc test: new_order, customer_processing_order, customer_completed_order (default), customer_invoice, customer_refunded_order.
+	 * : WooCommerce email for the wc test: new_order, customer_processing_order, customer_completed_order (default), customer_invoice, customer_refunded_order, customer_note.
+	 *
+	 * [--note=<text>]
+	 * : Note text for the customer_note test. Default: a sample "Your order has shipped" note.
 	 *
 	 * [--order=<id>]
 	 * : Order to use for post_purchase and wc tests.
@@ -222,6 +225,10 @@ class CLI {
 				}
 				$email->object          = $order;
 				$email->recipient       = $to;
+				if ( 'customer_note' === $id ) {
+					// A real send gets the note from the order screen. Use --note, or a sample shipping note.
+					$email->customer_note = wp_kses_post( $assoc['note'] ?? 'Your order has shipped: 9400 1000 0000 0000 0000 00' );
+				}
 				$email->placeholders['{order_number}'] = $order->get_order_number();
 				$email->placeholders['{order_date}']   = wc_format_datetime( $order->get_date_created() );
 				$subject                = '[TEST] ' . $email->get_subject();
