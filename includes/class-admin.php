@@ -1373,6 +1373,7 @@ class Admin {
 				'weekly_build_time' => array( 'Build the draft at (HH:MM)', 'text', 'Default: 13:00, one hour after the Friday upload.' ),
 				'weekly_auto_send'  => array( 'Schedule automatically (no approval)', 'checkbox', 'Off: each recap waits in Campaigns for you to approve it. You get a Mac push either way.' ),
 				'weekly_skip_dates' => array( 'Skip these send dates', 'text', 'YYYY-MM-DD, comma-separated.' ),
+				'weekly_min_views'  => array( 'Hide view counts under', 'number', 'Default: 1000. View counts refresh from YouTube when the send starts. A video below this number shows no view count. 0 shows every count.' ),
 				'weekly_headline'   => array( 'Headline', 'text' ),
 				'weekly_intro'      => array( 'Intro text', 'textarea' ),
 				'weekly_subjects'   => array( 'Subject lines (one per line, rotates every week)', 'textarea', 'Tokens: {DECKS} = the week\'s decks, {FIRST_DECK}, {VIDEO_COUNT}.' ),

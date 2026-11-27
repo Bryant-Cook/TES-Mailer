@@ -247,6 +247,9 @@ class Campaigns {
 		if ( ! $c || in_array( $c->status, array( 'sending', 'sent' ), true ) ) {
 			return false;
 		}
+		if ( 'weekly' === $c->type ) {
+			$c = self::refresh_views( $c );
+		}
 		// Re-render so the latest product prices and links are used.
 		self::update(
 			$id,
@@ -261,6 +264,37 @@ class Campaigns {
 		$done = gmdate( 'Y-m-d H:i:s', time() + (int) ceil( $total / self::per_hour_real() * 3600 ) );
 		Notify::push( sprintf( '%s started sending to %d subscribers. Last emails go out around %s: %s', self::type_label( $c->type ), $total, self::utc_to_local( $done, 'g:ia' ), self::subject( $c ) ) );
 		return $total;
+	}
+
+	/**
+	 * Weekly recap: get fresh view counts from YouTube just before the send.
+	 * The draft is built Friday afternoon, when Friday's video has only a few hours of views.
+	 * If YouTube does not answer, the counts from the draft stay.
+	 */
+	public static function refresh_views( $c ) {
+		$videos = $c->d['videos'] ?? array();
+		$ids    = array_values( array_filter( wp_list_pluck( $videos, 'id' ) ) );
+		if ( ! $ids ) {
+			return $c;
+		}
+		$items = YouTube::details( $ids );
+		if ( is_wp_error( $items ) || ! $items ) {
+			return $c;
+		}
+		$views = array();
+		foreach ( $items as $it ) {
+			$views[ $it['id'] ] = (int) ( $it['statistics']['viewCount'] ?? 0 );
+		}
+		foreach ( $videos as $i => $v ) {
+			if ( isset( $views[ $v['id'] ?? '' ] ) ) {
+				$videos[ $i ]['views'] = $views[ $v['id'] ];
+			}
+		}
+		$d                     = $c->d;
+		$d['videos']           = $videos;
+		$d['views_checked_at'] = DB::now();
+		self::update( $c->id, array( 'data' => $d ) );
+		return self::get( $c->id );
 	}
 
 	public static function pause( $id ) {

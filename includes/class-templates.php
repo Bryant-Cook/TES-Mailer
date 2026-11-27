@@ -844,9 +844,14 @@ class Templates {
 		$intro .= ! empty( $d['intro'] ) ? self::p( $d['intro'] ) : '';
 		$rows  .= self::row( $intro, null, '32px 32px 8px' );
 
+		$min_views = (int) Settings::get( 'weekly_min_views' );
 		foreach ( array_values( $d['videos'] ?? array() ) as $i => $v ) {
 			if ( $i > 0 ) {
 				$rows .= self::divider();
+			}
+			// A brand-new video with a low count looks bad, so show no count under the minimum.
+			if ( (int) ( $v['views'] ?? 0 ) < $min_views ) {
+				$v['views'] = 0;
 			}
 			$at    = ! empty( $v['published'] ) ? strtotime( $v['published'] ) : 0;
 			$rows .= self::video_hero( $v, $at ? strtoupper( wp_date( 'l', $at ) ) : 'NEW VIDEO' );

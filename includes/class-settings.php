@@ -75,6 +75,7 @@ class Settings {
 			'weekly_build_time'      => '13:00',  // One hour after the noon upload.
 			'weekly_auto_send'       => 0,        // 0 = each recap waits for approval. 1 = schedule automatically.
 			'weekly_skip_dates'      => '',       // Send dates to skip, YYYY-MM-DD, comma-separated.
+			'weekly_min_views'       => 1000,     // Hide a video's view count below this. Counts refresh from YouTube when the send starts.
 			'weekly_headline'        => 'This Week on the Channel',
 			'weekly_intro'           => 'Here is every new video from this week, in the order they went live. If you missed one, now is a great time to catch up.',
 			// Tokens: {DECKS} = "Doomsday, Cycle Storm, and Oops", {FIRST_DECK}, {VIDEO_COUNT}. Filled when the recap is built.
