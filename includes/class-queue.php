@@ -69,6 +69,7 @@ class Queue {
 			}
 			$summary = self::process( $opts );
 			Campaigns::finalize();
+			Calendar::maybe_sync();
 		} finally {
 			self::unlock();
 		}

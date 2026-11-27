@@ -287,6 +287,29 @@ class CLI {
 		}
 	}
 
+	/**
+	 * Sync campaign sends to "The EPIC Storm" Google Calendar now.
+	 * The 5-minute tick does this by itself. Use this command to test the credentials.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--force]
+	 * : Rewrite every event, even when nothing changed.
+	 *
+	 * ## EXAMPLES
+	 *     wp tes-mailer calendar
+	 *     wp tes-mailer calendar --force
+	 */
+	public function calendar( $args, $assoc ) {
+		try {
+			$res = Calendar::sync( ! empty( $assoc['force'] ) );
+		} catch ( \Throwable $e ) {
+			\WP_CLI::error( $e->getMessage() );
+		}
+		update_option( Calendar::LAST, time(), false );
+		\WP_CLI::success( wp_json_encode( $res ) );
+	}
+
 	/** Print the DNS records to add in Cloudflare. */
 	public function dns() {
 		foreach ( Dkim::report() as $k => $r ) {

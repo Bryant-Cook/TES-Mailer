@@ -16,6 +16,7 @@ TES Mailer is a WordPress plugin for theepicstorm.com. It replaces Mailchimp. It
 - Review request. Seven days after an order, the buyer gets star links for each item they have not reviewed. The review page works for guest buyers, because the link carries the order's secret key. Reviews get the Verified Owner badge.
 - WooCommerce emails. Order receipts and other store emails use the same header, footer, and colors.
 - Checkout opt-in. A newsletter checkbox appears at checkout.
+- Google Calendar. Every campaign send appears on the "The EPIC Storm" Google Calendar at its send time. The tick updates the event when the subject, time, or status changes, and adds the final sent and failed counts. Drafts that need your approval show "[NEEDS APPROVAL]" in the title. If you delete a campaign, its event goes away. Per-subscriber emails (welcome, cart, review) do not go on the calendar.
 - New guide announcement & guide version updates. Publishing a new sideboard guide creates a full-list announcement draft and sends a push. Adding a new version row to an existing sideboard guide's `sideboard_guide_versions` repeater automatically queues an update alert to past buyers of that guide.
 
 ## How sending works
@@ -44,6 +45,7 @@ $W tes-mailer generate --weekly [--period=YYYY-MM-DD] [--force]  # build the wee
 $W tes-mailer test <campaign-id|welcome|prefs_link|coupon_reminder|abandoned|post_purchase|guide_update|wc> --to=you@example.com
 $W tes-mailer import <file.csv> [--status=subscribed]
 $W tes-mailer dns                        # DNS records to add
+$W tes-mailer calendar [--force]         # sync campaign sends to Google Calendar now
 ```
 
 ## Deploy
@@ -59,6 +61,7 @@ The script copies the plugin to the server and checks every PHP file with PHP 8.
 - Plugin code: `includes/`. Email HTML: `includes/class-templates.php`. Email design uses inline styles, because email apps ignore most stylesheets. The website never uses inline styles.
 - Website styles for the form, popup, review page, and preferences page: `The-EPIC-Storm/assets/scss/partials/_mailer.scss`.
 - Footer form: `The-EPIC-Storm/inc/section-templates/section_footer-mailing-list.php`.
+- Google Calendar token: `~/tes-mailer/google-calendar.json` on the server (mode 600, never in git). It holds a copy of `token_calendar.json` from `~/TES-Video-Calendar/` on the bots server, plus the `calendar_id` of "The EPIC Storm". If Google sign-in fails, you get a Mac push. Copy a fresh token there and run `wp tes-mailer calendar`.
 - Mac pushes: `~/tes-mailer/notifications_queue.txt` on the server, read by `~/bin/YouTube/poll_yt_notifications.sh`.
 
 ## Where settings live
