@@ -247,7 +247,7 @@ class Campaigns {
 		if ( ! $c || in_array( $c->status, array( 'sending', 'sent' ), true ) ) {
 			return false;
 		}
-		if ( 'weekly' === $c->type ) {
+		if ( in_array( $c->type, array( 'weekly', 'newsletter' ), true ) ) {
 			$c = self::refresh_views( $c );
 		}
 		// Re-render so the latest product prices and links are used.
@@ -267,8 +267,9 @@ class Campaigns {
 	}
 
 	/**
-	 * Weekly recap: get fresh view counts from YouTube just before the send.
-	 * The draft is built Friday afternoon, when Friday's video has only a few hours of views.
+	 * Weekly recap and monthly newsletter: get fresh view counts from YouTube just before the send.
+	 * The recap draft is built Friday afternoon, when Friday's video has only a few hours of views.
+	 * The newsletter draft is built on the 27th, four or more days before the 1st.
 	 * If YouTube does not answer, the counts from the draft stay.
 	 */
 	public static function refresh_views( $c ) {
@@ -290,10 +291,20 @@ class Campaigns {
 				$videos[ $i ]['views'] = $views[ $v['id'] ];
 			}
 		}
+		$fields = array();
+		if ( 'newsletter' === $c->type ) {
+			// The newsletter labels its first video "#1 MOST WATCHED", so keep the order true to the fresh counts.
+			usort( $videos, static fn( $a, $b ) => (int) ( $b['views'] ?? 0 ) <=> (int) ( $a['views'] ?? 0 ) );
+			// Keep the generated preheader in step with the new #1. A hand-written preheader stays.
+			$prefix = '#1 this month: ';
+			if ( 0 === strpos( (string) $c->preheader, $prefix ) && ! empty( $videos[0]['title'] ) ) {
+				$fields['preheader'] = $prefix . $videos[0]['title'];
+			}
+		}
 		$d                     = $c->d;
 		$d['videos']           = $videos;
 		$d['views_checked_at'] = DB::now();
-		self::update( $c->id, array( 'data' => $d ) );
+		self::update( $c->id, array_merge( $fields, array( 'data' => $d ) ) );
 		return self::get( $c->id );
 	}
 
