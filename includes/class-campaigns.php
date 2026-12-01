@@ -296,9 +296,9 @@ class Campaigns {
 			// The newsletter labels its first video "#1 MOST WATCHED", so keep the order true to the fresh counts.
 			usort( $videos, static fn( $a, $b ) => (int) ( $b['views'] ?? 0 ) <=> (int) ( $a['views'] ?? 0 ) );
 			// Keep the generated preheader in step with the new #1. A hand-written preheader stays.
-			$prefix = '#1 this month: ';
-			if ( 0 === strpos( (string) $c->preheader, $prefix ) && ! empty( $videos[0]['title'] ) ) {
-				$fields['preheader'] = $prefix . $videos[0]['title'];
+			// Older drafts used "#1 this month: ", newer ones "#1 in November: ".
+			if ( preg_match( '/^#1 (?:this month|in [A-Za-z]+): /', (string) $c->preheader, $m ) && ! empty( $videos[0]['title'] ) ) {
+				$fields['preheader'] = $m[0] . $videos[0]['title'];
 			}
 		}
 		$d                     = $c->d;

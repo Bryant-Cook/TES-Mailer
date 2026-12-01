@@ -83,15 +83,24 @@ class Generator {
 		return $id;
 	}
 
-	public static function month( $period, $offset = 0 ) {
+	/**
+	 * Month name for a period ("2026-12" -> "December"). $offset -1 gives the
+	 * month before, and $format 'F Y' adds the year ("November 2026").
+	 */
+	public static function month( $period, $offset = 0, $format = 'F' ) {
 		$dt = new \DateTimeImmutable( $period . '-01', Settings::tz() );
 		if ( $offset ) {
 			$dt = $dt->modify( $offset . ' month' );
 		}
-		return wp_date( 'F', $dt->getTimestamp() + 43200, Settings::tz() );
+		return wp_date( $format, $dt->getTimestamp() + 43200, Settings::tz() );
 	}
 
-	/** Swap {MONTH}, {Month}, {PrevMonth} tokens. */
+	/**
+	 * Swap the month tokens. The period is the send month, but the newsletter
+	 * is a recap of the month before. {PrevMonth} and {PREVMONTH} name the
+	 * month the videos are from (November on the December 1 email).
+	 * {Month} and {MONTH} name the send month.
+	 */
 	public static function fill( $text, $period ) {
 		$m = self::month( $period );
 		$p = self::month( $period, -1 );
@@ -137,9 +146,10 @@ class Generator {
 		$guides          = Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, $featured_guides );
 
 		$data = array(
+			// The eyebrow names the send month (the December email). The headline, subheading, and preheader name the recap month.
 			'eyebrow'          => 'THE MONTHLY STORM REPORT · ' . strtoupper( self::month( $period ) ) . ' ' . substr( $period, 0, 4 ),
 			'headline'         => self::rotate( 'headlines', $period ),
-			'subheadline'      => "This month's hottest decks 🔥",
+			'subheadline'      => self::month( $period, -1 ) . "'s hottest decks 🔥",
 			'intro'            => self::intro( $period, $videos ),
 			'videos'           => $videos,
 			'guides_title'     => 'Best-Selling Sideboard Guides',
@@ -152,7 +162,7 @@ class Generator {
 
 		return array(
 			'subject'      => self::rotate( 'subjects', $period ),
-			'preheader'    => '#1 this month: ' . $videos[0]['title'],
+			'preheader'    => '#1 in ' . self::month( $period, -1 ) . ': ' . $videos[0]['title'],
 			'data'         => $data,
 			'status'       => 'review',
 			'scheduled_at' => Campaigns::planned_send_utc( $period ),
