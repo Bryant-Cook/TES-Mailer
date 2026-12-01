@@ -1319,6 +1319,7 @@ class Admin {
 				'from_email'       => array( 'From email', 'email' ),
 				'reply_to'         => array( 'Reply-to (optional)', 'email' ),
 				'test_email'       => array( 'Send test emails to', 'email' ),
+				'proof_hours'      => array( 'Proof copy before each campaign (hours ahead)', 'number', 'Every campaign with a send time sends one "[PROOF]" copy to the test address this many hours before it goes out. A campaign built later than that gets its proof right away. A new send time sends a new proof. 0 turns proofs off. Welcome, cart, and other one-to-one emails do not send proofs.' ),
 				'newsletter_send_time' => array( 'Send time for scheduled emails (24h, site time)', 'text', 'The newsletter, weekly recap, Coming Up, Sleeve Report, and sale all send at this time.' ),
 				'yt_api_key'           => array( 'YouTube API key (blank = theme key)', 'password' ),
 				'postal_address'   => array( 'Mailing address in the email footer', 'textarea', 'One line per address line. US law requires an address in marketing email.' ),

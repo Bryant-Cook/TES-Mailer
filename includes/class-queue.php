@@ -60,6 +60,7 @@ class Queue {
 		try {
 			Daily::maybe_run();
 			Generator::maybe_generate_weekly();
+			Campaigns::send_proofs();
 			Campaigns::start_due();
 			if ( class_exists( 'WooCommerce' ) ) {
 				Carts::scan();

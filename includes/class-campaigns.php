@@ -343,8 +343,51 @@ class Campaigns {
 		}
 	}
 
+	/**
+	 * Proof copies: each campaign with a send time gets one copy at the test
+	 * address "proof_hours" before it goes out, so Bryant reads the real email
+	 * in his inbox first. A campaign built later than that (the weekly recap
+	 * builds 21 hours ahead) gets its proof on the next tick. A new send time
+	 * gets a new proof. The record lives in its own option, because saving a
+	 * campaign in the editor replaces the campaign's data.
+	 */
+	public static function send_proofs() {
+		$hours = (int) Settings::get( 'proof_hours' );
+		$to    = (string) Settings::get( 'test_email' );
+		if ( $hours <= 0 || ! is_email( $to ) ) {
+			return;
+		}
+		global $wpdb;
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE status IN ('review','scheduled') AND scheduled_at > UTC_TIMESTAMP() AND scheduled_at <= %s",
+				gmdate( 'Y-m-d H:i:s', time() + $hours * HOUR_IN_SECONDS )
+			)
+		);
+		if ( ! $ids ) {
+			return;
+		}
+		$sent = (array) get_option( 'tes_mailer_proofs', array() );
+		foreach ( $ids as $id ) {
+			$c = self::get( (int) $id );
+			if ( ! $c || ( $sent[ $c->id ] ?? '' ) === $c->scheduled_at ) {
+				continue;
+			}
+			$when  = self::utc_to_local( $c->scheduled_at, 'M j g:ia' );
+			$auto  = 'scheduled' === $c->status || ( 'newsletter' === $c->type && Settings::get( 'newsletter_auto_send' ) );
+			$label = $auto ? "sends {$when}" : "needs approval · {$when}";
+			$res   = self::send_test( $c->id, $to, "[PROOF · {$label}] " );
+			if ( is_wp_error( $res ) ) {
+				Notify::push( sprintf( 'Proof copy failed for %s: %s', self::type_label( $c->type ), $res->get_error_message() ) );
+			}
+			// Mark it either way, so a mail error does not repeat every 5 minutes.
+			$sent[ $c->id ] = $c->scheduled_at;
+		}
+		update_option( 'tes_mailer_proofs', array_slice( $sent, -100, null, true ), false );
+	}
+
 	/** Send one copy to an address right now (no queue, no rate limit). */
-	public static function send_test( $id, $to ) {
+	public static function send_test( $id, $to, $prefix = '[TEST] ' ) {
 		$c = self::get( $id );
 		if ( ! $c ) {
 			return new \WP_Error( 'missing', 'Campaign not found.' );
@@ -359,7 +402,7 @@ class Campaigns {
 		}
 		return Mailer::send(
 			$to,
-			'[TEST] ' . Templates::personalize_text( self::subject( $c ), $sub ),
+			$prefix . Templates::personalize_text( self::subject( $c ), $sub ),
 			Tracking::wrap( Templates::personalize( self::render( $c ), $sub ), 'campaign', $c->id, 0, self::utm_campaign( $c ) ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);

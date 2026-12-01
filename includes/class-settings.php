@@ -22,6 +22,7 @@ class Settings {
 			'reply_to'               => '',
 			'bounce_email'           => '',
 			'test_email'             => get_option( 'admin_email' ),
+			'proof_hours'            => 24,   // Send a proof copy of each campaign to test_email this many hours before it goes out. 0 = off.
 			'postal_address'         => "The EPIC Storm\nPO Box 843\n26 E Genesee St\nBaldwinsville, NY 13027\nUSA",
 			'per_hour'               => 90, // Total emails per hour, all kinds (DreamHost allows about 100).
 			'reserve_per_hour'       => 20, // Kept free each hour for order emails, welcome, and reminders.
