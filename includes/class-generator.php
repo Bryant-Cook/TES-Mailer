@@ -879,7 +879,7 @@ class Generator {
 					'guides_title'    => 'Best-Selling Sideboard Guides',
 					'guides_text'     => 'Matchup-by-matchup sideboard plans for your next league or tournament.',
 					'guides'          => Products::best_sellers( Settings::get( 'guides_category' ), 3 ),
-					'review_id'       => Reviews::pick_quote_id( false ),
+					'review_id'       => Reviews::pick_quote_id(),
 				),
 			)
 		);

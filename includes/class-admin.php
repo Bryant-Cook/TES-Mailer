@@ -303,7 +303,7 @@ class Admin {
 					'body'      => '',
 					'button'    => 'Check It Out',
 					'guides'    => Products::best_sellers( Settings::get( 'guides_category' ), 3 ),
-					'review_id' => Reviews::pick_quote_id( false ),
+					'review_id' => Reviews::pick_quote_id(),
 				),
 			)
 		);

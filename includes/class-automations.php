@@ -114,7 +114,7 @@ class Automations {
 					'product_id' => $post->ID,
 					'button'     => 'Get the Guide',
 					'guides'     => Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, array( $post->ID ) ),
-					'review_id'  => Reviews::pick_quote_id( false ),
+					'review_id'  => Reviews::pick_quote_id(),
 				),
 			)
 		);

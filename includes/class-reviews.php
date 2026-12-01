@@ -100,62 +100,113 @@ class Reviews {
 		);
 	}
 
+	/** Days before and after today in which a campaign's quote counts as taken. */
+	const BUSY_DAYS = 60;
+
 	/**
-	 * A 5-star review ID. With $rotate, skips the last 6 used in newsletters.
+	 * Review IDs on campaigns that sent in the last BUSY_DAYS days, are due in
+	 * the next BUSY_DAYS days, or are drafts with no date yet. Hand-picked
+	 * quotes count too, because this reads the campaigns themselves.
+	 *
+	 * @return int[]
 	 */
-	public static function pick_quote_id( $rotate = true ) {
-		$ids = array_map( 'intval', self::candidates() );
+	public static function busy_quote_ids() {
+		global $wpdb;
+		$rows = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT data FROM ' . DB::table( 'campaigns' ) . '
+				WHERE COALESCE( finished_at, scheduled_at, created_at ) BETWEEN %s AND %s',
+				gmdate( 'Y-m-d H:i:s', time() - self::BUSY_DAYS * DAY_IN_SECONDS ),
+				gmdate( 'Y-m-d H:i:s', time() + self::BUSY_DAYS * DAY_IN_SECONDS )
+			)
+		);
+		$ids = array();
+		foreach ( $rows as $json ) {
+			$d = json_decode( (string) $json, true );
+			if ( ! empty( $d['review_id'] ) ) {
+				$ids[] = (int) $d['review_id'];
+			}
+		}
+		return array_values( array_unique( $ids ) );
+	}
+
+	/**
+	 * When each review was last used in any email, as [review ID => Unix time].
+	 * The first call seeds it from the campaigns and the old per-email lists.
+	 */
+	private static function quote_log() {
+		$log = get_option( 'tes_mailer_quote_log', null );
+		if ( is_array( $log ) ) {
+			return $log;
+		}
+		global $wpdb;
+		$log = array();
+		// The old lists hold no times, so they sort as older than any campaign.
+		foreach ( array( 'tes_mailer_used_quotes', 'tes_mailer_used_quotes_weekly' ) as $opt ) {
+			foreach ( array_reverse( array_map( 'intval', (array) get_option( $opt, array() ) ) ) as $i => $id ) {
+				$log[ $id ] = max( $log[ $id ] ?? 0, 1 + $i );
+			}
+		}
+		foreach ( $wpdb->get_results( 'SELECT data, COALESCE( finished_at, scheduled_at, created_at ) AS at FROM ' . DB::table( 'campaigns' ) ) as $r ) {
+			$d = json_decode( (string) $r->data, true );
+			if ( ! empty( $d['review_id'] ) ) {
+				$id         = (int) $d['review_id'];
+				$log[ $id ] = max( $log[ $id ] ?? 0, (int) strtotime( $r->at . ' UTC' ) );
+			}
+		}
+		update_option( 'tes_mailer_quote_log', $log, false );
+		return $log;
+	}
+
+	private static function log_quote( $id ) {
+		$log        = self::quote_log();
+		$log[ $id ] = time();
+		update_option( 'tes_mailer_quote_log', $log, false );
+	}
+
+	/**
+	 * A 5-star review ID from one rotation that every email shares. It skips
+	 * quotes that another campaign uses (see busy_quote_ids), then takes the
+	 * quote used longest ago, newest review first on a tie.
+	 *
+	 * @param bool $record True for a campaign, so later picks skip it. False
+	 *                     for one-to-one emails (welcome, cart, coupon, guide
+	 *                     update) and previews: they still avoid the
+	 *                     campaigns' quotes but do not use up the rotation.
+	 */
+	public static function pick_quote_id( $record = true ) {
+		$ids = array_map( 'intval', self::candidates( 200 ) );
 		if ( ! $ids ) {
 			return 0;
 		}
-		if ( ! $rotate ) {
-			return $ids[ array_rand( array_slice( $ids, 0, 10 ) ) ];
-		}
-		$used = (array) get_option( 'tes_mailer_used_quotes', array() );
+		$free = array_values( array_diff( $ids, self::busy_quote_ids() ) );
+		$pool = $free ? $free : $ids;
+		$log  = self::quote_log();
 		$pick = 0;
-		foreach ( $ids as $id ) {
-			if ( ! in_array( $id, $used, true ) ) {
+		foreach ( $pool as $id ) {
+			if ( ! $pick || ( $log[ $id ] ?? 0 ) < ( $log[ $pick ] ?? 0 ) ) {
 				$pick = $id;
-				break;
 			}
 		}
-		$pick = $pick ? $pick : $ids[0];
-		update_option( 'tes_mailer_used_quotes', array_slice( array_merge( array( $pick ), $used ), 0, 6 ), false );
+		if ( $record ) {
+			self::log_quote( $pick );
+		}
 		return $pick;
 	}
 
 	/**
 	 * Review for the weekly recap. First choice: a review of a guide shown in
 	 * that email (short reviews like "Very helpful" count, because the quote
-	 * sits next to its own video). Otherwise: every 5-star review in turn,
-	 * least recently used first, so a weekly send repeats a quote only after
-	 * the whole list is used. Its memory is separate from the newsletter's.
+	 * sits next to its own video), unless another campaign uses it.
+	 * Otherwise: the shared rotation.
 	 */
 	public static function pick_weekly_quote_id( array $guide_ids ) {
 		$id = self::quote_for_products( $guide_ids, 10 );
-		if ( $id ) {
+		if ( $id && ! in_array( $id, self::busy_quote_ids(), true ) ) {
+			self::log_quote( $id );
 			return $id;
 		}
-		$ids = array_map( 'intval', self::candidates( 200 ) );
-		if ( ! $ids ) {
-			return 0;
-		}
-		$used = array_map( 'intval', (array) get_option( 'tes_mailer_used_quotes_weekly', array() ) );
-		$pick = 0;
-		foreach ( $ids as $cand ) {
-			if ( ! in_array( $cand, $used, true ) ) {
-				$pick = $cand;
-				break;
-			}
-		}
-		if ( ! $pick ) {
-			// Every review was used: start over with the one used longest ago.
-			$pick = (int) end( $used );
-			$pick = in_array( $pick, $ids, true ) ? $pick : $ids[0];
-		}
-		$used = array_values( array_diff( $used, array( $pick ) ) );
-		update_option( 'tes_mailer_used_quotes_weekly', array_slice( array_merge( array( $pick ), $used ), 0, max( 1, count( $ids ) - 1 ) ), false );
-		return $pick;
+		return self::pick_quote_id();
 	}
 
 	public static function quote( $id ) {
