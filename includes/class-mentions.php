@@ -28,7 +28,7 @@ class Mentions {
 	const SOURCES       = array(
 		'bluesky' => 'Bluesky',
 		'youtube' => 'YouTube',
-		'web'     => 'Web (Google Alerts)',
+		'web'     => 'Web',
 	);
 
 	/* ------------------------------------------------------------------
@@ -121,21 +121,64 @@ class Mentions {
 		return $sum;
 	}
 
-	/** Subject + HTML for a list of mentions. */
-	public static function email( $items, $errors = array() ) {
-		$counts = array();
-		foreach ( $items as $m ) {
-			$counts[ $m['source'] ] = ( $counts[ $m['source'] ] ?? 0 ) + 1;
+	/** Friendly site names for Google Alerts results. Others show their domain. */
+	const SITES = array(
+		'x.com'           => 'X',
+		'twitter.com'     => 'X',
+		'reddit.com'      => 'Reddit',
+		'facebook.com'    => 'Facebook',
+		'instagram.com'   => 'Instagram',
+		'threads.net'     => 'Threads',
+		'tiktok.com'      => 'TikTok',
+		'bsky.app'        => 'Bluesky',
+		'twitch.tv'       => 'Twitch',
+		'patreon.com'     => 'Patreon',
+		'moxfield.com'    => 'Moxfield',
+		'mtggoldfish.com' => 'MTGGoldfish',
+		'mtgtop8.com'     => 'MTGTop8',
+		'starcitygames.com' => 'Star City Games',
+		'cardboard.live'  => 'CardBoard Live',
+		'liquipedia.net'  => 'Liquipedia',
+		'mtg.wiki'        => 'MTG Wiki',
+		'fandom.com'      => 'Fandom',
+		'tcgplayer.com'   => 'TCGplayer',
+		'cardtrader.com'  => 'CardTrader',
+	);
+
+	/** Where a mention came from: Bluesky, YouTube, or the site of a Google Alerts result (X, Reddit, MTGGoldfish). */
+	public static function site( $m ) {
+		if ( 'web' !== $m['source'] ) {
+			return self::SOURCES[ $m['source'] ];
 		}
-		$parts = array();
-		foreach ( self::SOURCES as $src => $label ) {
-			if ( ! empty( $counts[ $src ] ) ) {
-				$parts[] = $label . ' ' . $counts[ $src ];
+		foreach ( self::SITES as $host => $name ) {
+			if ( $m['author'] === $host || str_ends_with( $m['author'], '.' . $host ) ) {
+				return $name;
 			}
 		}
+		return $m['author'];
+	}
+
+	/** "YouTube 2, X 1, MTGGoldfish 1": most mentions first, at most four sites, then "+N more". */
+	public static function site_summary( $items ) {
+		$counts = array();
+		foreach ( $items as $m ) {
+			$s            = self::site( $m );
+			$counts[ $s ] = ( $counts[ $s ] ?? 0 ) + 1;
+		}
+		arsort( $counts );
+		$parts = array();
+		foreach ( array_slice( $counts, 0, 4, true ) as $s => $n ) {
+			$parts[] = $s . ' ' . $n;
+		}
+		$more = count( $counts ) - 4;
+		return implode( ', ', $parts ) . ( $more > 0 ? ' +' . $more . ' more' : '' );
+	}
+
+	/** Subject + HTML for a list of mentions. */
+	public static function email( $items, $errors = array() ) {
 		$n       = count( $items );
 		$subject = $n
-			? sprintf( '%d new %s 📣 %s', $n, 1 === $n ? 'mention' : 'mentions', implode( ', ', $parts ) )
+			? sprintf( '%d new %s 📣 %s', $n, 1 === $n ? 'mention' : 'mentions', self::site_summary( $items ) )
 			: 'Mention Alerts: a source failed';
 		return array(
 			'subject' => $subject,

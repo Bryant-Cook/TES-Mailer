@@ -1249,8 +1249,7 @@ class Templates {
 		$text  = $who . ( $pills ? '<p style="margin:0 0 6px;">' . $pills . '</p>' : '' );
 		$text .= $m['title'] ? '<p style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:' . self::HEAD . ';">' . self::e( $m['title'] ) . '</p>' : '';
 		$text .= $m['snippet'] ? self::p( $m['snippet'], false, 15 ) : '';
-		$labels = array( 'bluesky' => 'Open on Bluesky', 'youtube' => 'Watch on YouTube', 'web' => 'Open on ' . $m['author'] );
-		$text  .= self::button( $m['url'], $labels[ $m['source'] ] ?? 'Open', 'youtube' === $m['source'] ? 'red' : 'blue', false, true, 'youtube' === $m['source'] );
+		$text  .= self::button( $m['url'], ( 'youtube' === $m['source'] ? 'Watch on ' : 'Open on ' ) . Mentions::site( $m ), 'youtube' === $m['source'] ? 'red' : 'blue', false, true, 'youtube' === $m['source'] );
 
 		$out = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 12px;"><tr>';
 		if ( 'youtube' === $m['source'] ) {
@@ -1272,14 +1271,9 @@ class Templates {
 			$by[ $m['source'] ][] = $m;
 		}
 		$n       = count( $items );
-		$summary = array();
-		foreach ( Mentions::SOURCES as $src => $label ) {
-			if ( ! empty( $by[ $src ] ) ) {
-				$summary[] = $label . ' ' . count( $by[ $src ] );
-			}
-		}
-		$top  = self::h1( $n ? sprintf( '%d new %s', $n, 1 === $n ? 'mention' : 'mentions' ) : 'No new mentions' );
-		$top .= self::p( $n ? implode( ' · ', $summary ) . '. Each one shows only once.' : 'A source failed, so this run could not check everything.', true, 15 );
+		$summary = $n ? Mentions::site_summary( $items ) : '';
+		$top     = self::h1( $n ? sprintf( '%d new %s', $n, 1 === $n ? 'mention' : 'mentions' ) : 'No new mentions' );
+		$top    .= self::p( $n ? str_replace( ', ', ' · ', $summary ) . '. Each one shows only once.' : 'A source failed, so this run could not check everything.', true, 15 );
 		$rows = self::row( $top, null, '32px 32px 8px' );
 
 		foreach ( Mentions::SOURCES as $src => $label ) {
@@ -1307,7 +1301,7 @@ class Templates {
 			$rows,
 			array(
 				'title'         => 'Mention Alerts',
-				'preheader'     => $n ? implode( ', ', $summary ) : 'A source failed.',
+				'preheader'     => $n ? $summary : 'A source failed.',
 				'eyebrow'       => 'Mention Alerts · ' . wp_date( 'F j' ),
 				'transactional' => true,
 				'reason'        => 'You are getting this email because Mention Alerts is on in TES Mailer (WP Admin > TES Mailer > Campaigns). Only you get it.',

@@ -873,7 +873,7 @@ class Admin {
 			),
 			'mentions'        => array(
 				'title'      => 'Mention Alerts',
-				'subject'    => '{count} new mentions 📣 Bluesky, YouTube, Web',
+				'subject'    => '{count} new mentions 📣 the sites they came from, for example: 3 new mentions 📣 YouTube 2, X 1',
 				'when'       => 'Checks Bluesky, YouTube, and Google Alerts every day at ' . wp_date( 'g:ia', strtotime( 'today ' . Settings::get( 'mentions_send_time' ) ) ) . ' and emails ' . Mentions::recipient() . ' only when it finds a new mention or a source fails.',
 				'enable_key' => 'mentions_enabled',
 				'stats_kind' => '',
