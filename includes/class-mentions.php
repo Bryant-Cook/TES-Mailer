@@ -194,14 +194,15 @@ class Mentions {
 		);
 	}
 
-	/** Mentions for the admin preview and test: the last 30 days, cached for an hour (YouTube search costs quota). */
+	/** Mentions for the admin preview and test: the last 30 days, cached for six hours (YouTube search costs quota). */
 	public static function sample() {
 		$cached = get_transient( self::SAMPLE_CACHE );
 		if ( is_array( $cached ) ) {
 			return $cached;
 		}
 		$found = self::collect( time() - 30 * DAY_IN_SECONDS );
-		set_transient( self::SAMPLE_CACHE, $found, HOUR_IN_SECONDS );
+		// Six hours: every preview costs YouTube searches, and the daily search limit is small.
+		set_transient( self::SAMPLE_CACHE, $found, $found['errors'] ? 15 * MINUTE_IN_SECONDS : 6 * HOUR_IN_SECONDS );
 		return $found;
 	}
 
@@ -353,6 +354,10 @@ class Mentions {
 		foreach ( self::lines_nl( 'mentions_youtube_queries' ) as $q ) {
 			$data = YouTube::api( 'search', array( 'part' => 'snippet', 'type' => 'video', 'order' => 'date', 'maxResults' => 50, 'q' => $q, 'publishedAfter' => gmdate( 'Y-m-d\TH:i:s\Z', $since ) ) );
 			if ( is_wp_error( $data ) ) {
+				if ( false !== stripos( $data->get_error_message(), 'quota' ) ) {
+					// Each search costs 100 of the key's 10,000 daily units; the key is shared with TES-Video-Bot.
+					return new \WP_Error( 'yt_quota', 'The YouTube API key used up its daily search limit. It resets at midnight Pacific time. Each run looks back ' . max( 1, (int) Settings::get( 'mentions_lookback_days' ) ) . ' days, so the next run catches any videos missed today.' );
+				}
 				return $data;
 			}
 			foreach ( $data['items'] ?? array() as $it ) {
