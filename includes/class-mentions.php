@@ -105,7 +105,7 @@ class Mentions {
 		}
 		$mail    = self::email( $new, $found['errors'] );
 		$subject = ( empty( $o['test'] ) ? '' : '[TEST] ' ) . $mail['subject'];
-		$res     = Mailer::send( self::recipient(), $subject, $mail['html'] );
+		$res     = Mailer::send( self::recipient(), $subject, $mail['html'], self::mail_args() );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
@@ -172,6 +172,14 @@ class Mentions {
 		}
 		$more = count( $counts ) - 4;
 		return implode( ', ', $parts ) . ( $more > 0 ? ' +' . $more . ' more' : '' );
+	}
+
+	/** Sender name and List-Id, so a Gmail filter can match these emails: list:mentions.theepicstorm.com */
+	public static function mail_args() {
+		return array(
+			'from_name' => 'TES Mention Alerts',
+			'list_id'   => 'Mention Alerts <mentions.theepicstorm.com>',
+		);
 	}
 
 	/** Subject + HTML for a list of mentions. */

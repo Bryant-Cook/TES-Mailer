@@ -1156,7 +1156,8 @@ class Admin {
 				$to,
 				'[TEST] ' . $sample['subject'],
 				Tracking::wrap( $sample['html'], 'test', 0, 0, 'test-' . $key ),
-				array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+				// Mention Alerts tests carry the same sender name and List-Id as the daily email, so Gmail filters match them.
+				'mentions' === $key ? Mentions::mail_args() : array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 			);
 			$msg = is_wp_error( $res ) ? 'Test failed: ' . $res->get_error_message() : 'Saved. Test sent to ' . $to . '.';
 			wp_safe_redirect( add_query_arg( array( 'tes_msg' => rawurlencode( $msg ), 'tes_err' => is_wp_error( $res ) ? 1 : 0 ), $edit ) );
