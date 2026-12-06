@@ -871,6 +871,16 @@ class Admin {
 				'section'    => 'recurring',
 				'fields'     => $groups['Recording Queue email'],
 			),
+			'mentions'        => array(
+				'title'      => 'Mention Alerts',
+				'subject'    => '{count} new mentions 📣 Bluesky, YouTube, Web',
+				'when'       => 'Checks Bluesky, YouTube, and Google Alerts every day at ' . wp_date( 'g:ia', strtotime( 'today ' . Settings::get( 'mentions_send_time' ) ) ) . ' and emails ' . Mentions::recipient() . ' only when it finds a new mention or a source fails.',
+				'enable_key' => 'mentions_enabled',
+				'stats_kind' => '',
+				'note'       => 'Only you get it. Preview and test use the last 30 days.',
+				'section'    => 'recurring',
+				'fields'     => $groups['Mention Alerts'],
+			),
 			'prefs_link'      => array(
 				'title'      => 'Email Preferences Link',
 				'subject'    => 'Your email preferences link for The EPIC Storm',
@@ -984,6 +994,9 @@ class Admin {
 					'subject' => Templates::personalize_text( Campaigns::subject( $c ), $sub ),
 					'html'    => Templates::personalize( Campaigns::render( $c ), $sub ),
 				);
+			case 'mentions':
+				$found = Mentions::sample();
+				return Mentions::email( $found['items'], $found['errors'] );
 			case 'prefs_link':
 				return array(
 					'subject' => 'Your email preferences link for The EPIC Storm',
@@ -1366,6 +1379,22 @@ class Admin {
 				'recording_count'      => array( 'Decks shown in the email', 'number', 'Default: 8. The rest are counted as "more in the queue".' ),
 				'recording_capacity'   => array( 'Decks you record per month', 'number', 'Set this to show "Only X recording slots left this month." 0 hides that line.' ),
 				'recording_product_id' => array( 'Donation deck product ID', 'number', 'Default: 256285 (YouTube Donation Decks). New orders add a "details pending" row to the queue.' ),
+			),
+			'Mention Alerts' => array(
+				'mentions_enabled'         => array( 'Send Mention Alerts every day', 'checkbox', 'One email with new public mentions from Bluesky, YouTube, and Google Alerts. Days with nothing new send no email.' ),
+				'mentions_to'              => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
+				'mentions_send_time'       => array( 'Send time (24h, site time)', 'text', 'Default: 07:00.' ),
+				'mentions_lookback_days'   => array( 'Look back this many days', 'number', 'Default: 3. Mentions that were already emailed are skipped, so a longer window only catches late finds.' ),
+				'mentions_terms'           => array( 'Names to find (one per line)', 'textarea', 'Not case-sensitive.' ),
+				'mentions_exact'           => array( 'Spellings that always count (one per line)', 'textarea', 'Case-sensitive, so "Bryant Cook" counts but "Kobe Bryant cook" does not. A lowercase line (theepicstorm) matches any case.' ),
+				'mentions_context'         => array( 'Magic words (comma-separated)', 'textarea', 'Any other match counts only when the post also has one of these words. This drops weather posts about "the epic storm".' ),
+				'mentions_block'           => array( 'Blocked words (comma-separated)', 'textarea', 'A post with any of these words never shows, even with a Magic word. Example: water park.' ),
+				'mentions_bluesky_queries' => array( 'Bluesky searches (one per line)', 'textarea', 'domain:theepicstorm.com finds link posts. mentions:<handle> finds @-tags.' ),
+				'mentions_bluesky_skip'    => array( 'Muted Bluesky handles', 'textarea', 'One per line or comma-separated. Your own handle stays here.' ),
+				'mentions_youtube_queries' => array( 'YouTube searches (one per line)', 'textarea', 'Each search costs 100 of the API key\'s 10,000 daily units.' ),
+				'mentions_youtube_skip'    => array( 'Muted YouTube channels', 'textarea', 'Channel names or channel IDs (UC...), one per line. Your own channel stays here.' ),
+				'mentions_feeds'           => array( 'Google Alerts RSS feeds (one per line)', 'textarea', 'At google.com/alerts, set "Deliver to" to "RSS feed", then copy the RSS icon link. These cover websites, Reddit, and the X and Facebook posts that Google finds.' ),
+				'mentions_skip_domains'    => array( 'Skip these sites in Google Alerts results', 'text', 'Comma-separated. youtube.com pages name the channel in their sidebar, and YouTube is searched directly.' ),
 			),
 			'Weekly video recap' => array(
 				'weekly_enabled'    => array( 'Build the weekly video recap', 'checkbox', 'Opt-in only: it goes to subscribers who checked "Weekly video recap" on the preferences page.' ),

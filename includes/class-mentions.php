@@ -1,0 +1,402 @@
+<?php
+/**
+ * Mention Alerts: one daily email to Bryant with new public mentions of
+ * "Bryant Cook" and "The EPIC Storm".
+ *
+ * Sources:
+ * - Bluesky: logged-out search on api.bsky.app.
+ * - YouTube: Data API search (Settings::yt_key()), then videos.list for full descriptions.
+ * - Google Alerts: RSS feeds ("Deliver to: RSS feed"). They cover websites, Reddit,
+ *   and the X and Facebook posts that Google indexes.
+ *
+ * Queue::tick() calls maybe_run() every 5 minutes. It runs once a day at the
+ * mentions_send_time setting and sends only when something is new or a source failed.
+ * Every setting is on WP Admin > TES Mailer > Campaigns > Mention Alerts.
+ */
+
+namespace TES_Mailer;
+
+defined( 'ABSPATH' ) || exit;
+
+class Mentions {
+
+	const SEEN_OPTION   = 'tes_mailer_mentions_seen';   // key => Unix time first emailed.
+	const RUN_OPTION    = 'tes_mailer_mentions_run';    // array( 'date' => Y-m-d, 'tries' => n ).
+	const SAMPLE_CACHE  = 'tes_mailer_mentions_sample'; // Transient for the admin preview.
+	const KEEP_DAYS     = 45;
+	const MAX_TRIES     = 3;
+	const SOURCES       = array(
+		'bluesky' => 'Bluesky',
+		'youtube' => 'YouTube',
+		'web'     => 'Web (Google Alerts)',
+	);
+
+	/* ------------------------------------------------------------------
+	 * Schedule
+	 * ------------------------------------------------------------------ */
+
+	/** Called by Queue::tick(). Runs once a day at or after the send time. */
+	public static function maybe_run() {
+		if ( ! Settings::get( 'mentions_enabled' ) ) {
+			return;
+		}
+		$today = wp_date( 'Y-m-d' );
+		$run   = get_option( self::RUN_OPTION, array() );
+		$run   = is_array( $run ) && ( $run['date'] ?? '' ) === $today ? $run : array( 'date' => $today, 'tries' => 0, 'done' => 0 );
+		if ( ! empty( $run['done'] ) || $run['tries'] >= self::MAX_TRIES ) {
+			return;
+		}
+		if ( wp_date( 'H:i' ) < self::send_time() ) {
+			return;
+		}
+		++$run['tries'];
+		update_option( self::RUN_OPTION, $run, false );
+		try {
+			$res = self::run();
+		} catch ( \Throwable $e ) {
+			$res = new \WP_Error( 'mentions', $e->getMessage() );
+		}
+		if ( is_wp_error( $res ) ) {
+			// The next tick (5 minutes later) tries again, up to MAX_TRIES a day.
+			if ( $run['tries'] >= self::MAX_TRIES ) {
+				Notify::push( 'Mention Alerts failed ' . self::MAX_TRIES . ' times today: ' . $res->get_error_message() );
+			}
+			return;
+		}
+		$run['done'] = 1;
+		update_option( self::RUN_OPTION, $run, false );
+	}
+
+	private static function send_time() {
+		$t = trim( (string) Settings::get( 'mentions_send_time' ) );
+		return preg_match( '/^\d{1,2}:\d{2}$/', $t ) ? str_pad( $t, 5, '0', STR_PAD_LEFT ) : '07:00';
+	}
+
+	public static function recipient() {
+		$to = trim( (string) Settings::get( 'mentions_to' ) );
+		return is_email( $to ) ? $to : (string) Settings::get( 'test_email' );
+	}
+
+	/**
+	 * Collect, email what is new, and mark it as sent.
+	 *
+	 * @param array $o days (float), all (bool: include mentions already sent),
+	 *                 dry_run (bool: no email, no state), test (bool: "[TEST]" subject, no state).
+	 * @return array|\WP_Error Summary, or an error when the email did not send.
+	 */
+	public static function run( $o = array() ) {
+		$days  = isset( $o['days'] ) ? (float) $o['days'] : max( 1, (int) Settings::get( 'mentions_lookback_days' ) );
+		$found = self::collect( time() - (int) ( $days * DAY_IN_SECONDS ) );
+		$seen  = self::seen();
+		$new   = empty( $o['all'] ) ? array_values( array_filter( $found['items'], static fn( $m ) => ! isset( $seen[ $m['key'] ] ) ) ) : $found['items'];
+		$sum   = array(
+			'found'   => count( $found['items'] ),
+			'new'     => count( $new ),
+			'errors'  => $found['errors'],
+			'counts'  => $found['counts'],
+			'emailed' => '',
+			'items'   => $new,
+		);
+		if ( ! empty( $o['dry_run'] ) || ( ! $new && ! $found['errors'] ) ) {
+			return $sum;
+		}
+		if ( Settings::get( 'sending_paused' ) && empty( $o['test'] ) ) {
+			return new \WP_Error( 'mentions_paused', 'Sending is paused (TES Mailer > Settings), so the mention email waits.' );
+		}
+		$mail    = self::email( $new, $found['errors'] );
+		$subject = ( empty( $o['test'] ) ? '' : '[TEST] ' ) . $mail['subject'];
+		$res     = Mailer::send( self::recipient(), $subject, $mail['html'] );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$sum['emailed'] = $subject;
+		if ( empty( $o['test'] ) ) {
+			// Mark as sent only after the email went out, so a failed send retries.
+			$now = time();
+			foreach ( $new as $m ) {
+				$seen[ $m['key'] ] = $seen[ $m['key'] ] ?? $now;
+			}
+			self::save_seen( $seen );
+		}
+		return $sum;
+	}
+
+	/** Subject + HTML for a list of mentions. */
+	public static function email( $items, $errors = array() ) {
+		$counts = array();
+		foreach ( $items as $m ) {
+			$counts[ $m['source'] ] = ( $counts[ $m['source'] ] ?? 0 ) + 1;
+		}
+		$parts = array();
+		foreach ( self::SOURCES as $src => $label ) {
+			if ( ! empty( $counts[ $src ] ) ) {
+				$parts[] = $label . ' ' . $counts[ $src ];
+			}
+		}
+		$n       = count( $items );
+		$subject = $n
+			? sprintf( '%d new %s 📣 %s', $n, 1 === $n ? 'mention' : 'mentions', implode( ', ', $parts ) )
+			: 'Mention Alerts: a source failed';
+		return array(
+			'subject' => $subject,
+			'html'    => Templates::mentions( $items, $errors ),
+		);
+	}
+
+	/** Mentions for the admin preview and test: the last 30 days, cached for an hour (YouTube search costs quota). */
+	public static function sample() {
+		$cached = get_transient( self::SAMPLE_CACHE );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+		$found = self::collect( time() - 30 * DAY_IN_SECONDS );
+		set_transient( self::SAMPLE_CACHE, $found, HOUR_IN_SECONDS );
+		return $found;
+	}
+
+	/* ------------------------------------------------------------------
+	 * Seen list
+	 * ------------------------------------------------------------------ */
+
+	public static function seen() {
+		$seen = get_option( self::SEEN_OPTION, array() );
+		return is_array( $seen ) ? $seen : array();
+	}
+
+	public static function save_seen( $seen ) {
+		$cut  = time() - self::KEEP_DAYS * DAY_IN_SECONDS;
+		$seen = array_filter( $seen, static fn( $t ) => (int) $t >= $cut );
+		update_option( self::SEEN_OPTION, $seen, false );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Collect
+	 * ------------------------------------------------------------------ */
+
+	/** @return array items (newest first), errors (strings), counts (source => n). */
+	public static function collect( $since ) {
+		$items  = array();
+		$errors = array();
+		$counts = array();
+		foreach ( array_keys( self::SOURCES ) as $src ) {
+			$res = call_user_func( array( __CLASS__, 'from_' . $src ), $since );
+			if ( is_wp_error( $res ) ) {
+				$errors[]       = self::SOURCES[ $src ] . ': ' . $res->get_error_message();
+				$counts[ $src ] = -1;
+				continue;
+			}
+			$counts[ $src ] = count( $res );
+			$items          = array_merge( $items, $res );
+		}
+		usort( $items, static fn( $a, $b ) => $b['time'] <=> $a['time'] );
+		return array( 'items' => $items, 'errors' => $errors, 'counts' => $counts );
+	}
+
+	private static function lines( $key ) {
+		return array_values( array_filter( array_map( 'trim', preg_split( '/[\r\n,]+/', (string) Settings::get( $key ) ) ), 'strlen' ) );
+	}
+
+	/** Terms found in the text (lowercase match). */
+	public static function matched( $text ) {
+		$low = strtolower( $text );
+		return array_values( array_filter( self::lines( 'mentions_terms' ), static fn( $t ) => false !== strpos( $low, strtolower( $t ) ) ) );
+	}
+
+	/**
+	 * A match counts when the text also holds a Magic word, or an exact spelling.
+	 * This drops "Kobe Bryant cook Chris Paul" and weather posts about "the epic storm".
+	 * An exact spelling in lowercase (theepicstorm) matches any case.
+	 */
+	public static function passes( $text ) {
+		// A blocked word drops the mention, whatever else matches ("EPIC Storm Surge Slide" at a water park).
+		foreach ( self::lines( 'mentions_block' ) as $b ) {
+			if ( false !== stripos( $text, $b ) ) {
+				return false;
+			}
+		}
+		foreach ( self::lines( 'mentions_exact' ) as $e ) {
+			if ( strtolower( $e ) === $e ? false !== stripos( $text, $e ) : false !== strpos( $text, $e ) ) {
+				return true;
+			}
+		}
+		$low = strtolower( $text );
+		foreach ( self::lines( 'mentions_context' ) as $c ) {
+			if ( false !== strpos( $low, strtolower( $c ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static function item( $source, $key, $url, $author, $time, $title, $snippet, $terms ) {
+		$snippet = trim( preg_replace( '/\s+/u', ' ', (string) $snippet ) );
+		if ( mb_strlen( $snippet ) > 280 ) {
+			$snippet = rtrim( mb_substr( $snippet, 0, 279 ) ) . '…';
+		}
+		return compact( 'source', 'key', 'url', 'author', 'time', 'title', 'snippet', 'terms' );
+	}
+
+	private static function get_json( $url ) {
+		$res = wp_remote_get( $url, array( 'timeout' => 25, 'headers' => array( 'User-Agent' => 'TES-Mailer/' . TES_MAILER_VERSION, 'Accept' => 'application/json' ) ) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$code = wp_remote_retrieve_response_code( $res );
+		if ( 200 !== $code ) {
+			return new \WP_Error( 'http', 'HTTP ' . $code . ' from ' . wp_parse_url( $url, PHP_URL_HOST ) );
+		}
+		$data = json_decode( wp_remote_retrieve_body( $res ), true );
+		return is_array( $data ) ? $data : new \WP_Error( 'json', 'Bad JSON from ' . wp_parse_url( $url, PHP_URL_HOST ) );
+	}
+
+	/**
+	 * Logged-out Bluesky search returns only the first page (a cursor request gets 403),
+	 * and it rejects "since" together with domain: or mentions:. So it reads the newest
+	 * 100 posts for each query and filters the dates here.
+	 */
+	public static function from_bluesky( $since ) {
+		$skip  = array_map( 'strtolower', self::lines( 'mentions_bluesky_skip' ) );
+		$found = array();
+		foreach ( self::lines_nl( 'mentions_bluesky_queries' ) as $q ) {
+			$data = self::get_json( 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?' . http_build_query( array( 'q' => $q, 'sort' => 'latest', 'limit' => 100 ) ) );
+			if ( is_wp_error( $data ) ) {
+				return $data;
+			}
+			foreach ( $data['posts'] ?? array() as $post ) {
+				$handle = (string) ( $post['author']['handle'] ?? '' );
+				$rec    = $post['record'] ?? array();
+				$time   = strtotime( (string) ( $rec['createdAt'] ?? '' ) );
+				if ( in_array( strtolower( $handle ), $skip, true ) || ! $time || $time < $since ) {
+					continue;
+				}
+				// Link cards and link facets count too: a post can share a theepicstorm.com link without the name.
+				$embed = $rec['embed'] ?? array();
+				$ext   = $embed['external'] ?? ( $embed['media']['external'] ?? array() );
+				$extra = array( $ext['uri'] ?? '', $ext['title'] ?? '', $ext['description'] ?? '' );
+				foreach ( $rec['facets'] ?? array() as $f ) {
+					foreach ( $f['features'] ?? array() as $feat ) {
+						$extra[] = $feat['uri'] ?? '';
+					}
+				}
+				$text = (string) ( $rec['text'] ?? '' );
+				$hay  = $text . ' ' . implode( ' ', $extra );
+				$hits = self::matched( $hay );
+				if ( ! $hits || ! self::passes( $hay ) ) {
+					continue;
+				}
+				$rkey                  = substr( strrchr( $post['uri'], '/' ), 1 );
+				$name                  = ( $post['author']['displayName'] ?? '' ) ?: $handle;
+				$found[ $post['uri'] ] = self::item( 'bluesky', 'bsky:' . $post['uri'], 'https://bsky.app/profile/' . $handle . '/post/' . $rkey, $name . ' (@' . $handle . ')', $time, '', $text ?: ( $ext['title'] ?? '' ), $hits );
+			}
+		}
+		return array_values( $found );
+	}
+
+	/**
+	 * YouTube search is loose, so each video must name a term in its title, full description, or tags.
+	 * The skip list (muted channels) takes channel IDs (UC...) or channel names, in any case.
+	 */
+	public static function from_youtube( $since ) {
+		$skip = array_map( 'strtolower', self::lines( 'mentions_youtube_skip' ) );
+		$ids  = array();
+		foreach ( self::lines_nl( 'mentions_youtube_queries' ) as $q ) {
+			$data = YouTube::api( 'search', array( 'part' => 'snippet', 'type' => 'video', 'order' => 'date', 'maxResults' => 50, 'q' => $q, 'publishedAfter' => gmdate( 'Y-m-d\TH:i:s\Z', $since ) ) );
+			if ( is_wp_error( $data ) ) {
+				return $data;
+			}
+			foreach ( $data['items'] ?? array() as $it ) {
+				$channel = array( strtolower( $it['snippet']['channelId'] ?? '' ), strtolower( trim( $it['snippet']['channelTitle'] ?? '' ) ) );
+				if ( ! array_intersect( $channel, $skip ) ) {
+					$ids[ $it['id']['videoId'] ] = true;
+				}
+			}
+		}
+		$found = array();
+		foreach ( array_chunk( array_keys( $ids ), 50 ) as $chunk ) {
+			$data = YouTube::api( 'videos', array( 'part' => 'snippet', 'id' => implode( ',', $chunk ) ) );
+			if ( is_wp_error( $data ) ) {
+				return $data;
+			}
+			foreach ( $data['items'] ?? array() as $it ) {
+				$sn   = $it['snippet'];
+				$desc = (string) ( $sn['description'] ?? '' );
+				$hay  = ( $sn['title'] ?? '' ) . ' ' . $desc . ' ' . implode( ' ', $sn['tags'] ?? array() );
+				$hits = self::matched( $hay );
+				if ( ! $hits || ! self::passes( $hay ) ) {
+					continue;
+				}
+				// Show the part of the description around the first match.
+				$pos = 0;
+				foreach ( $hits as $h ) {
+					$p = stripos( $desc, $h );
+					if ( false !== $p ) {
+						$pos = $p;
+						break;
+					}
+				}
+				$start   = max( 0, $pos - 100 );
+				$snippet = substr( $desc, $start, 300 );
+				if ( $start > 0 ) {
+					// Start at a whole word, not in the middle of one.
+					$snippet = '…' . ltrim( (string) preg_replace( '/^\S*\s/u', '', $snippet ) );
+				}
+				$found[] = self::item( 'youtube', 'yt:' . $it['id'], 'https://www.youtube.com/watch?v=' . $it['id'], (string) ( $sn['channelTitle'] ?? '' ), strtotime( (string) $sn['publishedAt'] ), (string) $sn['title'], $snippet, $hits );
+			}
+		}
+		return $found;
+	}
+
+	/** Google Alerts Atom feeds. The alert queries already hold the Magic words. */
+	public static function from_web( $since ) {
+		$skip  = array_map( 'strtolower', self::lines( 'mentions_skip_domains' ) );
+		$found = array();
+		foreach ( self::lines_nl( 'mentions_feeds' ) as $feed ) {
+			$res = wp_remote_get( $feed, array( 'timeout' => 25, 'headers' => array( 'User-Agent' => 'TES-Mailer/' . TES_MAILER_VERSION ) ) );
+			if ( is_wp_error( $res ) ) {
+				return $res;
+			}
+			if ( 200 !== wp_remote_retrieve_response_code( $res ) ) {
+				return new \WP_Error( 'http', 'HTTP ' . wp_remote_retrieve_response_code( $res ) . ' from a Google Alerts feed' );
+			}
+			$prev = libxml_use_internal_errors( true );
+			$xml  = simplexml_load_string( wp_remote_retrieve_body( $res ) );
+			libxml_use_internal_errors( $prev );
+			if ( ! $xml ) {
+				return new \WP_Error( 'xml', 'A Google Alerts feed did not parse' );
+			}
+			$alert = trim( str_replace( 'Google Alert - ', '', wp_strip_all_tags( (string) $xml->title ) ) );
+			foreach ( $xml->entry as $e ) {
+				$time = strtotime( (string) ( $e->published ?: $e->updated ) );
+				if ( $time && $time < $since ) {
+					continue;
+				}
+				// Google wraps the target in a redirect: .../url?...&url=<real>&...
+				$link = (string) $e->link['href'];
+				parse_str( (string) wp_parse_url( $link, PHP_URL_QUERY ), $q );
+				$real = ! empty( $q['url'] ) ? $q['url'] : $link;
+				$host = preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( $real, PHP_URL_HOST ) ) );
+				foreach ( $skip as $d ) {
+					// youtube.com pages name the channel in their sidebar, and the YouTube source covers videos.
+					if ( $host === $d || str_ends_with( $host, '.' . $d ) ) {
+						continue 2;
+					}
+				}
+				$title   = html_entity_decode( wp_strip_all_tags( (string) $e->title ), ENT_QUOTES, 'UTF-8' );
+				$content = html_entity_decode( wp_strip_all_tags( (string) $e->content ), ENT_QUOTES, 'UTF-8' );
+				foreach ( self::lines( 'mentions_block' ) as $b ) {
+					if ( false !== stripos( $title . ' ' . $content, $b ) ) {
+						continue 2;
+					}
+				}
+				$hits    = self::matched( $title . ' ' . $content ) ?: array( $alert );
+				$found[] = self::item( 'web', 'web:' . $real, $real, $host, $time ?: time(), $title, $content, $hits );
+			}
+		}
+		return $found;
+	}
+
+	/** Queries and feed URLs: one per line (they can hold commas). */
+	private static function lines_nl( $key ) {
+		return array_values( array_filter( array_map( 'trim', preg_split( '/\r?\n/', (string) Settings::get( $key ) ) ), 'strlen' ) );
+	}
+}

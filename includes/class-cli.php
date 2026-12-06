@@ -26,6 +26,68 @@ class CLI {
 	}
 
 	/**
+	 * Run Mention Alerts now (Bluesky, YouTube, Google Alerts).
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : List new mentions. Send nothing and change nothing.
+	 *
+	 * [--days=<n>]
+	 * : Look back this many days. Default: the mentions_lookback_days setting.
+	 *
+	 * [--all]
+	 * : Include mentions that were already emailed.
+	 *
+	 * [--test]
+	 * : Send with "[TEST]" in the subject and do not mark anything as sent.
+	 *
+	 * [--import-seen=<file>]
+	 * : Add keys from a JSON file ({"seen": {"key": "time"}}) to the sent list, then stop.
+	 *
+	 * ## EXAMPLES
+	 *     wp tes-mailer mentions --dry-run --days=30
+	 *     wp tes-mailer mentions --test --all --days=60
+	 */
+	public function mentions( $args, $assoc ) {
+		if ( ! empty( $assoc['import-seen'] ) ) {
+			$data = json_decode( (string) file_get_contents( $assoc['import-seen'] ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$seen = Mentions::seen();
+			foreach ( array_keys( $data['seen'] ?? array() ) as $key ) {
+				$seen[ $key ] = $seen[ $key ] ?? time();
+			}
+			Mentions::save_seen( $seen );
+			\WP_CLI::success( count( $seen ) . ' keys in the sent list.' );
+			return;
+		}
+		$o = array(
+			'dry_run' => ! empty( $assoc['dry-run'] ),
+			'all'     => ! empty( $assoc['all'] ),
+			'test'    => ! empty( $assoc['test'] ),
+		);
+		if ( isset( $assoc['days'] ) ) {
+			$o['days'] = (float) $assoc['days'];
+		}
+		$res = Mentions::run( $o );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( $res->get_error_message() );
+		}
+		foreach ( $res['counts'] as $src => $n ) {
+			\WP_CLI::log( sprintf( '%s: %s', Mentions::SOURCES[ $src ], $n < 0 ? 'FAILED' : $n . ' matching' ) );
+		}
+		foreach ( $res['errors'] as $e ) {
+			\WP_CLI::warning( $e );
+		}
+		\WP_CLI::log( sprintf( 'New mentions: %d', $res['new'] ) );
+		if ( $o['dry_run'] ) {
+			foreach ( $res['items'] as $m ) {
+				\WP_CLI::log( sprintf( '[%s] %s %s | %s | %s', Mentions::SOURCES[ $m['source'] ], wp_date( 'Y-m-d H:i', $m['time'] ), $m['author'], mb_substr( $m['title'] ?: $m['snippet'], 0, 80 ), $m['url'] ) );
+			}
+		}
+		\WP_CLI::log( $res['emailed'] ? 'Emailed: ' . $res['emailed'] : 'No email sent.' );
+	}
+
+	/**
 	 * Build a newsletter, Year in Storm, weekly recap, or Black Friday Sale draft now.
 	 *
 	 * ## OPTIONS

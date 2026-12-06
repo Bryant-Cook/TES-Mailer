@@ -32,6 +32,11 @@ class YouTube {
 		return $body;
 	}
 
+	/** Any Data API v3 call with the plugin key and the site referrer (Mentions uses search and videos). */
+	public static function api( $endpoint, $params ) {
+		return self::get( $endpoint, $params );
+	}
+
 	/** Video IDs uploaded since a Unix time (newest first). */
 	public static function uploads_since( $since ) {
 		$playlist = 'UU' . substr( Settings::get( 'yt_channel_id' ), 2 );

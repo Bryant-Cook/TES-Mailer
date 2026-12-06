@@ -1221,6 +1221,100 @@ class Templates {
 		);
 	}
 
+	/** Social icon file for a mention: the source, or the site of a Google Alerts result. */
+	private static function mention_icon( $m ) {
+		if ( 'web' !== $m['source'] ) {
+			return $m['source'];
+		}
+		$sites = array( 'x.com' => 'x', 'twitter.com' => 'x', 'reddit.com' => 'reddit', 'facebook.com' => 'facebook', 'bsky.app' => 'bluesky', 'twitch.tv' => 'twitch', 'moxfield.com' => 'moxfield' );
+		foreach ( $sites as $host => $icon ) {
+			if ( $m['author'] === $host || str_ends_with( $m['author'], '.' . $host ) ) {
+				return $icon;
+			}
+		}
+		return 'rss';
+	}
+
+	/** One mention: icon, who and when, matched terms, title, snippet, and a button to the post. */
+	private static function mention_card( $m ) {
+		$icon  = '<img src="' . esc_url( self::asset( 'assets/img/social/' . self::mention_icon( $m ) . '.png' ) ) . '" width="24" height="24" alt="" aria-hidden="true" style="display:block;width:24px;height:24px;border:0;">';
+		$who   = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;"><tr>'
+			. '<td valign="middle" style="padding:0 10px 0 0;">' . $icon . '</td>'
+			. '<td valign="middle" style="font-family:' . self::F_BODY . ';font-size:14px;line-height:19px;color:' . self::MUTED . ';"><strong style="color:' . self::HEAD . ';">' . self::e( $m['author'] ) . '</strong> · ' . self::e( wp_date( 'M j, g:i a', (int) $m['time'] ) ) . '</td>'
+			. '</tr></table>';
+		$pills = '';
+		foreach ( $m['terms'] as $t ) {
+			$pills .= self::pill( strtoupper( $t ) );
+		}
+		$text  = $who . ( $pills ? '<p style="margin:0 0 6px;">' . $pills . '</p>' : '' );
+		$text .= $m['title'] ? '<p style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:' . self::HEAD . ';">' . self::e( $m['title'] ) . '</p>' : '';
+		$text .= $m['snippet'] ? self::p( $m['snippet'], false, 15 ) : '';
+		$labels = array( 'bluesky' => 'Open on Bluesky', 'youtube' => 'Watch on YouTube', 'web' => 'Open on ' . $m['author'] );
+		$text  .= self::button( $m['url'], $labels[ $m['source'] ] ?? 'Open', 'youtube' === $m['source'] ? 'red' : 'blue', false, true, 'youtube' === $m['source'] );
+
+		$out = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 12px;"><tr>';
+		if ( 'youtube' === $m['source'] ) {
+			// Thumbnail beside the text; on phones .col stacks them.
+			$vid   = substr( $m['key'], 3 );
+			$thumb = Thumbs::make( $vid, 'https://i.ytimg.com/vi/' . $vid . '/mqdefault.jpg' );
+			$out  .= '<td class="col card1" width="180" valign="top" style="padding:16px 0 16px 18px;">' . self::img( $thumb, 'Video thumbnail: ' . $m['title'], 180, $m['url'] ) . '</td>';
+			$out  .= '<td class="col card2" valign="top" style="padding:16px 18px;">' . $text . '</td>';
+		} else {
+			$out .= '<td style="padding:16px 18px;">' . $text . '</td>';
+		}
+		return $out . '</tr></table>';
+	}
+
+	/** Mention Alerts: Bryant's daily list of new public mentions (Mentions class). */
+	public static function mentions( $items, $errors = array() ) {
+		$by = array();
+		foreach ( $items as $m ) {
+			$by[ $m['source'] ][] = $m;
+		}
+		$n       = count( $items );
+		$summary = array();
+		foreach ( Mentions::SOURCES as $src => $label ) {
+			if ( ! empty( $by[ $src ] ) ) {
+				$summary[] = $label . ' ' . count( $by[ $src ] );
+			}
+		}
+		$top  = self::h1( $n ? sprintf( '%d new %s', $n, 1 === $n ? 'mention' : 'mentions' ) : 'No new mentions' );
+		$top .= self::p( $n ? implode( ' · ', $summary ) . '. Each one shows only once.' : 'A source failed, so this run could not check everything.', true, 15 );
+		$rows = self::row( $top, null, '32px 32px 8px' );
+
+		foreach ( Mentions::SOURCES as $src => $label ) {
+			if ( empty( $by[ $src ] ) ) {
+				continue;
+			}
+			$list = '';
+			foreach ( $by[ $src ] as $m ) {
+				$list .= self::mention_card( $m );
+			}
+			$rows .= self::row( self::label( $label ) . $list, null, '12px 32px 12px' );
+		}
+
+		if ( $errors ) {
+			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::GOLD . ';border-radius:10px;"><tr><td style="padding:18px 20px;">';
+			$box .= self::label( 'Sources that failed', self::GOLD );
+			$box .= self::p( 'These sources were not checked today. The next run tries them again.', true, 14 );
+			foreach ( $errors as $e ) {
+				$box .= self::p( $e, false, 14 );
+			}
+			$rows .= self::row( $box . '</td></tr></table>', null, '12px 32px 20px' );
+		}
+
+		return self::layout(
+			$rows,
+			array(
+				'title'         => 'Mention Alerts',
+				'preheader'     => $n ? implode( ', ', $summary ) : 'A source failed.',
+				'eyebrow'       => 'Mention Alerts · ' . wp_date( 'F j' ),
+				'transactional' => true,
+				'reason'        => 'You are getting this email because Mention Alerts is on in TES Mailer (WP Admin > TES Mailer > Campaigns). Only you get it.',
+			)
+		);
+	}
+
 	/**
 	 * One-time invite to every subscriber: more emails are coming, here is every email type
 	 * (the weekly recap marked NEW), choose yours or unsubscribe. Goes to everyone subscribed,

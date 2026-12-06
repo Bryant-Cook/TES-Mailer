@@ -19,6 +19,7 @@ TES Mailer is a WordPress plugin for theepicstorm.com. It replaces Mailchimp. It
 - WooCommerce emails. Order receipts and other store emails use the same header, footer, and colors.
 - Checkout opt-in. A newsletter checkbox appears at checkout.
 - Google Calendar. Every campaign send appears on the "The EPIC Storm" Google Calendar at its send time. The tick updates the event when the subject, time, or status changes, and adds the final sent and failed counts. Drafts that need your approval show "[NEEDS APPROVAL]" in the title. If you delete a campaign, its event goes away. Per-subscriber emails (welcome, cart, review) do not go on the calendar.
+- Mention Alerts. Every day at 7:00 AM, one email to Bryant lists new public mentions of "Bryant Cook" and "The EPIC Storm". It searches Bluesky and YouTube, and it reads two Google Alerts RSS feeds that cover websites, Reddit, and the X and Facebook posts that Google finds. Days with nothing new send no email. Muted channels, blocked words, and the Magic-word filter are on Campaigns > Mention Alerts. Reddit blocks logged-out searches, and X and Facebook have no free search, so Google Alerts covers them.
 - New guide announcement & guide version updates. Publishing a new sideboard guide creates a full-list announcement draft and sends a push. Adding a new version row to an existing sideboard guide's `sideboard_guide_versions` repeater automatically queues an update alert to past buyers of that guide.
 
 ## How sending works
@@ -48,6 +49,8 @@ $W tes-mailer test <campaign-id|welcome|prefs_link|coupon_reminder|abandoned|pos
 $W tes-mailer import <file.csv> [--status=subscribed]
 $W tes-mailer dns                        # DNS records to add
 $W tes-mailer calendar [--force]         # sync campaign sends to Google Calendar now
+$W tes-mailer mentions --dry-run --days=30      # list new mentions; send nothing
+$W tes-mailer mentions --test --all --days=60   # send a [TEST] Mention Alerts email; marks nothing as sent
 ```
 
 ## Deploy
@@ -68,4 +71,4 @@ The script copies the plugin to the server and checks every PHP file with PHP 8.
 
 ## Where settings live
 
-Each email keeps its settings on its own page under Campaigns. The Recurring emails table holds the monthly newsletter, Year in Storm, Sleeve Report, Black Friday sale, weekly recap, and Coming Up on the Channel. The Triggers table holds the welcome, reminder, cart, review, sideboard guide, and preferences link emails. Each page has the subject lines, copy, schedule, a live preview, and a test button. The Settings page keeps only shared items: sending, the send time for scheduled emails, the YouTube key, the signup popup, the checkout checkbox, and advanced options.
+Each email keeps its settings on its own page under Campaigns. The Recurring emails table holds the monthly newsletter, Year in Storm, Sleeve Report, Black Friday sale, weekly recap, Coming Up on the Channel, and Mention Alerts. The Triggers table holds the welcome, reminder, cart, review, sideboard guide, and preferences link emails. Each page has the subject lines, copy, schedule, a live preview, and a test button. The Settings page keeps only shared items: sending, the send time for scheduled emails, the YouTube key, the signup popup, the checkout checkbox, and advanced options.
