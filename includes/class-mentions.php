@@ -248,10 +248,17 @@ class Mentions {
 		return array_values( array_filter( array_map( 'trim', preg_split( '/[\r\n,]+/', (string) Settings::get( $key ) ) ), 'strlen' ) );
 	}
 
-	/** Terms found in the text (lowercase match). */
+	/**
+	 * Terms found in the text: not case-sensitive, whole words only, so "legacy tes"
+	 * does not match "legacy testing". "theepicstorm" still matches theepicstorm.com and @handles.
+	 */
 	public static function matched( $text ) {
-		$low = strtolower( $text );
-		return array_values( array_filter( self::lines( 'mentions_terms' ), static fn( $t ) => false !== strpos( $low, strtolower( $t ) ) ) );
+		return array_values(
+			array_filter(
+				self::lines( 'mentions_terms' ),
+				static fn( $t ) => (bool) preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $t, '/' ) . '(?![\p{L}\p{N}])/iu', $text )
+			)
+		);
 	}
 
 	/**
