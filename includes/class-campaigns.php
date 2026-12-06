@@ -250,6 +250,12 @@ class Campaigns {
 		if ( in_array( $c->type, array( 'weekly', 'newsletter' ), true ) ) {
 			$c = self::refresh_views( $c );
 		}
+		if ( 'recording' === $c->type ) {
+			$c = self::refresh_queue( $c, 'send' );
+			if ( ! $c ) {
+				return false;
+			}
+		}
 		// Re-render so the latest product prices and links are used.
 		self::update(
 			$id,
@@ -305,6 +311,54 @@ class Campaigns {
 		$d['videos']           = $videos;
 		$d['views_checked_at'] = DB::now();
 		self::update( $c->id, array_merge( $fields, array( 'data' => $d ) ) );
+		return self::get( $c->id );
+	}
+
+	/**
+	 * Coming Up on the Channel: check the Recording Queue at the proof copy and
+	 * again just before the send. The email builds two days early, and the deck
+	 * list renders live, so decks added or removed since then are in the email.
+	 * This check also:
+	 * - asks YouTube for the "Just recorded" videos and hides any that were deleted or made private,
+	 * - pushes a list of what changed since the last check (build, proof copy),
+	 * - stops the send when the queue is empty (the campaign goes back to review).
+	 *
+	 * @param string $stage "proof" or "send".
+	 * @return object|false The fresh campaign, or false when the send stops.
+	 */
+	public static function refresh_queue( $c, $stage = 'send' ) {
+		$when    = wp_date( 'M j', strtotime( $c->scheduled_at . ' UTC' ) );
+		$d       = $c->d;
+		$missing = Recording::missing_videos();
+		if ( is_wp_error( $missing ) ) {
+			// Keep the last result. The videos were live at the last check, or no check ran yet.
+			$hidden = (array) ( $d['hidden_videos'] ?? array() );
+			Notify::push( sprintf( 'Coming Up on the Channel for %s: YouTube did not answer (%s), so the Just recorded videos were not checked.', $when, $missing->get_error_message() ) );
+		} else {
+			$hidden = array_keys( $missing );
+			if ( $missing ) {
+				Notify::push( sprintf( 'Coming Up on the Channel for %s hides %d Just recorded %s that YouTube no longer shows (deleted or private): %s. Fix the video link in the Recording Queue.', $when, count( $missing ), 1 === count( $missing ) ? 'video' : 'videos', implode( ', ', $missing ) ) );
+			}
+		}
+
+		$now = Recording::snapshot( $hidden );
+		if ( 'send' === $stage ) {
+			$old  = Recording::get_snapshot( $c->id );
+			$diff = $old ? Recording::diff( (array) $old['items'], $now ) : array();
+			if ( $diff ) {
+				Notify::push( sprintf( 'Coming Up on the Channel for %s: the queue changed since the %s. %s The email sends with the current queue.', $when, $old['source'], implode( ' ', $diff ) ) );
+			}
+			if ( ! Recording::public_data()['upcoming'] ) {
+				self::update( $c->id, array( 'status' => 'review' ) );
+				Notify::push( sprintf( 'Coming Up on the Channel for %s did not send: the recording queue is empty. Add decks, then approve it again in TES Mailer.', $when ) );
+				return false;
+			}
+		}
+
+		$d['hidden_videos']    = $hidden;
+		$d['queue_checked_at'] = DB::now();
+		self::update( $c->id, array( 'data' => $d ) );
+		Recording::save_snapshot( $c->id, $now, 'proof' === $stage ? 'proof copy' : 'send check' );
 		return self::get( $c->id );
 	}
 
@@ -372,6 +426,10 @@ class Campaigns {
 			$c = self::get( (int) $id );
 			if ( ! $c || ( $sent[ $c->id ] ?? '' ) === $c->scheduled_at ) {
 				continue;
+			}
+			if ( 'recording' === $c->type ) {
+				// Check the "Just recorded" videos first, so the proof matches the email that sends.
+				$c = self::refresh_queue( $c, 'proof' );
 			}
 			$when  = self::utc_to_local( $c->scheduled_at, 'M j g:ia' );
 			$auto  = 'scheduled' === $c->status || ( 'newsletter' === $c->type && Settings::get( 'newsletter_auto_send' ) );

@@ -305,6 +305,112 @@ class Recording {
 		);
 	}
 
+	/* ------------------------------------------------------------------
+	 * Send-time check for "Coming Up on the Channel"
+	 * ------------------------------------------------------------------ */
+
+	const SNAP_OPTION = 'tes_mailer_recording_snaps';
+
+	/**
+	 * The "Just recorded" videos that the email shows: published rows with a
+	 * video link, without the videos that YouTube no longer has, at most 2.
+	 */
+	public static function shown_recent( array $recent, array $hidden = array() ) {
+		$recent = array_filter( $recent, static fn( $r ) => $r['video'] && ! in_array( self::video_id( $r['video'] ), $hidden, true ) );
+		return array_slice( array_values( $recent ), 0, 2 );
+	}
+
+	/**
+	 * Published rows whose video YouTube no longer returns, because it was
+	 * deleted or made private. An unlisted video still counts as live.
+	 *
+	 * @return array|\WP_Error Video ID => "Format Deck". A WP_Error when YouTube does not answer.
+	 */
+	public static function missing_videos() {
+		$names = array();
+		foreach ( self::public_data()['recent'] as $r ) {
+			$vid = self::video_id( $r['video'] );
+			if ( $vid ) {
+				$names[ $vid ] = trim( $r['format'] . ' ' . $r['deck'] );
+			}
+		}
+		if ( ! $names ) {
+			return array();
+		}
+		$items = YouTube::details( array_keys( $names ) );
+		if ( is_wp_error( $items ) ) {
+			return $items;
+		}
+		foreach ( (array) $items as $it ) {
+			unset( $names[ $it['id'] ?? '' ] );
+		}
+		return $names;
+	}
+
+	/**
+	 * What the email shows from the queue, one line per item. The keys stay
+	 * the same when only the status changes, so a deck that moves from
+	 * "Queued" to "Recorded" reads as changed, not as removed and added.
+	 */
+	public static function snapshot( array $hidden = array() ) {
+		$q   = self::public_data();
+		$out = array();
+		foreach ( $q['upcoming'] as $r ) {
+			$name                                 = trim( $r['format'] . ' ' . $r['deck'] );
+			$out[ 'deck:' . strtolower( $name ) ] = $name . ' (' . ucfirst( str_replace( '_', ' ', $r['status'] ) ) . ')';
+		}
+		if ( $q['pending'] ) {
+			$out['pending'] = sprintf( '%d donation %s with details pending', $q['pending'], 1 === $q['pending'] ? 'deck' : 'decks' );
+		}
+		foreach ( self::shown_recent( $q['recent'], $hidden ) as $r ) {
+			$out[ 'video:' . self::video_id( $r['video'] ) ] = 'Just recorded video: ' . trim( $r['format'] . ' ' . $r['deck'] );
+		}
+		return $out;
+	}
+
+	/** Keep the last snapshot for a campaign. Its own option, because saving a campaign in the editor replaces the campaign's data. */
+	public static function save_snapshot( $campaign_id, array $items, $source ) {
+		$all                         = (array) get_option( self::SNAP_OPTION, array() );
+		$all[ (int) $campaign_id ] = array(
+			'at'     => DB::now(),
+			'source' => $source,
+			'items'  => $items,
+		);
+		update_option( self::SNAP_OPTION, array_slice( $all, -20, null, true ), false );
+	}
+
+	public static function get_snapshot( $campaign_id ) {
+		$all = (array) get_option( self::SNAP_OPTION, array() );
+		return $all[ (int) $campaign_id ] ?? null;
+	}
+
+	/**
+	 * Differences between two snapshots, as short sentences for a push.
+	 *
+	 * @return string[] Empty when nothing changed.
+	 */
+	public static function diff( array $old, array $new ) {
+		$out     = array();
+		$added   = array_values( array_diff_key( $new, $old ) );
+		$removed = array_values( array_diff_key( $old, $new ) );
+		$changed = array();
+		foreach ( array_intersect_key( $new, $old ) as $k => $v ) {
+			if ( $old[ $k ] !== $v ) {
+				$changed[] = $old[ $k ] . ' is now ' . $v;
+			}
+		}
+		if ( $added ) {
+			$out[] = 'Added: ' . implode( ', ', $added ) . '.';
+		}
+		if ( $removed ) {
+			$out[] = 'Removed: ' . implode( ', ', $removed ) . '.';
+		}
+		if ( $changed ) {
+			$out[] = 'Changed: ' . implode( ', ', $changed ) . '.';
+		}
+		return $out;
+	}
+
 	public static function routes() {
 		register_rest_route(
 			'tes-mailer/v1',

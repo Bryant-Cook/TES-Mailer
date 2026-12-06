@@ -430,7 +430,7 @@ class Admin {
 				self::product_select( 'Sideboard guide button', $n . '[guide_id]', $v['guide_id'] ?? 0, Settings::get( 'guides_category' ) );
 			}
 		} elseif ( 'recording' === $c->type ) {
-			echo '<p class="description">The deck list is read live from the Recording Queue when the email sends. Subject tokens: {NEXT_DECK} = the first deck in line, {QUEUE_COUNT} = decks in the queue.</p>';
+			echo '<p class="description">The deck list is read live from the Recording Queue when the email sends. At the proof copy and again just before the send, TES Mailer checks the Just recorded videos on YouTube and hides any that were deleted or made private. At the send, a Mac push lists the decks added, removed, or changed since the proof copy, and an empty queue stops the send. Subject tokens: {NEXT_DECK} = the first deck in line, {QUEUE_COUNT} = decks in the queue.</p>';
 			echo '<h2>Donation box</h2>';
 			self::field( 'Label', 'd[cta_label]', $d['cta_label'] ?? '' );
 			self::field( 'Title', 'd[cta_title]', $d['cta_title'] ?? '' );

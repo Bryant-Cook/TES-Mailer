@@ -1172,7 +1172,8 @@ class Templates {
 			$rows .= self::row( $head . $list . $foot, null, '12px 32px 20px' );
 		}
 
-		$recent = array_slice( array_values( array_filter( $q['recent'], static fn( $r ) => $r['video'] ) ), 0, 2 );
+		// Videos that YouTube no longer had at the proof or send check stay out.
+		$recent = Recording::shown_recent( $q['recent'], (array) ( $d['hidden_videos'] ?? array() ) );
 		if ( $recent ) {
 			$cells = '';
 			foreach ( $recent as $i => $r ) {

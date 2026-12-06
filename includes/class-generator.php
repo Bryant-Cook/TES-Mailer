@@ -455,9 +455,13 @@ class Generator {
 		$fields = self::recording_fields( $date );
 		if ( $existing ) {
 			Campaigns::update( $existing->id, $fields );
-			return (int) $existing->id;
+			$id = (int) $existing->id;
+		} else {
+			$id = Campaigns::create( array_merge( $fields, array( 'type' => 'recording', 'period' => $date ) ) );
 		}
-		return Campaigns::create( array_merge( $fields, array( 'type' => 'recording', 'period' => $date ) ) );
+		// The send check compares the queue against this, so Bryant learns what changed after the build.
+		Recording::save_snapshot( $id, Recording::snapshot(), 'build' );
+		return $id;
 	}
 
 	/** The next "Coming Up" send date ("Y-m-d") whose send time has not passed, skipped dates left out. */
@@ -497,6 +501,8 @@ class Generator {
 			'cta_button'  => 'Submit a Deck',
 		);
 		$data['eyebrow'] = 'COMING UP ON THE CHANNEL · ' . $label;
+		// The last email's queue check does not carry over. The proof and send checks fill these again.
+		unset( $data['hidden_videos'], $data['queue_checked_at'] );
 
 		$subject = self::recording_line( 'recording_subjects', $date );
 		if ( '' === $subject ) {
