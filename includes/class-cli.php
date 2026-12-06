@@ -26,6 +26,51 @@ class CLI {
 	}
 
 	/**
+	 * Build the Weekly Business Report for last week (or another week) and email it.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : Print the numbers. Send nothing.
+	 *
+	 * [--test]
+	 * : Send with "[TEST]" in the subject. The weekly schedule does not change.
+	 *
+	 * [--week=<date>]
+	 * : Any day (Y-m-d) of the Monday-to-Sunday week to report. Default: last week.
+	 *
+	 * ## EXAMPLES
+	 *     wp tes-mailer report --dry-run
+	 *     wp tes-mailer report --test --week=2026-11-23
+	 */
+	public function report( $args, $assoc ) {
+		$o = array(
+			'dry_run' => ! empty( $assoc['dry-run'] ),
+			'test'    => ! empty( $assoc['test'] ),
+			'week'    => $assoc['week'] ?? '',
+		);
+		$res = Report::run( $o );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( $res->get_error_message() );
+		}
+		\WP_CLI::log( 'Week: ' . $res['start'] . ' to ' . $res['end'] );
+		foreach ( array( 'store', 'youtube', 'email', 'site' ) as $sec ) {
+			if ( empty( $res[ $sec ] ) ) {
+				\WP_CLI::log( strtoupper( $sec ) . ': FAILED or off' );
+				continue;
+			}
+			\WP_CLI::log( strtoupper( $sec ) . ( 'youtube' === $sec ? ' (' . $res[ $sec ]['from'] . ' to ' . $res[ $sec ]['to'] . ')' : '' ) );
+			foreach ( $res[ $sec ]['rows'] as $r ) {
+				\WP_CLI::log( sprintf( '  %-28s %12s | week %-8s %-14s | year %-8s %s', $r['label'], Report::format( $r['now'], $r['fmt'] ), Report::change( $r['now'], $r['week'], $r['fmt'], $r['lower'] )['text'], Report::change( $r['now'], $r['week'], $r['fmt'], $r['lower'] )['was'], Report::change( $r['now'], $r['year'], $r['fmt'], $r['lower'] )['text'], Report::change( $r['now'], $r['year'], $r['fmt'], $r['lower'] )['was'] ) );
+			}
+		}
+		foreach ( $res['errors'] as $e ) {
+			\WP_CLI::warning( $e );
+		}
+		\WP_CLI::log( $res['emailed'] ? 'Emailed: ' . $res['emailed'] : 'No email sent.' );
+	}
+
+	/**
 	 * Run Mention Alerts now (Bluesky, YouTube, Google Alerts).
 	 *
 	 * ## OPTIONS

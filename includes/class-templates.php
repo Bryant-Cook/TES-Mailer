@@ -1288,15 +1288,7 @@ class Templates {
 			$rows .= self::row( self::label( $label ) . $list, null, '12px 32px 12px' );
 		}
 
-		if ( $errors ) {
-			$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::GOLD . ';border-radius:10px;"><tr><td style="padding:18px 20px;">';
-			$box .= self::label( 'Sources that failed', self::GOLD );
-			$box .= self::p( 'These sources were not checked today. The next run tries them again.', true, 14 );
-			foreach ( $errors as $e ) {
-				$box .= self::p( $e, false, 14 );
-			}
-			$rows .= self::row( $box . '</td></tr></table>', null, '12px 32px 20px' );
-		}
+		$rows .= self::failed_box( $errors, 'These sources were not checked today. The next run tries them again.' );
 
 		return self::layout(
 			$rows,
@@ -1308,6 +1300,163 @@ class Templates {
 				'reason'        => 'You are getting this email because Mention Alerts is on in TES Mailer (WP Admin > TES Mailer > Campaigns). Only you get it.',
 			)
 		);
+	}
+
+	/** A gold dashed box that lists sources that failed. Empty when nothing failed. */
+	private static function failed_box( $errors, $text ) {
+		if ( ! $errors ) {
+			return '';
+		}
+		$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::GOLD . ';border-radius:10px;"><tr><td style="padding:18px 20px;">';
+		$box .= self::label( 'Sources that failed', self::GOLD );
+		$box .= self::p( $text, true, 14 );
+		foreach ( $errors as $e ) {
+			$box .= self::p( $e, false, 14 );
+		}
+		return self::row( $box . '</td></tr></table>', null, '12px 32px 20px' );
+	}
+
+	/** Weekly Business Report: Bryant's weekly numbers with comparisons (Report class). */
+	public static function report( $d ) {
+		$day   = static fn( $ymd, $days, $f = 'M j' ) => gmdate( $f, strtotime( $ymd . ' ' . $days . ' days' ) );
+		$week  = Report::range_label( $d['start'], $d['end'] );
+		$top   = self::h1( 'Week of ' . $week );
+		$top  .= self::p(
+			sprintf(
+				'Each number compares with the week before (%s) and the same week last year (%s, %s). ▲ and ▼ show the change.',
+				Report::range_label( $day( $d['start'], -7, 'Y-m-d' ), $day( $d['end'], -7, 'Y-m-d' ) ),
+				Report::range_label( $day( $d['start'], -364, 'Y-m-d' ), $day( $d['end'], -364, 'Y-m-d' ) ),
+				$day( $d['end'], -364, 'Y' )
+			),
+			true,
+			15
+		);
+		$rows = self::row( $top, null, '32px 32px 8px' );
+
+		if ( ! empty( $d['store'] ) ) {
+			$s     = $d['store'];
+			$inner = self::label( 'Store' ) . self::stat_table( $s['rows'] );
+			if ( $s['products'] ) {
+				$list = array();
+				foreach ( $s['products'] as $pr ) {
+					$list[] = array( $pr['name'], $pr['url'], number_format( $pr['qty'] ), Report::format( $pr['rev'], 'money' ) );
+				}
+				$inner .= self::rank_table( 'Top products', array( 'Sold', 'Sales' ), $list );
+			}
+			$inner .= self::ytd_line( 'Sales', $s['ytd'], 'money0' );
+			$rows  .= self::row( $inner, null, '16px 32px 8px' );
+		}
+
+		if ( ! empty( $d['youtube'] ) ) {
+			$y     = $d['youtube'];
+			$inner = self::label( 'YouTube' );
+			if ( $y['to'] !== $d['end'] ) {
+				$inner .= self::p( 'YouTube counts views about 3 days late, so this part covers ' . Report::range_label( $y['from'], $y['to'] ) . ', the latest 7 days it finished counting.', true, 14 );
+			}
+			$inner .= self::stat_table( $y['rows'] );
+			if ( $y['videos'] ) {
+				$list = array();
+				foreach ( $y['videos'] as $v ) {
+					$list[] = array( $v['title'], $v['url'], number_format( $v['views'] ), Report::format( $v['hours'], 'hours' ) );
+				}
+				$inner .= self::rank_table( 'Top videos', array( 'Views', 'Hours' ), $list );
+			}
+			if ( null !== $y['total'] ) {
+				$inner .= self::p( 'Subscribers now: ' . number_format( $y['total'] ) . '.', false, 14 );
+			}
+			$inner .= $y['ytd'] ? self::ytd_line( 'Views', $y['ytd'], 'int' ) : '';
+			$rows  .= self::row( $inner, null, '16px 32px 8px' );
+		}
+
+		if ( ! empty( $d['email'] ) ) {
+			$e     = $d['email'];
+			$inner = self::label( 'Email' ) . self::stat_table( $e['rows'] );
+			if ( $e['campaigns'] ) {
+				$list = array();
+				foreach ( $e['campaigns'] as $c ) {
+					$list[] = array( $c['subject'], '', Report::format( $c['open'], 'pct' ), Report::format( $c['click'], 'pct' ) );
+				}
+				$inner .= self::rank_table( 'Campaigns sent', array( 'Opened', 'Clicked' ), $list, false );
+			}
+			$inner .= self::p( number_format( $e['list'] ) . ' people get your campaigns now.', false, 14 );
+			$rows  .= self::row( $inner, null, '16px 32px 8px' );
+		}
+
+		if ( ! empty( $d['site'] ) ) {
+			$rows .= self::row( self::label( 'Reviews and mentions' ) . self::stat_table( $d['site']['rows'] ), null, '16px 32px 8px' );
+		}
+
+		$rows .= self::failed_box( $d['errors'], 'These numbers are missing this week. The next report tries again.' );
+
+		$sales = Report::find( $d, 'store', 'net' );
+		return self::layout(
+			$rows,
+			array(
+				'title'         => 'Weekly Business Report',
+				'preheader'     => $sales ? 'Sales ' . Report::format( $sales['now'], 'money' ) . ', ' . Report::change( $sales['now'], $sales['week'], 'money' )['text'] . ' from last week.' : 'Your weekly numbers.',
+				'eyebrow'       => 'Weekly Report · ' . $week,
+				'transactional' => true,
+				'reason'        => 'You are getting this email because the Weekly Business Report is on in TES Mailer (WP Admin > TES Mailer > Campaigns). Only you get it.',
+			)
+		);
+	}
+
+	/** Metric table: label, this week, change from last week, change from last year. */
+	private static function stat_table( $rows ) {
+		$th  = 'font-family:' . self::F_LABEL . ';font-weight:700;font-size:14px;letter-spacing:1.5px;line-height:18px;color:' . self::MUTED . ';text-transform:uppercase;padding:10px 12px;background:' . self::LINE . ';';
+		$out = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 14px;border-collapse:separate;overflow:hidden;">'
+			. '<tr><th scope="col" align="left" style="' . $th . 'border-radius:10px 0 0 0;">Metric</th><th scope="col" align="right" style="' . $th . '">This week</th><th scope="col" align="right" style="' . $th . '">Vs last week</th><th scope="col" align="right" style="' . $th . 'border-radius:0 10px 0 0;">Vs last year</th></tr>';
+		foreach ( $rows as $i => $r ) {
+			$line = $i ? 'border-top:1px solid ' . self::LINE . ';' : '';
+			$out .= '<tr>'
+				. '<th scope="row" align="left" style="' . $line . 'padding:10px 12px;font-family:' . self::F_BODY . ';font-weight:400;font-size:14px;line-height:19px;color:' . self::TEXT . ';">' . self::e( $r['label'] ) . '</th>'
+				. '<td align="right" style="' . $line . 'padding:10px 12px;font-family:' . self::F_BODY . ';font-weight:700;font-size:15px;line-height:19px;color:' . self::HEAD . ';white-space:nowrap;">' . self::e( Report::format( $r['now'], $r['fmt'] ) ) . '</td>'
+				. self::change_cell( $r, 'week', $line )
+				. self::change_cell( $r, 'year', $line )
+				. '</tr>';
+		}
+		return $out . '</table>';
+	}
+
+	/** Arrow and percent in green (better) or red (worse), with the old value under it. */
+	private static function change_cell( $r, $which, $line ) {
+		$c     = Report::change( $r['now'], $r[ $which ], $r['fmt'], $r['lower'] );
+		$color = array(
+			'good' => self::GREEN,
+			'bad'  => self::RED_TXT,
+			'flat' => self::MUTED,
+		)[ $c['tone'] ];
+		$was = $c['was'] ? '<br><span style="font-weight:400;font-size:12px;line-height:16px;color:' . self::MUTED . ';">' . self::e( $c['was'] ) . '</span>' : '';
+		return '<td align="right" style="' . $line . 'padding:10px 8px;font-family:' . self::F_BODY . ';font-weight:700;font-size:14px;line-height:19px;color:' . $color . ';">' . self::e( $c['text'] ) . $was . '</td>';
+	}
+
+	/**
+	 * A short ranked list: name (a red link when there is a URL) and two number columns.
+	 *
+	 * @param array $list Rows of array( name, url, col1, col2 ).
+	 */
+	private static function rank_table( $title, $cols, $list, $ranked = true ) {
+		$th  = 'font-family:' . self::F_LABEL . ';font-weight:700;font-size:14px;letter-spacing:1.5px;line-height:18px;color:' . self::MUTED . ';text-transform:uppercase;padding:10px 12px;background:' . self::LINE . ';';
+		$td  = 'padding:9px 12px;font-family:' . self::F_BODY . ';font-size:14px;line-height:19px;color:' . self::TEXT . ';';
+		$out = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 14px;border-collapse:separate;overflow:hidden;">'
+			. '<tr><th scope="col" align="left" style="' . $th . 'border-radius:10px 0 0 0;">' . self::e( $title ) . '</th><th scope="col" align="right" style="' . $th . '">' . self::e( $cols[0] ) . '</th><th scope="col" align="right" style="' . $th . 'border-radius:0 10px 0 0;">' . self::e( $cols[1] ) . '</th></tr>';
+		foreach ( $list as $i => $it ) {
+			$line = $i ? 'border-top:1px solid ' . self::LINE . ';' : '';
+			$name = ( $ranked ? ( $i + 1 ) . '. ' : '' );
+			$name = $it[1] ? self::e( $name ) . self::red_link( $it[1], $it[0] ) : self::e( $name . $it[0] );
+			$out .= '<tr><td style="' . $line . $td . '">' . $name . '</td>'
+				. '<td align="right" style="' . $line . $td . 'white-space:nowrap;">' . self::e( $it[2] ) . '</td>'
+				. '<td align="right" style="' . $line . $td . 'white-space:nowrap;">' . self::e( $it[3] ) . '</td></tr>';
+		}
+		return $out . '</table>';
+	}
+
+	/** "Sales in 2026 so far: $X, ▲ 8% from the same dates in 2025." */
+	private static function ytd_line( $what, $ytd, $fmt ) {
+		list( $now, $old, $year ) = $ytd;
+		$c = Report::change( $now, $old, $fmt );
+		$change = 'Same' === $c['text'] ? 'the same as' : $c['text'] . ' from';
+		return self::p( sprintf( '%s in %s so far: %s, %s the same dates in %d (%s).', $what, $year, Report::format( $now, $fmt ), $change, (int) $year - 1, Report::format( $old, $fmt ) ), false, 14 );
 	}
 
 	/**

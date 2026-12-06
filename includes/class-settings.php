@@ -187,6 +187,12 @@ class Settings {
 			'mentions_youtube_skip'    => "UCajJn-d7ngRJwVh1YBmHzzw\nPopUpPauperMTG",
 			'mentions_feeds'           => "https://www.google.com/alerts/feeds/14894327345120598336/5000161258576420723\nhttps://www.google.com/alerts/feeds/14894327345120598336/8696134953447863891\nhttps://www.google.com/alerts/feeds/14894327345120598336/12310247214438130048\nhttps://www.google.com/alerts/feeds/14894327345120598336/16917081702939721202",
 			'mentions_skip_domains'    => 'youtube.com, theepicstorm.com',
+			// Weekly Business Report: one weekly email to Bryant with last week's numbers (Report class).
+			'report_enabled'           => 1,
+			'report_to'                => '',      // Blank = the test address.
+			'report_day'               => 1,       // 0 = Sunday ... 6 = Saturday.
+			'report_send_time'         => '08:00', // Site time (24h).
+			'report_yt_config'         => '/home/theepicstorm/TES-YouTube-Plugin/config', // The YouTube dashboard's config folder (its sign-in).
 
 			// Mac push notifications queue file (read by poll_yt_notifications.sh).
 			'notify_file'            => trailingslashit( dirname( ABSPATH ) ) . 'tes-mailer/notifications_queue.txt',

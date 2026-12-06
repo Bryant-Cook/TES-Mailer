@@ -881,6 +881,16 @@ class Admin {
 				'section'    => 'recurring',
 				'fields'     => $groups['Mention Alerts'],
 			),
+			'report'          => array(
+				'title'      => 'Weekly Business Report',
+				'subject'    => 'Week of {dates} 📊 sales and views with the change from last week, for example: Week of Nov 23 – 29 📊 $412 sales ▲12% · 52.1K views ▼3%',
+				'when'       => 'Every ' . $day_names[ (int) Settings::get( 'report_day' ) % 7 ] . ' at ' . wp_date( 'g:ia', strtotime( 'today ' . Settings::get( 'report_send_time' ) ) ) . ', emails ' . Report::recipient() . ' last week\'s store, YouTube, email, and review numbers, each against the week before and the same week last year.',
+				'enable_key' => 'report_enabled',
+				'stats_kind' => '',
+				'note'       => 'Only you get it. Preview and test use last week.',
+				'section'    => 'recurring',
+				'fields'     => $groups['Weekly Business Report'],
+			),
 			'prefs_link'      => array(
 				'title'      => 'Email Preferences Link',
 				'subject'    => 'Your email preferences link for The EPIC Storm',
@@ -997,6 +1007,8 @@ class Admin {
 			case 'mentions':
 				$found = Mentions::sample();
 				return Mentions::email( $found['items'], $found['errors'] );
+			case 'report':
+				return Report::email( Report::sample() );
 			case 'prefs_link':
 				return array(
 					'subject' => 'Your email preferences link for The EPIC Storm',
@@ -1156,8 +1168,8 @@ class Admin {
 				$to,
 				'[TEST] ' . $sample['subject'],
 				Tracking::wrap( $sample['html'], 'test', 0, 0, 'test-' . $key ),
-				// Mention Alerts tests carry the same sender name and List-Id as the daily email, so Gmail filters match them.
-				'mentions' === $key ? Mentions::mail_args() : array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+				// Mention Alerts and report tests carry the same sender name and List-Id as the real email, so Gmail filters match them.
+				'mentions' === $key ? Mentions::mail_args() : ( 'report' === $key ? Report::mail_args() : array( 'one_click_url' => Subscribers::one_click_url( $sub ) ) )
 			);
 			$msg = is_wp_error( $res ) ? 'Test failed: ' . $res->get_error_message() : 'Saved. Test sent to ' . $to . '.';
 			wp_safe_redirect( add_query_arg( array( 'tes_msg' => rawurlencode( $msg ), 'tes_err' => is_wp_error( $res ) ? 1 : 0 ), $edit ) );
@@ -1396,6 +1408,13 @@ class Admin {
 				'mentions_youtube_skip'    => array( 'Muted YouTube channels', 'textarea', 'Channel names or channel IDs (UC...), one per line. Your own channel stays here.' ),
 				'mentions_feeds'           => array( 'Google Alerts RSS feeds (one per line)', 'textarea', 'At google.com/alerts, set "Deliver to" to "RSS feed", then copy the RSS icon link. These cover websites, Reddit, and the X and Facebook posts that Google finds.' ),
 				'mentions_skip_domains'    => array( 'Skip these sites in Google Alerts results', 'text', 'Comma-separated. youtube.com pages name the channel in their sidebar, and YouTube is searched directly.' ),
+			),
+			'Weekly Business Report' => array(
+				'report_enabled'   => array( 'Send the Weekly Business Report', 'checkbox', 'One email with last week\'s store, YouTube, email, and review numbers. Each number shows the change from the week before and from the same week last year.' ),
+				'report_to'        => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
+				'report_day'       => array( 'Send on day of the week', 'number', '0 = Sunday ... 6 = Saturday. Default: 1 (Monday). The report always covers the last full Monday-to-Sunday week.' ),
+				'report_send_time' => array( 'Send time (24h, site time)', 'text', 'Default: 08:00.' ),
+				'report_yt_config' => array( 'YouTube dashboard config folder', 'text', 'The report reads the YouTube sign-in of yt.theepicstorm.com from this folder (db.php and oauth.php). It never changes them.' ),
 			),
 			'Weekly video recap' => array(
 				'weekly_enabled'    => array( 'Build the weekly video recap', 'checkbox', 'Opt-in only: it goes to subscribers who checked "Weekly video recap" on the preferences page.' ),
