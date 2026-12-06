@@ -251,12 +251,17 @@ class Mentions {
 	/**
 	 * Terms found in the text: not case-sensitive, whole words only, so "legacy tes"
 	 * does not match "legacy testing". "theepicstorm" still matches theepicstorm.com and @handles.
+	 * The words of a term can be joined by a space, "_", "-", ".", or nothing, so "bryant cook"
+	 * also matches Bryant_Cook, bryant-cook, and BryantCook, and "the epic storm" matches #TheEpicStorm.
 	 */
 	public static function matched( $text ) {
 		return array_values(
 			array_filter(
 				self::lines( 'mentions_terms' ),
-				static fn( $t ) => (bool) preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $t, '/' ) . '(?![\p{L}\p{N}])/iu', $text )
+				static function ( $t ) use ( $text ) {
+					$words = array_map( static fn( $w ) => preg_quote( $w, '/' ), preg_split( '/\s+/', trim( $t ) ) );
+					return (bool) preg_match( '/(?<![\p{L}\p{N}])' . implode( '[\s_.\-]?', $words ) . '(?![\p{L}\p{N}])/iu', $text );
+				}
 			)
 		);
 	}

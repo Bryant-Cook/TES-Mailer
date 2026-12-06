@@ -178,10 +178,10 @@ class Settings {
 			'mentions_send_time'       => '07:00', // Site time (24h).
 			'mentions_lookback_days'   => 3,       // Each run looks this far back; already-sent mentions are skipped.
 			'mentions_terms'           => "bryant cook\nthe epic storm\ntheepicstorm\nlegacy tes",
-			'mentions_exact'           => "Bryant Cook\nThe EPIC Storm\ntheepicstorm",
+			'mentions_exact'           => "Bryant Cook\nBryant_Cook\nBryantCook\nThe EPIC Storm\ntheepicstorm",
 			'mentions_block'           => 'water park, waterpark, surge slide',
 			'mentions_context'         => 'mtg, magic, gathering, legacy, vintage, pauper, modern, premodern, commander, cedh, mtgo, storm count, tendrils, combo, decklist, deck, sideboard, league, hogaak, storm deck',
-			'mentions_bluesky_queries' => "\"the epic storm\"\n\"bryant cook\"\ntheepicstorm\ndomain:theepicstorm.com\nmentions:bryant-cook.theepicstorm.com\n\"legacy tes\"",
+			'mentions_bluesky_queries' => "\"the epic storm\"\n\"bryant cook\"\ntheepicstorm\ndomain:theepicstorm.com\nmentions:bryant-cook.theepicstorm.com\n\"legacy tes\"\nbryant_cook",
 			'mentions_bluesky_skip'    => 'bryant-cook.theepicstorm.com',
 			'mentions_youtube_queries' => "\"the epic storm\"\n\"bryant cook\"\ntheepicstorm\n\"legacy tes\"",
 			'mentions_youtube_skip'    => "UCajJn-d7ngRJwVh1YBmHzzw\nPopUpPauperMTG",
