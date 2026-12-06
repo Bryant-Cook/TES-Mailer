@@ -185,7 +185,7 @@ class Settings {
 			'mentions_bluesky_skip'    => 'bryant-cook.theepicstorm.com',
 			'mentions_youtube_queries' => "\"the epic storm\"\n\"bryant cook\"\ntheepicstorm",
 			'mentions_youtube_skip'    => "UCajJn-d7ngRJwVh1YBmHzzw\nPopUpPauperMTG",
-			'mentions_feeds'           => "https://www.google.com/alerts/feeds/14894327345120598336/5000161258576420723\nhttps://www.google.com/alerts/feeds/14894327345120598336/8696134953447863891",
+			'mentions_feeds'           => "https://www.google.com/alerts/feeds/14894327345120598336/5000161258576420723\nhttps://www.google.com/alerts/feeds/14894327345120598336/8696134953447863891\nhttps://www.google.com/alerts/feeds/14894327345120598336/12310247214438130048",
 			'mentions_skip_domains'    => 'youtube.com, theepicstorm.com',
 
 			// Mac push notifications queue file (read by poll_yt_notifications.sh).
