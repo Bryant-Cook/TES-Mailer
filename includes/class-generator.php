@@ -78,7 +78,8 @@ class Generator {
 				'%s newsletter draft is ready. Top video: %s. Review it in WP Admin > TES Mailer.',
 				self::month( $period ),
 				$videos[0]['title']
-			)
+			),
+			Notify::edit_url( $id )
 		);
 		return $id;
 	}
@@ -246,7 +247,8 @@ class Generator {
 				'%s Year in Storm draft is ready. #1 video of the year: %s. Review it in WP Admin > TES Mailer.',
 				$year,
 				$videos[0]['title']
-			)
+			),
+			Notify::edit_url( $id )
 		);
 		return $id;
 	}
@@ -399,7 +401,7 @@ class Generator {
 				}
 				$id = self::generate_sleeves( $year, $q, true );
 				if ( ! is_wp_error( $id ) ) {
-					Notify::push( sprintf( 'Sleeve Report Q%d is scheduled for %s. Edit or unschedule it in WP Admin > TES Mailer.', $q, Campaigns::utc_to_local( Campaigns::planned_sleeves_send_utc( $year, $q ) ) ) );
+					Notify::push( sprintf( 'Sleeve Report Q%d is scheduled for %s. Edit or unschedule it in WP Admin > TES Mailer.', $q, Campaigns::utc_to_local( Campaigns::planned_sleeves_send_utc( $year, $q ) ) ), Notify::edit_url( $id ) );
 				}
 			}
 		}
@@ -541,7 +543,7 @@ class Generator {
 				}
 				$q = Recording::public_data();
 				if ( ! $q['upcoming'] ) {
-					Notify::push( sprintf( 'Coming Up on the Channel for %s was skipped: the recording queue is empty.', wp_date( 'M j', $send ) ) );
+					Notify::push( sprintf( 'Coming Up on the Channel for %s was skipped: the recording queue is empty.', wp_date( 'M j', $send ) ), admin_url( 'admin.php?page=tes-mailer-recording' ) );
 					continue;
 				}
 				$id = self::generate_recording( $date );
@@ -550,9 +552,9 @@ class Generator {
 				}
 				if ( Settings::get( 'recording_auto_send' ) ) {
 					Campaigns::schedule( $id, self::recording_send_utc( $date ) );
-					Notify::push( sprintf( 'Coming Up on the Channel is scheduled for %s.', Campaigns::utc_to_local( self::recording_send_utc( $date ) ) ) );
+					Notify::push( sprintf( 'Coming Up on the Channel is scheduled for %s.', Campaigns::utc_to_local( self::recording_send_utc( $date ) ) ), Notify::edit_url( $id ) );
 				} else {
-					Notify::push( sprintf( 'Coming Up on the Channel for %s is ready to review in WP Admin > TES Mailer.', wp_date( 'M j', $send ) ) );
+					Notify::push( sprintf( 'Coming Up on the Channel for %s is ready to review in WP Admin > TES Mailer.', wp_date( 'M j', $send ) ), Notify::edit_url( $id ) );
 				}
 			}
 		}
@@ -758,9 +760,9 @@ class Generator {
 		$c = Campaigns::get( $id );
 		if ( Settings::get( 'weekly_auto_send' ) ) {
 			Campaigns::schedule( $id, $c->scheduled_at );
-			Notify::push( sprintf( 'Weekly recap is scheduled for %s: %s', Campaigns::utc_to_local( $c->scheduled_at ), Campaigns::subject( $c ) ) );
+			Notify::push( sprintf( 'Weekly recap is scheduled for %s: %s', Campaigns::utc_to_local( $c->scheduled_at ), Campaigns::subject( $c ) ), Notify::edit_url( $id ) );
 		} else {
-			Notify::push( sprintf( 'Weekly recap for %s is ready to review in WP Admin > TES Mailer: %s', $label, Campaigns::subject( $c ) ) );
+			Notify::push( sprintf( 'Weekly recap for %s is ready to review in WP Admin > TES Mailer: %s', $label, Campaigns::subject( $c ) ), Notify::edit_url( $id ) );
 		}
 	}
 
@@ -832,9 +834,9 @@ class Generator {
 		$id   = self::create_sale_draft( $send );
 		if ( Settings::get( 'sale_auto_send' ) ) {
 			Campaigns::schedule( $id, $send );
-			Notify::push( sprintf( 'Black Friday sale email is scheduled for %s, and %s is set for Black Friday through Dec 31. Edit it in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ), Settings::get( 'sale_coupon_code' ) ) );
+			Notify::push( sprintf( 'Black Friday sale email is scheduled for %s, and %s is set for Black Friday through Dec 31. Edit it in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ), Settings::get( 'sale_coupon_code' ) ), Notify::edit_url( $id ) );
 		} else {
-			Notify::push( sprintf( 'Black Friday sale email for %s is ready to review in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ) ) );
+			Notify::push( sprintf( 'Black Friday sale email for %s is ready to review in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ) ), Notify::edit_url( $id ) );
 		}
 	}
 

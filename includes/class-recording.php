@@ -250,7 +250,7 @@ class Recording {
 					'order_id'    => $order->get_id(),
 				)
 			);
-			Notify::push( sprintf( 'New donation deck from %s. It is in the Recording Queue with details pending.', $donor ) );
+			Notify::push( sprintf( 'New donation deck from %s. It is in the Recording Queue with details pending.', $donor ), admin_url( 'admin.php?page=tes-mailer-recording' ) );
 			return;
 		}
 	}

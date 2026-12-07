@@ -217,7 +217,7 @@ class Campaigns {
 				'html'         => self::render( $c ),
 			)
 		);
-		Notify::push( sprintf( '%s scheduled for %s: %s', self::type_label( $c->type ), self::utc_to_local( $utc ), self::subject( $c ) ) );
+		Notify::push( sprintf( '%s scheduled for %s: %s', self::type_label( $c->type ), self::utc_to_local( $utc ), self::subject( $c ) ), Notify::edit_url( $id ) );
 		return true;
 	}
 
@@ -268,7 +268,7 @@ class Campaigns {
 		$total = Queue::enqueue_campaign( $id );
 		self::update( $id, array( 'total' => $total ) );
 		$done = gmdate( 'Y-m-d H:i:s', time() + (int) ceil( $total / self::per_hour_real() * 3600 ) );
-		Notify::push( sprintf( '%s started sending to %d subscribers. Last emails go out around %s: %s', self::type_label( $c->type ), $total, self::utc_to_local( $done, 'g:ia' ), self::subject( $c ) ) );
+		Notify::push( sprintf( '%s started sending to %d subscribers. Last emails go out around %s: %s', self::type_label( $c->type ), $total, self::utc_to_local( $done, 'g:ia' ), self::subject( $c ) ), Notify::edit_url( $id ) );
 		return $total;
 	}
 
@@ -333,11 +333,11 @@ class Campaigns {
 		if ( is_wp_error( $missing ) ) {
 			// Keep the last result. The videos were live at the last check, or no check ran yet.
 			$hidden = (array) ( $d['hidden_videos'] ?? array() );
-			Notify::push( sprintf( 'Coming Up on the Channel for %s: YouTube did not answer (%s), so the Just recorded videos were not checked.', $when, $missing->get_error_message() ) );
+			Notify::push( sprintf( 'Coming Up on the Channel for %s: YouTube did not answer (%s), so the Just recorded videos were not checked.', $when, $missing->get_error_message() ), Notify::edit_url( $c->id ) );
 		} else {
 			$hidden = array_keys( $missing );
 			if ( $missing ) {
-				Notify::push( sprintf( 'Coming Up on the Channel for %s hides %d Just recorded %s that YouTube no longer shows (deleted or private): %s. Fix the video link in the Recording Queue.', $when, count( $missing ), 1 === count( $missing ) ? 'video' : 'videos', implode( ', ', $missing ) ) );
+				Notify::push( sprintf( 'Coming Up on the Channel for %s hides %d Just recorded %s that YouTube no longer shows (deleted or private): %s. Fix the video link in the Recording Queue.', $when, count( $missing ), 1 === count( $missing ) ? 'video' : 'videos', implode( ', ', $missing ) ), admin_url( 'admin.php?page=tes-mailer-recording' ) );
 			}
 		}
 
@@ -346,11 +346,11 @@ class Campaigns {
 			$old  = Recording::get_snapshot( $c->id );
 			$diff = $old ? Recording::diff( (array) $old['items'], $now ) : array();
 			if ( $diff ) {
-				Notify::push( sprintf( 'Coming Up on the Channel for %s: the queue changed since the %s. %s The email sends with the current queue.', $when, $old['source'], implode( ' ', $diff ) ) );
+				Notify::push( sprintf( 'Coming Up on the Channel for %s: the queue changed since the %s. %s The email sends with the current queue.', $when, $old['source'], implode( ' ', $diff ) ), Notify::edit_url( $c->id ) );
 			}
 			if ( ! Recording::public_data()['upcoming'] ) {
 				self::update( $c->id, array( 'status' => 'review' ) );
-				Notify::push( sprintf( 'Coming Up on the Channel for %s did not send: the recording queue is empty. Add decks, then approve it again in TES Mailer.', $when ) );
+				Notify::push( sprintf( 'Coming Up on the Channel for %s did not send: the recording queue is empty. Add decks, then approve it again in TES Mailer.', $when ), admin_url( 'admin.php?page=tes-mailer-recording' ) );
 				return false;
 			}
 		}
@@ -391,7 +391,7 @@ class Campaigns {
 				$fields['status']      = 'sent';
 				$fields['finished_at'] = DB::now();
 				$c = self::get( (int) $id );
-				Notify::push( sprintf( '%s finished: %d sent, %d failed, %d skipped.', self::type_label( $c ? $c->type : '' ), $fields['sent'], $fields['failed'], $n( 'skipped' ) ) );
+				Notify::push( sprintf( '%s finished: %d sent, %d failed, %d skipped.', self::type_label( $c ? $c->type : '' ), $fields['sent'], $fields['failed'], $n( 'skipped' ) ), Notify::edit_url( (int) $id ) );
 			}
 			self::update( (int) $id, $fields );
 		}
@@ -436,7 +436,7 @@ class Campaigns {
 			$label = $auto ? "sends {$when}" : "needs approval · {$when}";
 			$res   = self::send_test( $c->id, $to, "[PROOF · {$label}] " );
 			if ( is_wp_error( $res ) ) {
-				Notify::push( sprintf( 'Proof copy failed for %s: %s', self::type_label( $c->type ), $res->get_error_message() ) );
+				Notify::push( sprintf( 'Proof copy failed for %s: %s', self::type_label( $c->type ), $res->get_error_message() ), Notify::edit_url( $c->id ) );
 			}
 			// Mark it either way, so a mail error does not repeat every 5 minutes.
 			$sent[ $c->id ] = $c->scheduled_at;

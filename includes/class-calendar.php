@@ -135,7 +135,7 @@ class Calendar {
 
 		if ( get_option( self::ERROR ) ) {
 			delete_option( self::ERROR );
-			Notify::push( 'Google Calendar sync works again.' );
+			Notify::push( 'Google Calendar sync works again.', 'https://calendar.google.com' );
 		}
 		return $out;
 	}
@@ -257,7 +257,7 @@ class Calendar {
 		error_log( 'TES Mailer Google Calendar: ' . $msg ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
 		if ( get_option( self::ERROR ) !== $msg ) {
 			update_option( self::ERROR, $msg, false );
-			Notify::push( 'Google Calendar sync failed: ' . $msg . ' Fix and test with: wp tes-mailer calendar' );
+			Notify::push( 'Google Calendar sync failed: ' . $msg . ' Fix and test with: wp tes-mailer calendar', admin_url( 'admin.php?page=tes-mailer-settings' ) );
 		}
 	}
 }

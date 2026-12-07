@@ -26,7 +26,7 @@ class Daily {
 		Subscribers::sync_activity( $since );
 		$sunset = Subscribers::sunset();
 		if ( $sunset > 0 ) {
-			Notify::push( sprintf( 'Sunset rule: %d subscribers had no opens or clicks in %d days. They no longer get campaigns.', $sunset, (int) Settings::get( 'sunset_days' ) ) );
+			Notify::push( sprintf( 'Sunset rule: %d subscribers had no opens or clicks in %d days. They no longer get campaigns.', $sunset, (int) Settings::get( 'sunset_days' ) ), admin_url( 'admin.php?page=tes-mailer-subscribers' ) );
 		}
 		// Keep the server cron log (written by the crontab line) under 1 MB.
 		$log = dirname( Notify::file() ) . '/cron.log';
@@ -49,9 +49,9 @@ class Daily {
 			}
 			$hours = ( strtotime( $r->scheduled_at . ' UTC' ) - time() ) / HOUR_IN_SECONDS;
 			if ( $hours <= 0 && ! Settings::get( 'newsletter_auto_send' ) ) {
-				Notify::push( 'Newsletter send time passed and the draft is still not approved. Open TES Mailer to send it.' );
+				Notify::push( 'Newsletter send time passed and the draft is still not approved. Open TES Mailer to send it.', Notify::edit_url( $r->id ) );
 			} elseif ( $hours > 0 && $hours <= 72 ) {
-				Notify::push( sprintf( 'Reminder: the newsletter draft sends %s once you approve it. Review it in WP Admin > TES Mailer.', Campaigns::utc_to_local( $r->scheduled_at ) ) );
+				Notify::push( sprintf( 'Reminder: the newsletter draft sends %s once you approve it. Review it in WP Admin > TES Mailer.', Campaigns::utc_to_local( $r->scheduled_at ) ), Notify::edit_url( $r->id ) );
 			}
 		}
 	}

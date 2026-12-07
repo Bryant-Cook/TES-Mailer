@@ -324,7 +324,9 @@ class Reviews {
 				Products::short_name( get_the_title( $pid ) ),
 				$name,
 				$approved ? '' : ' (waiting for approval)'
-			)
+			),
+			// Approved: the review on the product page. Waiting: the moderation list.
+			$approved ? get_permalink( $pid ) . '#reviews' : admin_url( 'edit.php?post_type=product&page=product-reviews&comment_status=moderated' )
 		);
 		return $comment_id;
 	}

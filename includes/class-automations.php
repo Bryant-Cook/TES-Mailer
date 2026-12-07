@@ -118,7 +118,7 @@ class Automations {
 				),
 			)
 		);
-		Notify::push( sprintf( 'New sideboard guide published (%s). An announcement email draft is ready in TES Mailer.', $name ) );
+		Notify::push( sprintf( 'New sideboard guide published (%s). An announcement email draft is ready in TES Mailer.', $name ), Notify::edit_url( $id ) );
 		return $id;
 	}
 
@@ -298,7 +298,7 @@ class Automations {
 
 		if ( $queued > 0 ) {
 			$deck = Products::short_name( get_the_title( $product_id ) );
-			Notify::push( sprintf( 'Sideboard guide updated (%s — %s). Update email queued for %d past buyers.', $deck, $version_name, $queued ) );
+			Notify::push( sprintf( 'Sideboard guide updated (%s — %s). Update email queued for %d past buyers.', $deck, $version_name, $queued ), admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=guide_update' ) );
 		}
 		return $queued;
 	}

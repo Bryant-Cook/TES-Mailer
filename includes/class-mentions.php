@@ -59,7 +59,7 @@ class Mentions {
 		if ( is_wp_error( $res ) ) {
 			// The next tick (5 minutes later) tries again, up to MAX_TRIES a day.
 			if ( $run['tries'] >= self::MAX_TRIES ) {
-				Notify::push( 'Mention Alerts failed ' . self::MAX_TRIES . ' times today: ' . $res->get_error_message() );
+				Notify::push( 'Mention Alerts failed ' . self::MAX_TRIES . ' times today: ' . $res->get_error_message(), admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=mentions' ) );
 			}
 			return;
 		}

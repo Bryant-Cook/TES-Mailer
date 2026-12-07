@@ -62,7 +62,7 @@ class Report {
 		if ( is_wp_error( $res ) ) {
 			// The next tick (5 minutes later) tries again, up to MAX_TRIES a week.
 			if ( $run['tries'] >= self::MAX_TRIES ) {
-				Notify::push( 'Weekly Business Report failed ' . self::MAX_TRIES . ' times: ' . $res->get_error_message() );
+				Notify::push( 'Weekly Business Report failed ' . self::MAX_TRIES . ' times: ' . $res->get_error_message(), admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=report' ) );
 			}
 			return;
 		}
