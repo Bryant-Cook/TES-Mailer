@@ -1224,6 +1224,9 @@ class Templates {
 
 	/** Social icon file for a mention: the source, or the site of a Google Alerts result. */
 	private static function mention_icon( $m ) {
+		if ( 'goldfish' === $m['source'] ) {
+			return 'rss';
+		}
 		if ( 'web' !== $m['source'] ) {
 			return $m['source'];
 		}

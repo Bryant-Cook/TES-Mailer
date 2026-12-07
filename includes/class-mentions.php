@@ -6,6 +6,8 @@
  * Sources:
  * - Bluesky: logged-out search on api.bsky.app.
  * - YouTube: Data API search (Settings::yt_key()), then videos.list for full descriptions.
+ * - MTGGoldfish: deck pages (The EPIC Storm), read directly, because Google Alerts
+ *   misses some tournament pages (Legacy Challenge 32 2026-12-06).
  * - Google Alerts: RSS feeds ("Deliver to: RSS feed"). They cover websites, Reddit,
  *   and the X and Facebook posts that Google indexes.
  *
@@ -26,9 +28,10 @@ class Mentions {
 	const KEEP_DAYS     = 45;
 	const MAX_TRIES     = 3;
 	const SOURCES       = array(
-		'bluesky' => 'Bluesky',
-		'youtube' => 'YouTube',
-		'web'     => 'Web',
+		'bluesky'  => 'Bluesky',
+		'youtube'  => 'YouTube',
+		'goldfish' => 'MTGGoldfish', // Before web: collect() keeps the first copy of a page.
+		'web'      => 'Web',
 	);
 
 	/* ------------------------------------------------------------------
@@ -88,7 +91,7 @@ class Mentions {
 		$days  = isset( $o['days'] ) ? (float) $o['days'] : max( 1, (int) Settings::get( 'mentions_lookback_days' ) );
 		$found = self::collect( time() - (int) ( $days * DAY_IN_SECONDS ) );
 		$seen  = self::seen();
-		$new   = empty( $o['all'] ) ? array_values( array_filter( $found['items'], static fn( $m ) => ! isset( $seen[ $m['key'] ] ) ) ) : $found['items'];
+		$new   = empty( $o['all'] ) ? array_values( array_filter( $found['items'], static fn( $m ) => ! array_intersect_key( $seen, array_flip( self::keys( $m ) ) ) ) ) : $found['items'];
 		$sum   = array(
 			'found'   => count( $found['items'] ),
 			'new'     => count( $new ),
@@ -114,7 +117,9 @@ class Mentions {
 			// Mark as sent only after the email went out, so a failed send retries.
 			$now = time();
 			foreach ( $new as $m ) {
-				$seen[ $m['key'] ] = $seen[ $m['key'] ] ?? $now;
+				foreach ( self::keys( $m ) as $k ) {
+					$seen[ $k ] = $seen[ $k ] ?? $now;
+				}
 			}
 			self::save_seen( $seen );
 		}
@@ -230,6 +235,7 @@ class Mentions {
 		$items  = array();
 		$errors = array();
 		$counts = array();
+		$keys   = array();
 		foreach ( array_keys( self::SOURCES ) as $src ) {
 			$res = call_user_func( array( __CLASS__, 'from_' . $src ), $since );
 			if ( is_wp_error( $res ) ) {
@@ -238,7 +244,14 @@ class Mentions {
 				continue;
 			}
 			$counts[ $src ] = count( $res );
-			$items          = array_merge( $items, $res );
+			foreach ( $res as $m ) {
+				// The same page from two sources (MTGGoldfish and a Google Alert) shows once.
+				if ( array_intersect_key( $keys, array_flip( self::keys( $m ) ) ) ) {
+					continue;
+				}
+				$keys   += array_fill_keys( self::keys( $m ), 1 );
+				$items[] = $m;
+			}
 		}
 		usort( $items, static fn( $a, $b ) => $b['time'] <=> $a['time'] );
 		return array( 'items' => $items, 'errors' => $errors, 'counts' => $counts );
@@ -292,12 +305,18 @@ class Mentions {
 		return false;
 	}
 
-	private static function item( $source, $key, $url, $author, $time, $title, $snippet, $terms ) {
+	/** @param array $alt Other keys for the same page, for example its other URL. */
+	private static function item( $source, $key, $url, $author, $time, $title, $snippet, $terms, $alt = array() ) {
 		$snippet = trim( preg_replace( '/\s+/u', ' ', (string) $snippet ) );
 		if ( mb_strlen( $snippet ) > 280 ) {
 			$snippet = rtrim( mb_substr( $snippet, 0, 279 ) ) . '…';
 		}
-		return compact( 'source', 'key', 'url', 'author', 'time', 'title', 'snippet', 'terms' );
+		return compact( 'source', 'key', 'url', 'author', 'time', 'title', 'snippet', 'terms', 'alt' );
+	}
+
+	/** Every seen-list key of a mention: its key and its other keys. */
+	private static function keys( $m ) {
+		return array_values( array_unique( array_merge( array( $m['key'] ), $m['alt'] ?? array() ) ) );
 	}
 
 	private static function get_json( $url ) {
@@ -409,6 +428,55 @@ class Mentions {
 					$snippet = '…' . ltrim( (string) preg_replace( '/^\S*\s/u', '', $snippet ) );
 				}
 				$found[] = self::item( 'youtube', 'yt:' . $it['id'], 'https://www.youtube.com/watch?v=' . $it['id'], (string) ( $sn['channelTitle'] ?? '' ), strtotime( (string) $sn['publishedAt'] ), (string) $sn['title'], $snippet, $hits );
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * MTGGoldfish deck pages: the "Similar Decks" list names each recent event, its date,
+	 * and every place, deck, and player. One mention per event, with all of the deck's finishes.
+	 * The key is the web: key of the event URL, so a Google Alert for the same page is a
+	 * duplicate. Google links the page by number (/tournament/68629) or by name
+	 * (/tournament/legacy-challenge-32-2026-12-05), so both URLs are keys.
+	 */
+	public static function from_goldfish( $since ) {
+		$found = array();
+		foreach ( self::lines_nl( 'mentions_goldfish_pages' ) as $page ) {
+			$res = wp_remote_get( $page, array( 'timeout' => 25, 'headers' => array( 'User-Agent' => 'TES-Mailer/' . TES_MAILER_VERSION ) ) );
+			if ( is_wp_error( $res ) ) {
+				return $res;
+			}
+			if ( 200 !== wp_remote_retrieve_response_code( $res ) ) {
+				return new \WP_Error( 'http', 'HTTP ' . wp_remote_retrieve_response_code( $res ) . ' from ' . $page );
+			}
+			$html   = wp_remote_retrieve_body( $res );
+			$events = preg_split( '/<h4>/i', $html );
+			array_shift( $events );
+			$parsed = 0;
+			foreach ( $events as $ev ) {
+				if ( ! preg_match( '#<a href="/tournament/(\d+)">([^<]+)</a>\s*<nobr>on (\d{4}-\d{2}-\d{2})</nobr>#', $ev, $t ) ) {
+					continue;
+				}
+				++$parsed;
+				$time = strtotime( $t[3] . ' 12:00:00 ' . wp_timezone_string() );
+				if ( $time < $since ) {
+					continue;
+				}
+				preg_match_all( "#<td class='column-place'>\s*(.*?)\s*</td>.*?<span class='deck-price-online'>\s*<a href=\"(/deck/\d+)\#online\">([^<]+)</a>.*?<td class='column-player'>\s*(?:<a [^>]*>)?([^<]+)#s", $ev, $rows, PREG_SET_ORDER );
+				if ( ! $rows ) {
+					continue;
+				}
+				$name    = html_entity_decode( trim( $t[2] ), ENT_QUOTES, 'UTF-8' );
+				$deck    = html_entity_decode( trim( $rows[0][3] ), ENT_QUOTES, 'UTF-8' );
+				$places  = array_map( static fn( $r ) => preg_replace( '/\s*-\s*/', '-', wp_strip_all_tags( $r[1] ) ) . ' ' . html_entity_decode( trim( $r[4] ), ENT_QUOTES, 'UTF-8' ), $rows );
+				$url     = 'https://www.mtggoldfish.com/tournament/' . $t[1];
+				$snippet = $deck . ': ' . implode( ', ', $places ) . '.';
+				$found[] = self::item( 'goldfish', 'web:' . $url, $url, 'mtggoldfish.com', $time, $name, $snippet, self::matched( $deck ) ?: array( $deck ), array( 'web:https://www.mtggoldfish.com/tournament/' . sanitize_title( $name ) ) );
+			}
+			if ( ! $parsed ) {
+				// A page with no events means MTGGoldfish changed its layout: report it, do not go quiet.
+				return new \WP_Error( 'layout', 'No events found on ' . $page . '. The page layout may have changed.' );
 			}
 		}
 		return $found;

@@ -1394,7 +1394,7 @@ class Admin {
 				'recording_product_id' => array( 'Donation deck product ID', 'number', 'Default: 256285 (YouTube Donation Decks). New orders add a "details pending" row to the queue.' ),
 			),
 			'Mention Alerts' => array(
-				'mentions_enabled'         => array( 'Send Mention Alerts every day', 'checkbox', 'One email with new public mentions from Bluesky, YouTube, and Google Alerts. Days with nothing new send no email.' ),
+				'mentions_enabled'         => array( 'Send Mention Alerts every day', 'checkbox', 'One email with new public mentions from Bluesky, YouTube, MTGGoldfish, and Google Alerts. Days with nothing new send no email.' ),
 				'mentions_to'              => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
 				'mentions_send_time'       => array( 'Send time (24h, site time)', 'text', 'Default: 07:00.' ),
 				'mentions_lookback_days'   => array( 'Look back this many days', 'number', 'Default: 3. Mentions that were already emailed are skipped, so a longer window only catches late finds.' ),
@@ -1407,6 +1407,7 @@ class Admin {
 				'mentions_youtube_queries' => array( 'YouTube searches (one per line)', 'textarea', 'Each search costs 100 of the API key\'s 10,000 daily units.' ),
 				'mentions_youtube_skip'    => array( 'Muted YouTube channels', 'textarea', 'Channel names or channel IDs (UC...), one per line. Your own channel stays here.' ),
 				'mentions_feeds'           => array( 'Google Alerts RSS feeds (one per line)', 'textarea', 'At google.com/alerts, set "Deliver to" to "RSS feed", then copy the RSS icon link. These cover websites, Reddit, and the X and Facebook posts that Google finds.' ),
+				'mentions_goldfish_pages'  => array( 'MTGGoldfish deck pages (one per line)', 'textarea', 'Every event on the page\'s "Similar Decks" list shows once, with each place and player. Google Alerts misses some of these pages.' ),
 				'mentions_skip_domains'    => array( 'Skip these sites in Google Alerts results', 'text', 'Comma-separated. youtube.com pages name the channel in their sidebar, and YouTube is searched directly.' ),
 			),
 			'Weekly Business Report' => array(
