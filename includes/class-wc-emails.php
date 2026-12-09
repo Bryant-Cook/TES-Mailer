@@ -187,23 +187,40 @@ class WC_Emails {
 		return null;
 	}
 
-	/** Add Processing fee and Net payout rows to the order totals table in admin emails only. */
+	/** Add Processing fee, Shipping label cost, and Net payout rows to the order totals table in admin emails only. */
 	public static function admin_order_totals( $total_rows, $order ) {
-		if ( ! self::$in_admin_email || ! is_array( $total_rows ) ) {
+		if ( ! self::$in_admin_email || ! is_array( $total_rows ) || ! $order instanceof \WC_Order ) {
 			return $total_rows;
 		}
-		$fn = self::fee_and_net( $order );
-		if ( ! $fn ) {
+		$fn        = self::fee_and_net( $order );
+		$ship_cost = ( 'purchased' === (string) $order->get_meta( '_tes_ship_status', true ) )
+			? (float) $order->get_meta( '_tes_ship_cost', true )
+			: 0.0;
+		$ship_drop = (string) $order->get_meta( '_tes_ship_dropoff', true );
+
+		if ( ! $fn && $ship_cost <= 0 ) {
 			return $total_rows;
 		}
-		$currency = $order instanceof \WC_Order ? array( 'currency' => $order->get_currency() ) : array();
-		$total_rows['tes_processing_fee'] = array(
-			'label' => 'Processing fee:',
-			'value' => '-' . wc_price( $fn['fee'], $currency ),
-		);
+
+		$currency = array( 'currency' => $order->get_currency() );
+		$net      = $fn ? (float) $fn['net'] : (float) $order->get_total();
+
+		if ( $fn ) {
+			$total_rows['tes_processing_fee'] = array(
+				'label' => 'Processing fee:',
+				'value' => '-' . wc_price( $fn['fee'], $currency ),
+			);
+		}
+		if ( $ship_cost > 0 ) {
+			$net = round( $net - $ship_cost, 2 );
+			$total_rows['tes_shipping_label'] = array(
+				'label' => 'Shipping label' . ( $ship_drop ? ' (' . esc_html( $ship_drop ) . ')' : '' ) . ':',
+				'value' => '-' . wc_price( $ship_cost, $currency ),
+			);
+		}
 		$total_rows['tes_net_payout'] = array(
-			'label' => 'Net payout:',
-			'value' => '<strong>' . wc_price( $fn['net'], $currency ) . '</strong>',
+			'label' => $ship_cost > 0 ? 'Net after fees &amp; shipping:' : 'Net payout:',
+			'value' => '<strong>' . wc_price( $net, $currency ) . '</strong>',
 		);
 		return $total_rows;
 	}
