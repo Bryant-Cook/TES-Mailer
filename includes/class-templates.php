@@ -1272,7 +1272,7 @@ class Templates {
 	public static function mentions( $items, $errors = array() ) {
 		$by = array();
 		foreach ( $items as $m ) {
-			$by[ $m['source'] ][] = $m;
+			$by[ Mentions::section( $m ) ][] = $m;
 		}
 		$n       = count( $items );
 		$summary = $n ? Mentions::site_summary( $items ) : '';

@@ -163,6 +163,12 @@ class Mentions {
 		return $m['author'];
 	}
 
+	/** Email section for a mention: matches a named source (Bluesky, YouTube, MTGGoldfish) even when found via Google Alerts, else Web. */
+	public static function section( $m ) {
+		$key = array_search( self::site( $m ), self::SOURCES, true );
+		return false !== $key ? $key : $m['source'];
+	}
+
 	/** "YouTube 2, X 1, MTGGoldfish 1": most mentions first, at most four sites, then "+N more". */
 	public static function site_summary( $items ) {
 		$counts = array();
