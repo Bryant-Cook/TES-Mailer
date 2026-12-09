@@ -52,11 +52,12 @@ class WC_Emails {
 
 	/**
 	 * PayPal calls $wc_order->payment_complete() (which sends the admin New Order email)
-	 * one line before saving _ppcp_paypal_fees to postmeta. Sniff the capture HTTP response
-	 * so the exact fee and net payout are already in memory when the admin email renders.
+	 * one line before saving _ppcp_paypal_fees to postmeta. Sniff the PayPal order HTTP
+	 * response (capture, order fetch, or vaulted create-and-capture) so the exact fee and
+	 * net payout are already in memory when the admin email renders.
 	 */
 	public static function capture_paypal_breakdown( $response, $parsed_args, $url ) {
-		if ( ! is_string( $url ) || ! preg_match( '#/v2/checkout/orders/([A-Z0-9]+)/capture$#i', $url, $m ) ) {
+		if ( ! is_string( $url ) || ! preg_match( '#/v2/checkout/orders(?:/([A-Z0-9]+)(?:/capture)?)?(?:\?|$)#i', $url, $m ) ) {
 			return $response;
 		}
 		$code = (int) wp_remote_retrieve_response_code( $response );
@@ -64,9 +65,13 @@ class WC_Emails {
 			return $response;
 		}
 		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
-		$bd   = $body['purchase_units'][0]['payments']['captures'][0]['seller_receivable_breakdown'] ?? null;
-		if ( is_array( $bd ) && isset( $bd['paypal_fee']['value'], $bd['net_amount']['value'] ) ) {
-			self::$paypal_captures[ $m[1] ] = array(
+		if ( ! is_array( $body ) ) {
+			return $response;
+		}
+		$order_id = ! empty( $m[1] ) ? $m[1] : (string) ( $body['id'] ?? '' );
+		$bd       = $body['purchase_units'][0]['payments']['captures'][0]['seller_receivable_breakdown'] ?? null;
+		if ( $order_id && is_array( $bd ) && isset( $bd['paypal_fee']['value'], $bd['net_amount']['value'] ) ) {
+			self::$paypal_captures[ $order_id ] = array(
 				'fee' => (float) $bd['paypal_fee']['value'],
 				'net' => (float) $bd['net_amount']['value'],
 			);
