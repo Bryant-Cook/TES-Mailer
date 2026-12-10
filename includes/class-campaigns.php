@@ -247,7 +247,7 @@ class Campaigns {
 		if ( ! $c || in_array( $c->status, array( 'sending', 'sent' ), true ) ) {
 			return false;
 		}
-		if ( in_array( $c->type, array( 'weekly', 'newsletter' ), true ) ) {
+		if ( in_array( $c->type, array( 'weekly', 'newsletter', 'year_in_review' ), true ) ) {
 			$c = self::refresh_views( $c );
 		}
 		if ( 'recording' === $c->type ) {
@@ -273,9 +273,10 @@ class Campaigns {
 	}
 
 	/**
-	 * Weekly recap and monthly newsletter: get fresh view counts from YouTube just before the send.
+	 * Weekly recap, monthly newsletter, and Year in Storm: get fresh view counts from YouTube just before the send.
 	 * The recap draft is built Friday afternoon, when Friday's video has only a few hours of views.
 	 * The newsletter draft is built on the 27th, four or more days before the 1st.
+	 * The Year in Storm draft is built on December 20, eight days before the 28th.
 	 * If YouTube does not answer, the counts from the draft stay.
 	 */
 	public static function refresh_views( $c ) {
@@ -298,12 +299,12 @@ class Campaigns {
 			}
 		}
 		$fields = array();
-		if ( 'newsletter' === $c->type ) {
-			// The newsletter labels its first video "#1 MOST WATCHED", so keep the order true to the fresh counts.
+		if ( in_array( $c->type, array( 'newsletter', 'year_in_review' ), true ) ) {
+			// Both label their first video "#1 MOST WATCHED" and number the rest, so keep the order true to the fresh counts.
 			usort( $videos, static fn( $a, $b ) => (int) ( $b['views'] ?? 0 ) <=> (int) ( $a['views'] ?? 0 ) );
 			// Keep the generated preheader in step with the new #1. A hand-written preheader stays.
-			// Older drafts used "#1 this month: ", newer ones "#1 in November: ".
-			if ( preg_match( '/^#1 (?:this month|in [A-Za-z]+): /', (string) $c->preheader, $m ) && ! empty( $videos[0]['title'] ) ) {
+			// Newsletter drafts use "#1 this month: " or "#1 in November: ". Year in Storm uses "#1 video of 2026: ".
+			if ( preg_match( '/^#1 (?:this month|in [A-Za-z]+|video of \d{4}): /', (string) $c->preheader, $m ) && ! empty( $videos[0]['title'] ) ) {
 				$fields['preheader'] = $m[0] . $videos[0]['title'];
 			}
 		}
