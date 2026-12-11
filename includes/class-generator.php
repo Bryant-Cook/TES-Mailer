@@ -677,12 +677,16 @@ class Generator {
 			Campaigns::update( $existing->id, $fields );
 			return (int) $existing->id;
 		}
-		return Campaigns::create( array_merge( $fields, array( 'type' => 'weekly', 'period' => $date ) ) );
+		$id = Campaigns::create( array_merge( $fields, array( 'type' => 'weekly', 'period' => $date ) ) );
+		if ( ! $id ) {
+			return new \WP_Error( 'db', 'Could not save the weekly recap campaign.' );
+		}
+		return $id;
 	}
 
 	/**
 	 * Campaign fields for one recap date, without saving anything. The trigger
-	 * preview uses this too.
+	 * preview uses this too. Includes only Monday, Wednesday, and Friday videos.
 	 *
 	 * @return array|\WP_Error
 	 */
@@ -692,8 +696,18 @@ class Generator {
 		if ( is_wp_error( $videos ) ) {
 			return $videos;
 		}
+		// Only include regular Monday, Wednesday, and Friday uploads (site time).
+		$videos = array_values(
+			array_filter(
+				$videos,
+				static function ( $v ) {
+					$ts = strtotime( $v['published'] ?? '' );
+					return $ts && in_array( (int) wp_date( 'N', $ts ), array( 1, 3, 5 ), true );
+				}
+			)
+		);
 		if ( ! $videos ) {
-			return new \WP_Error( 'empty', 'No new long-form videos this week.' );
+			return new \WP_Error( 'empty', 'No new Monday, Wednesday, or Friday videos this week.' );
 		}
 		$videos = array_slice( $videos, 0, 6 );
 		$guides = array_values( array_unique( array_filter( array_map( 'intval', wp_list_pluck( $videos, 'guide_id' ) ) ) ) );

@@ -32,6 +32,14 @@ class Campaigns {
 		return $wpdb->get_results( $wpdb->prepare( 'SELECT id, type, status, period, subject, scheduled_at, started_at, finished_at, total, sent, failed, created_at FROM ' . DB::table( 'campaigns' ) . ' ORDER BY id DESC LIMIT %d', $limit ) );
 	}
 
+	private static function fit_varchar( $value, $max = 255 ) {
+		$value = (string) $value;
+		if ( mb_strlen( $value, 'UTF-8' ) <= $max ) {
+			return $value;
+		}
+		return rtrim( mb_substr( $value, 0, $max - 3, 'UTF-8' ) ) . '...';
+	}
+
 	public static function create( array $f ) {
 		global $wpdb;
 		$now = DB::now();
@@ -41,8 +49,8 @@ class Campaigns {
 				'type'         => $f['type'] ?? 'newsletter',
 				'status'       => $f['status'] ?? 'draft',
 				'period'       => $f['period'] ?? '',
-				'subject'      => $f['subject'] ?? '',
-				'preheader'    => $f['preheader'] ?? '',
+				'subject'      => self::fit_varchar( $f['subject'] ?? '' ),
+				'preheader'    => self::fit_varchar( $f['preheader'] ?? '' ),
 				'data'         => wp_json_encode( $f['data'] ?? array() ),
 				'scheduled_at' => $f['scheduled_at'] ?? null,
 				'created_at'   => $now,
@@ -54,6 +62,12 @@ class Campaigns {
 
 	public static function update( $id, array $f ) {
 		global $wpdb;
+		if ( isset( $f['subject'] ) ) {
+			$f['subject'] = self::fit_varchar( $f['subject'] );
+		}
+		if ( isset( $f['preheader'] ) ) {
+			$f['preheader'] = self::fit_varchar( $f['preheader'] );
+		}
 		if ( isset( $f['data'] ) && is_array( $f['data'] ) ) {
 			$f['data'] = wp_json_encode( $f['data'] );
 		}
