@@ -60,14 +60,26 @@ class CLI {
 				continue;
 			}
 			\WP_CLI::log( strtoupper( $sec ) . ( 'youtube' === $sec ? ' (' . $res[ $sec ]['from'] . ' to ' . $res[ $sec ]['to'] . ')' : '' ) );
-			foreach ( $res[ $sec ]['rows'] as $r ) {
-				\WP_CLI::log( sprintf( '  %-28s %12s | week %-8s %-14s | year %-8s %s', $r['label'], Report::format( $r['now'], $r['fmt'] ), Report::change( $r['now'], $r['week'], $r['fmt'], $r['lower'] )['text'], Report::change( $r['now'], $r['week'], $r['fmt'], $r['lower'] )['was'], Report::change( $r['now'], $r['year'], $r['fmt'], $r['lower'] )['text'], Report::change( $r['now'], $r['year'], $r['fmt'], $r['lower'] )['was'] ) );
+			$this->report_rows( $res[ $sec ]['rows'], 'week' );
+			$m = $res[ $sec ]['month'] ?? null;
+			if ( $m ) {
+				\WP_CLI::log( '  Month: ' . $m['now'][0] . ' to ' . $m['now'][1] . ' vs ' . $m['prev'][0] . ' to ' . $m['prev'][1] . ' and ' . $m['year'][0] . ' to ' . $m['year'][1] );
+				$this->report_rows( $m['rows'], 'month' );
 			}
 		}
 		foreach ( $res['errors'] as $e ) {
 			\WP_CLI::warning( $e );
 		}
 		\WP_CLI::log( $res['emailed'] ? 'Emailed: ' . $res['emailed'] : 'No email sent.' );
+	}
+
+	/** One line per report row: value, change from the period before, change from last year. */
+	private function report_rows( $rows, $prev ) {
+		foreach ( $rows as $r ) {
+			$p = Report::change( $r['now'], $r['prev'], $r['fmt'], $r['lower'] );
+			$y = Report::change( $r['now'], $r['year'], $r['fmt'], $r['lower'] );
+			\WP_CLI::log( sprintf( '  %-28s %12s | %-5s %-8s %-14s | year %-8s %s', $r['label'], Report::format( $r['now'], $r['fmt'] ), $prev, $p['text'], $p['was'], $y['text'], $y['was'] ) );
+		}
 	}
 
 	/**

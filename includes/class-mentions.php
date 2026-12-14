@@ -25,7 +25,7 @@ class Mentions {
 	const SEEN_OPTION   = 'tes_mailer_mentions_seen';   // key => Unix time first emailed.
 	const RUN_OPTION    = 'tes_mailer_mentions_run';    // array( 'date' => Y-m-d, 'tries' => n ).
 	const SAMPLE_CACHE  = 'tes_mailer_mentions_sample'; // Transient for the admin preview.
-	const KEEP_DAYS     = 45;
+	const KEEP_DAYS     = 400; // The Weekly Business Report counts mentions by month and against last year from this list.
 	const MAX_TRIES     = 3;
 	const SOURCES       = array(
 		'bluesky'  => 'Bluesky',

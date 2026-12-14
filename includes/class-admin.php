@@ -884,7 +884,7 @@ class Admin {
 			'report'          => array(
 				'title'      => 'Weekly Business Report',
 				'subject'    => 'Week of {dates} 📊 sales and views with the change from last week, for example: Week of Nov 23 – 29 📊 $412 sales ▲12% · 52.1K views ▼3%',
-				'when'       => 'Every ' . $day_names[ (int) Settings::get( 'report_day' ) % 7 ] . ' at ' . wp_date( 'g:ia', strtotime( 'today ' . Settings::get( 'report_send_time' ) ) ) . ', emails ' . Report::recipient() . ' last week\'s store, YouTube, email, and review numbers, each against the week before and the same week last year.',
+				'when'       => 'Every ' . $day_names[ (int) Settings::get( 'report_day' ) % 7 ] . ' at ' . wp_date( 'g:ia', strtotime( 'today ' . Settings::get( 'report_send_time' ) ) ) . ', emails ' . Report::recipient() . ' last week\'s store, YouTube, email, and review numbers, each against the week before and the same week last year, plus the month so far against the same days of last month.',
 				'enable_key' => 'report_enabled',
 				'stats_kind' => '',
 				'note'       => 'Only you get it. Preview and test use last week.',
@@ -1411,7 +1411,7 @@ class Admin {
 				'mentions_skip_domains'    => array( 'Skip these sites in Google Alerts results', 'text', 'Comma-separated. youtube.com pages name the channel in their sidebar, and YouTube is searched directly.' ),
 			),
 			'Weekly Business Report' => array(
-				'report_enabled'   => array( 'Send the Weekly Business Report', 'checkbox', 'One email with last week\'s store, YouTube, email, and review numbers. Each number shows the change from the week before and from the same week last year.' ),
+				'report_enabled'   => array( 'Send the Weekly Business Report', 'checkbox', 'One email with last week\'s store, YouTube, email, and review numbers. Each number shows the change from the week before and from the same week last year. A month table shows the month so far against the same days of last month and of last year.' ),
 				'report_to'        => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
 				'report_day'       => array( 'Send on day of the week', 'number', '0 = Sunday ... 6 = Saturday. Default: 1 (Monday). The report always covers the last full Monday-to-Sunday week.' ),
 				'report_send_time' => array( 'Send time (24h, site time)', 'text', 'Default: 08:00.' ),

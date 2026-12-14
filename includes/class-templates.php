@@ -1334,11 +1334,13 @@ class Templates {
 			true,
 			15
 		);
+		$mon  = $d['store']['month'] ?? $d['email']['month'] ?? $d['site']['month'] ?? null;
+		$top .= $mon ? self::p( Report::month_sentence( $mon ), true, 15 ) : '';
 		$rows = self::row( $top, null, '32px 32px 8px' );
 
 		if ( ! empty( $d['store'] ) ) {
 			$s     = $d['store'];
-			$inner = self::label( 'Store' ) . self::stat_table( $s['rows'] );
+			$inner = self::label( 'Store' ) . self::stat_table( $s['rows'] ) . self::month_table( $s['month'] ?? null );
 			if ( $s['products'] ) {
 				$list = array();
 				foreach ( $s['products'] as $pr ) {
@@ -1356,7 +1358,7 @@ class Templates {
 			if ( $y['to'] !== $d['end'] ) {
 				$inner .= self::p( 'YouTube counts views about 3 days late, so this part covers ' . Report::range_label( $y['from'], $y['to'] ) . ', the latest 7 days it finished counting.', true, 14 );
 			}
-			$inner .= self::stat_table( $y['rows'] );
+			$inner .= self::stat_table( $y['rows'] ) . self::month_table( $y['month'] ?? null );
 			if ( $y['videos'] ) {
 				$list = array();
 				foreach ( $y['videos'] as $v ) {
@@ -1373,7 +1375,7 @@ class Templates {
 
 		if ( ! empty( $d['email'] ) ) {
 			$e     = $d['email'];
-			$inner = self::label( 'Email' ) . self::stat_table( $e['rows'] );
+			$inner = self::label( 'Email' ) . self::stat_table( $e['rows'] ) . self::month_table( $e['month'] ?? null );
 			if ( $e['campaigns'] ) {
 				$list = array();
 				foreach ( $e['campaigns'] as $c ) {
@@ -1386,7 +1388,7 @@ class Templates {
 		}
 
 		if ( ! empty( $d['site'] ) ) {
-			$rows .= self::row( self::label( 'Reviews and mentions' ) . self::stat_table( $d['site']['rows'] ), null, '16px 32px 8px' );
+			$rows .= self::row( self::label( 'Reviews and mentions' ) . self::stat_table( $d['site']['rows'] ) . self::month_table( $d['site']['month'] ?? null ), null, '16px 32px 8px' );
 		}
 
 		$rows .= self::failed_box( $d['errors'], 'These numbers are missing this week. The next report tries again.' );
@@ -1396,7 +1398,7 @@ class Templates {
 			$rows,
 			array(
 				'title'         => 'Weekly Business Report',
-				'preheader'     => $sales ? 'Sales ' . Report::format( $sales['now'], 'money' ) . ', ' . Report::change( $sales['now'], $sales['week'], 'money' )['text'] . ' from last week.' : 'Your weekly numbers.',
+				'preheader'     => $sales ? 'Sales ' . Report::format( $sales['now'], 'money' ) . ', ' . Report::change( $sales['now'], $sales['prev'], 'money' )['text'] . ' from last week.' : 'Your weekly numbers.',
 				'eyebrow'       => 'Weekly Report · ' . $week,
 				'transactional' => true,
 				'reason'        => 'You are getting this email because the Weekly Business Report is on in TES Mailer (WP Admin > TES Mailer > Campaigns). Only you get it.',
@@ -1404,21 +1406,34 @@ class Templates {
 		);
 	}
 
-	/** Metric table: label, this week, change from last week, change from last year. */
-	private static function stat_table( $rows ) {
+	/**
+	 * Metric table: label, this period, change from the period before, change from last year.
+	 *
+	 * @param array $cols The four column headings.
+	 */
+	private static function stat_table( $rows, $cols = array( 'Metric', 'This week', 'Vs last week', 'Vs last year' ) ) {
 		$th  = 'font-family:' . self::F_LABEL . ';font-weight:700;font-size:14px;letter-spacing:1.5px;line-height:18px;color:' . self::MUTED . ';text-transform:uppercase;padding:10px 12px;background:' . self::LINE . ';';
 		$out = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;margin:0 0 14px;border-collapse:separate;overflow:hidden;">'
-			. '<tr><th scope="col" align="left" style="' . $th . 'border-radius:10px 0 0 0;">Metric</th><th scope="col" align="right" style="' . $th . '">This week</th><th scope="col" align="right" style="' . $th . '">Vs last week</th><th scope="col" align="right" style="' . $th . 'border-radius:0 10px 0 0;">Vs last year</th></tr>';
+			. '<tr><th scope="col" align="left" style="' . $th . 'border-radius:10px 0 0 0;">' . self::e( $cols[0] ) . '</th><th scope="col" align="right" style="' . $th . '">' . self::e( $cols[1] ) . '</th><th scope="col" align="right" style="' . $th . '">' . self::e( $cols[2] ) . '</th><th scope="col" align="right" style="' . $th . 'border-radius:0 10px 0 0;">' . self::e( $cols[3] ) . '</th></tr>';
 		foreach ( $rows as $i => $r ) {
 			$line = $i ? 'border-top:1px solid ' . self::LINE . ';' : '';
 			$out .= '<tr>'
 				. '<th scope="row" align="left" style="' . $line . 'padding:10px 12px;font-family:' . self::F_BODY . ';font-weight:400;font-size:14px;line-height:19px;color:' . self::TEXT . ';">' . self::e( $r['label'] ) . '</th>'
 				. '<td align="right" style="' . $line . 'padding:10px 12px;font-family:' . self::F_BODY . ';font-weight:700;font-size:15px;line-height:19px;color:' . self::HEAD . ';white-space:nowrap;">' . self::e( Report::format( $r['now'], $r['fmt'] ) ) . '</td>'
-				. self::change_cell( $r, 'week', $line )
+				. self::change_cell( $r, 'prev', $line )
 				. self::change_cell( $r, 'year', $line )
 				. '</tr>';
 		}
 		return $out . '</table>';
+	}
+
+	/** A section's month table (Report::month_data): the month so far, or the full month, against last month and last year. */
+	private static function month_table( $m ) {
+		if ( empty( $m['rows'] ) ) {
+			return '';
+		}
+		$title = $m['full'] ? $m['name'] : Report::range_label( $m['now'][0], $m['now'][1] );
+		return self::stat_table( $m['rows'], array( $title, $m['full'] ? 'Full month' : 'This month', 'Vs last month', 'Vs last year' ) );
 	}
 
 	/** Arrow and percent in green (better) or red (worse), with the old value under it. */

@@ -2,7 +2,9 @@
 /**
  * Weekly Business Report: one email to Bryant every week with the last full week
  * (Monday to Sunday) of store, YouTube, email, and site numbers. Each number shows
- * the change from the week before and from the same week last year.
+ * the change from the week before and from the same week last year. A month table in
+ * each section shows the month so far against the same days of the month before and
+ * of the same month last year (the week that ends a month shows that full month).
  *
  * Sources:
  * - Store: WooCommerce Analytics tables (wc_order_stats, wc_order_product_lookup).
@@ -197,27 +199,73 @@ class Report {
 	}
 
 	/**
-	 * Run $fn for this week, the week before, and the same week last year (52 weeks back,
-	 * so the weekdays line up). $fn gets two DateTimeImmutable bounds and returns key => number.
+	 * Run $fn for three ranges (this period, the period before, the same period last year) and
+	 * pair the numbers by key. $fn gets two DateTimeImmutable bounds (end exclusive) and returns key => number.
 	 */
-	private static function compare( \DateTimeImmutable $start, \DateTimeImmutable $end, callable $fn ) {
-		$now  = $fn( $start, $end );
-		$week = $fn( $start->modify( '-7 days' ), $end->modify( '-7 days' ) );
-		$year = $fn( $start->modify( '-364 days' ), $end->modify( '-364 days' ) );
-		$out  = array();
+	private static function compare( array $ranges, callable $fn ) {
+		list( $now, $prev, $year ) = array_map( static fn( $r ) => $fn( $r[0], $r[1] ), $ranges );
+		$out = array();
 		foreach ( $now as $k => $v ) {
-			$out[ $k ] = array( (float) $v, isset( $week[ $k ] ) ? (float) $week[ $k ] : null, isset( $year[ $k ] ) ? (float) $year[ $k ] : null );
+			$out[ $k ] = array( (float) $v, isset( $prev[ $k ] ) ? (float) $prev[ $k ] : null, isset( $year[ $k ] ) ? (float) $year[ $k ] : null );
 		}
 		return $out;
 	}
 
-	/** One table row: label, value now, last week, last year, format, and whether lower is better. */
+	/** This week, the week before, and the same week last year (52 weeks back, so the weekdays line up). */
+	private static function week_ranges( \DateTimeImmutable $start, \DateTimeImmutable $end ) {
+		return array(
+			array( $start, $end ),
+			array( $start->modify( '-7 days' ), $end->modify( '-7 days' ) ),
+			array( $start->modify( '-364 days' ), $end->modify( '-364 days' ) ),
+		);
+	}
+
+	/**
+	 * The month of $start, from the 1st to $end (exclusive) or to the month's end, whichever is first.
+	 * A month still going compares with the same days of the month before and of the same month
+	 * last year (Dec 1 – 13 with Nov 1 – 13 and Dec 1 – 13 last year). A finished month compares
+	 * with the whole month before and the whole month last year. So the week that ends a month
+	 * shows that full month, and the weeks after it show the new month so far.
+	 *
+	 * @return array full (bool), ranges (three pairs of start and exclusive end).
+	 */
+	private static function month_ranges( \DateTimeImmutable $start, \DateTimeImmutable $end ) {
+		$first = $start->modify( 'first day of this month' )->setTime( 0, 0 );
+		$next  = $first->modify( '+1 month' );
+		$full  = $end >= $next;
+		$to    = $full ? $next : $end;
+		$days  = (int) $to->format( 'j' ) - 1; // Days so far, when the month is still going.
+		$span  = static function ( \DateTimeImmutable $a ) use ( $full, $days ) {
+			$month_end = $a->modify( '+1 month' );
+			$b         = $full ? $month_end : $a->modify( '+' . $days . ' days' );
+			return array( $a, $b < $month_end ? $b : $month_end );
+		};
+		return array(
+			'full'   => $full,
+			'ranges' => array( array( $first, $to ), $span( $first->modify( '-1 month' ) ), $span( $first->modify( '-1 year' ) ) ),
+		);
+	}
+
+	/** Month rows plus the month name and the three date ranges (Y-m-d, inclusive) for the template. */
+	private static function month_data( array $m, array $rows ) {
+		$ymd = static fn( $r ) => array( $r[0]->format( 'Y-m-d' ), $r[1]->modify( '-1 day' )->format( 'Y-m-d' ) );
+		return array(
+			'name' => $m['ranges'][0][0]->format( 'F' ),
+			'full' => $m['full'],
+			'now'  => $ymd( $m['ranges'][0] ),
+			'prev' => $ymd( $m['ranges'][1] ),
+			'year' => $ymd( $m['ranges'][2] ),
+			'rows' => $rows,
+		);
+	}
+
+	/** One table row: label, value now, the period before, last year, format, and whether lower is better. */
 	private static function row( $key, $label, $vals, $fmt = 'int', $lower = false ) {
 		return array(
 			'key'   => $key,
 			'label' => $label,
 			'now'   => $vals[0],
-			'week'  => $vals[1],
+			'prev'  => $vals[1],
 			'year'  => $vals[2],
 			'fmt'   => $fmt,
 			'lower' => $lower,
@@ -259,8 +307,7 @@ class Report {
 				'refunds'       => (float) $r['refunds'],
 			);
 		};
-		$c    = self::compare( $start, $end, $totals );
-		$rows = array(
+		$build = static fn( $c ) => array(
 			self::row( 'net', 'Net sales', $c['net'], 'money' ), // After refunds, without tax and shipping.
 			self::row( 'orders', 'Orders', $c['orders'] ),
 			self::row( 'aov', 'Average order', $c['aov'], 'money' ),
@@ -269,6 +316,9 @@ class Report {
 			self::row( 'codes', 'Welcome codes used', $c['codes'] ),
 			self::row( 'refunds', 'Refunds', $c['refunds'], 'money', true ),
 		);
+		$rows  = $build( self::compare( self::week_ranges( $start, $end ), $totals ) );
+		$m     = self::month_ranges( $start, $end );
+		$month = self::month_data( $m, $build( self::compare( $m['ranges'], $totals ) ) );
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$top = $wpdb->get_results( $wpdb->prepare( "SELECT l.product_id, SUM(l.product_qty) qty, SUM(l.product_net_revenue) rev FROM {$items} l INNER JOIN {$stats} s ON s.order_id = l.order_id WHERE s.status IN ({$paid}) AND s.parent_id = 0 AND l.date_created >= %s AND l.date_created < %s GROUP BY l.product_id ORDER BY rev DESC, qty DESC LIMIT 5", self::sql_time( $start ), self::sql_time( $end ) ), ARRAY_A );
@@ -290,6 +340,7 @@ class Report {
 
 		return array(
 			'rows'     => $rows,
+			'month'    => $month,
 			'products' => $products,
 			'ytd'      => array( $ytd['net'], $ytd_l['net'], $end->modify( '-1 day' )->format( 'Y' ) ),
 		);
@@ -338,8 +389,7 @@ class Report {
 				'shares'  => (int) $r[6],
 			);
 		};
-		$c    = self::compare( $from, $to->modify( '+1 day' ), $fetch );
-		$rows = array(
+		$build = static fn( $c ) => array(
 			self::row( 'views', 'Views', $c['views'] ),
 			self::row( 'hours', 'Watch hours', $c['hours'], 'hours' ),
 			self::row( 'subs', 'Subscribers (net)', $c['subs'], 'signed' ),
@@ -347,6 +397,15 @@ class Report {
 			self::row( 'comments', 'Comments', $c['comments'] ),
 			self::row( 'shares', 'Shares', $c['shares'] ),
 		);
+		$rows = $build( self::compare( self::week_ranges( $from, $to->modify( '+1 day' ) ), $fetch ) );
+
+		// The month of the YouTube window, up to the last finished day. If it fails, only the month table is missing.
+		try {
+			$m     = self::month_ranges( $from, $to->modify( '+1 day' ) );
+			$month = self::month_data( $m, $build( self::compare( $m['ranges'], $fetch ) ) );
+		} catch ( \Throwable $e ) {
+			$month = null;
+		}
 
 		// Top 5 videos in the window, with titles from the Data API (same sign-in).
 		$top    = self::yt_report( $token, $from, $to, 'views,estimatedMinutesWatched,subscribersGained', array( 'dimensions' => 'video', 'sort' => '-views', 'maxResults' => 5 ) );
@@ -385,6 +444,7 @@ class Report {
 			'from'   => $from->format( 'Y-m-d' ),
 			'to'     => $to->format( 'Y-m-d' ),
 			'rows'   => $rows,
+			'month'  => $month,
 			'videos' => $videos,
 			'total'  => $total,
 			'ytd'    => ( is_wp_error( $ytd ) || is_wp_error( $ytd_l ) ) ? null : array( (int) ( $ytd[0][0] ?? 0 ), (int) ( $ytd_l[0][0] ?? 0 ), $to->format( 'Y' ) ),
@@ -499,36 +559,33 @@ class Report {
 
 		// TES Mailer stores UTC times. A week before its first tracked open has no numbers (n/a, not zero).
 		$first = (string) $wpdb->get_var( "SELECT MIN(created_at) FROM {$ev}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$c     = self::compare(
-			$start,
-			$end,
-			static function ( $from, $to ) use ( $wpdb, $subs, $ev, $carts, $first ) {
-				$a = self::sql_time( $from, true );
-				$b = self::sql_time( $to, true );
-				if ( '' === $first || $b <= $first ) {
-					return array();
-				}
-				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$cart = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) n, COALESCE(SUM(total), 0) total FROM {$carts} WHERE status = 'ordered' AND reminders > 0 AND updated_at >= %s AND updated_at < %s", $a, $b ), ARRAY_A );
-				$out  = array(
-					'new'      => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$subs} WHERE status <> 'nonsubscribed' AND created_at >= %s AND created_at < %s", $a, $b ) ),
-					'unsubs'   => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$subs} WHERE unsubscribed_at >= %s AND unsubscribed_at < %s", $a, $b ) ),
-					'openers'  => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT subscriber_id) FROM {$ev} WHERE type = 'open' AND subscriber_id > 0 AND kind <> 'test' AND created_at >= %s AND created_at < %s", $a, $b ) ),
-					'clickers' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT subscriber_id) FROM {$ev} WHERE type = 'click' AND subscriber_id > 0 AND kind <> 'test' AND created_at >= %s AND created_at < %s", $a, $b ) ),
-					'carts'    => (int) $cart['n'],
-					'cart_rev' => (float) $cart['total'],
-				);
-				// phpcs:enable
-				if ( $wpdb->last_error ) {
-					throw new \RuntimeException( $wpdb->last_error );
-				}
-				return $out;
+		$fn    = static function ( $from, $to ) use ( $wpdb, $subs, $ev, $carts, $first ) {
+			$a = self::sql_time( $from, true );
+			$b = self::sql_time( $to, true );
+			if ( '' === $first || $b <= $first ) {
+				return array();
 			}
-		);
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$cart = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) n, COALESCE(SUM(total), 0) total FROM {$carts} WHERE status = 'ordered' AND reminders > 0 AND updated_at >= %s AND updated_at < %s", $a, $b ), ARRAY_A );
+			$out  = array(
+				'new'      => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$subs} WHERE status <> 'nonsubscribed' AND created_at >= %s AND created_at < %s", $a, $b ) ),
+				'unsubs'   => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$subs} WHERE unsubscribed_at >= %s AND unsubscribed_at < %s", $a, $b ) ),
+				'openers'  => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT subscriber_id) FROM {$ev} WHERE type = 'open' AND subscriber_id > 0 AND kind <> 'test' AND created_at >= %s AND created_at < %s", $a, $b ) ),
+				'clickers' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT subscriber_id) FROM {$ev} WHERE type = 'click' AND subscriber_id > 0 AND kind <> 'test' AND created_at >= %s AND created_at < %s", $a, $b ) ),
+				'carts'    => (int) $cart['n'],
+				'cart_rev' => (float) $cart['total'],
+			);
+			// phpcs:enable
+			if ( $wpdb->last_error ) {
+				throw new \RuntimeException( $wpdb->last_error );
+			}
+			return $out;
+		};
+		$c = self::compare( self::week_ranges( $start, $end ), $fn );
 		if ( ! $c ) {
 			return new \WP_Error( 'report_email', 'TES Mailer has no email tracking before ' . $first . ' UTC.' );
 		}
-		$rows = array(
+		$build = static fn( $c ) => array(
 			self::row( 'new', 'New subscribers', $c['new'] ),
 			self::row( 'unsubs', 'Unsubscribes', $c['unsubs'], 'int', true ),
 			self::row( 'openers', 'People who opened an email', $c['openers'] ),
@@ -536,6 +593,10 @@ class Report {
 			self::row( 'carts', 'Carts saved by reminders', $c['carts'] ),
 			self::row( 'cart_rev', 'Sales from saved carts', $c['cart_rev'], 'money' ),
 		);
+		$rows  = $build( $c );
+		$m     = self::month_ranges( $start, $end );
+		$mc    = self::compare( $m['ranges'], $fn );
+		$month = $mc ? self::month_data( $m, $build( $mc ) ) : null;
 
 		// Campaigns that started sending this week, with unique open and click rates.
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -564,6 +625,7 @@ class Report {
 		}
 		return array(
 			'rows'      => $rows,
+			'month'     => $month,
 			'campaigns' => $campaigns,
 			'list'      => $list,
 		);
@@ -574,39 +636,48 @@ class Report {
 	private static function from_site( \DateTimeImmutable $start, \DateTimeImmutable $end ) {
 		global $wpdb;
 		$seen = Settings::get( 'mentions_enabled' ) ? Mentions::seen() : array();
-		$c    = self::compare(
-			$start,
-			$end,
-			static function ( $from, $to ) use ( $wpdb, $seen, $start ) {
-				$r = $wpdb->get_row(
-					$wpdb->prepare(
-						"SELECT COUNT(*) n, AVG(CAST(m.meta_value AS UNSIGNED)) stars FROM {$wpdb->comments} c LEFT JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND c.comment_date >= %s AND c.comment_date < %s",
-						self::sql_time( $from ),
-						self::sql_time( $to )
-					),
-					ARRAY_A
-				);
-				$out = array(
-					'reviews' => (int) $r['n'],
-					'stars'   => (float) $r['stars'],
-				);
-				// Mention Alerts keeps 45 days of history, so last year has no number.
-				if ( $seen && $from >= $start->modify( '-7 days' ) ) {
-					$a               = $from->getTimestamp();
-					$b               = $to->getTimestamp();
-					$out['mentions'] = count( array_filter( $seen, static fn( $t ) => (int) $t >= $a && (int) $t < $b ) );
-				}
-				return $out;
+		// Mention Alerts keeps KEEP_DAYS of history and started on the day of its oldest entry.
+		// A range that starts before either has no mention number (n/a), not a false zero.
+		$kept = time() - Mentions::KEEP_DAYS * DAY_IN_SECONDS;
+		if ( $seen ) {
+			$oldest = ( new \DateTimeImmutable( '@' . min( array_map( 'intval', $seen ) ) ) )->setTimezone( wp_timezone() )->setTime( 0, 0 );
+			$kept   = max( $kept, $oldest->getTimestamp() );
+		}
+		$fn    = static function ( $from, $to ) use ( $wpdb, $seen, $kept ) {
+			$r   = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT COUNT(*) n, AVG(CAST(m.meta_value AS UNSIGNED)) stars FROM {$wpdb->comments} c LEFT JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND c.comment_date >= %s AND c.comment_date < %s",
+					self::sql_time( $from ),
+					self::sql_time( $to )
+				),
+				ARRAY_A
+			);
+			$out = array(
+				'reviews' => (int) $r['n'],
+				'stars'   => (float) $r['stars'],
+			);
+			if ( $seen && $from->getTimestamp() >= $kept ) {
+				$a               = $from->getTimestamp();
+				$b               = $to->getTimestamp();
+				$out['mentions'] = count( array_filter( $seen, static fn( $t ) => (int) $t >= $a && (int) $t < $b ) );
 			}
+			return $out;
+		};
+		$build = static function ( $c ) {
+			$rows = array( self::row( 'reviews', 'Product reviews', $c['reviews'] ) );
+			if ( $c['reviews'][0] > 0 ) {
+				$rows[] = self::row( 'stars', 'Average stars', array( $c['stars'][0], $c['reviews'][1] ? $c['stars'][1] : null, $c['reviews'][2] ? $c['stars'][2] : null ), 'stars' );
+			}
+			if ( isset( $c['mentions'] ) ) {
+				$rows[] = self::row( 'mentions', 'Public mentions', $c['mentions'] );
+			}
+			return $rows;
+		};
+		$m = self::month_ranges( $start, $end );
+		return array(
+			'rows'  => $build( self::compare( self::week_ranges( $start, $end ), $fn ) ),
+			'month' => self::month_data( $m, $build( self::compare( $m['ranges'], $fn ) ) ),
 		);
-		$rows = array( self::row( 'reviews', 'Product reviews', $c['reviews'] ) );
-		if ( $c['reviews'][0] > 0 ) {
-			$rows[] = self::row( 'stars', 'Average stars', array( $c['stars'][0], $c['reviews'][1] ? $c['stars'][1] : null, $c['reviews'][2] ? $c['stars'][2] : null ), 'stars' );
-		}
-		if ( isset( $c['mentions'] ) ) {
-			$rows[] = self::row( 'mentions', 'Public mentions', $c['mentions'] );
-		}
-		return array( 'rows' => $rows );
 	}
 
 	/* ------------------------------------------------------------------
@@ -670,8 +741,17 @@ class Report {
 	}
 
 	private static function subject_change( $r ) {
-		$c = self::change( $r['now'], $r['week'], $r['fmt'], $r['lower'] );
+		$c = self::change( $r['now'], $r['prev'], $r['fmt'], $r['lower'] );
 		return 'n/a' === $c['text'] || 'Same' === $c['text'] ? '' : ' ' . str_replace( ' ', '', $c['text'] );
+	}
+
+	/** The intro line for the month tables (month_data). */
+	public static function month_sentence( $m ) {
+		$year = gmdate( 'Y', strtotime( $m['year'][0] ) );
+		if ( $m['full'] ) {
+			return sprintf( 'The month tables compare all of %s with all of %s and %s %s.', $m['name'], gmdate( 'F', strtotime( $m['prev'][0] ) ), $m['name'], $year );
+		}
+		return sprintf( 'The month tables compare %s with the same days of %s (%s) and of %s %s.', self::range_label( $m['now'][0], $m['now'][1] ), gmdate( 'F', strtotime( $m['prev'][0] ) ), self::range_label( $m['prev'][0], $m['prev'][1] ), $m['name'], $year );
 	}
 
 	/** "Nov 23 – 29" or "Nov 30 – Dec 6". */
