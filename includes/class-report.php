@@ -2,8 +2,8 @@
 /**
  * Weekly Business Report: one email to Bryant every week with the last full week
  * (Monday to Sunday) of store, YouTube, email, and site numbers. Each number shows
- * the change from the week before and from the same week last year. A month table in
- * each section shows the month so far against the same days of the month before and
+ * the change from the week before and from the same week last year. A month line under
+ * each number shows the month so far against the same days of the month before and
  * of the same month last year (the week that ends a month shows that full month).
  *
  * Sources:
@@ -399,7 +399,7 @@ class Report {
 		);
 		$rows = $build( self::compare( self::week_ranges( $from, $to->modify( '+1 day' ) ), $fetch ) );
 
-		// The month of the YouTube window, up to the last finished day. If it fails, only the month table is missing.
+		// The month of the YouTube window, up to the last finished day. If it fails, only the month lines are missing.
 		try {
 			$m     = self::month_ranges( $from, $to->modify( '+1 day' ) );
 			$month = self::month_data( $m, $build( self::compare( $m['ranges'], $fetch ) ) );
@@ -745,13 +745,13 @@ class Report {
 		return 'n/a' === $c['text'] || 'Same' === $c['text'] ? '' : ' ' . str_replace( ' ', '', $c['text'] );
 	}
 
-	/** The intro line for the month tables (month_data). */
+	/** The intro line for the month lines (month_data). */
 	public static function month_sentence( $m ) {
 		$year = gmdate( 'Y', strtotime( $m['year'][0] ) );
 		if ( $m['full'] ) {
-			return sprintf( 'The month tables compare all of %s with all of %s and %s %s.', $m['name'], gmdate( 'F', strtotime( $m['prev'][0] ) ), $m['name'], $year );
+			return sprintf( 'Each month line compares all of %s with all of %s and %s %s.', $m['name'], gmdate( 'F', strtotime( $m['prev'][0] ) ), $m['name'], $year );
 		}
-		return sprintf( 'The month tables compare %s with the same days of %s (%s) and of %s %s.', self::range_label( $m['now'][0], $m['now'][1] ), gmdate( 'F', strtotime( $m['prev'][0] ) ), self::range_label( $m['prev'][0], $m['prev'][1] ), $m['name'], $year );
+		return sprintf( 'Each month line compares %s so far (%s) with the same days of %s (%s) and of %s %s.', $m['name'], self::range_label( $m['now'][0], $m['now'][1] ), gmdate( 'F', strtotime( $m['prev'][0] ) ), self::range_label( $m['prev'][0], $m['prev'][1] ), $m['name'], $year );
 	}
 
 	/** "Nov 23 – 29" or "Nov 30 – Dec 6". */

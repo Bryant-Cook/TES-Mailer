@@ -1411,7 +1411,7 @@ class Admin {
 				'mentions_skip_domains'    => array( 'Skip these sites in Google Alerts results', 'text', 'Comma-separated. youtube.com pages name the channel in their sidebar, and YouTube is searched directly.' ),
 			),
 			'Weekly Business Report' => array(
-				'report_enabled'   => array( 'Send the Weekly Business Report', 'checkbox', 'One email with last week\'s store, YouTube, email, and review numbers. Each number shows the change from the week before and from the same week last year. A month table shows the month so far against the same days of last month and of last year.' ),
+				'report_enabled'   => array( 'Send the Weekly Business Report', 'checkbox', 'One email with last week\'s store, YouTube, email, and review numbers. Each number shows the change from the week before and from the same week last year. A month line under each number shows the month so far against the same days of last month and of last year.' ),
 				'report_to'        => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
 				'report_day'       => array( 'Send on day of the week', 'number', '0 = Sunday ... 6 = Saturday. Default: 1 (Monday). The report always covers the last full Monday-to-Sunday week.' ),
 				'report_send_time' => array( 'Send time (24h, site time)', 'text', 'Default: 08:00.' ),
