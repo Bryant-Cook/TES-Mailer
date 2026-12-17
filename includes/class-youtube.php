@@ -264,8 +264,11 @@ class YouTube {
 	public static function parse_description( $desc ) {
 		$deck   = '';
 		$format = '';
-		if ( preg_match( '/plays\s+\*([^*]+)\*/i', $desc, $m ) ) {
+		// "Bryant Cook plays *Deck*", "goes 🏆UNDEFEATED🏆 with *Deck*", "shows off his *Deck*", "reacts to the *... Announcement*".
+		if ( preg_match( '/plays\s+\*([^*]+)\*/i', $desc, $m ) || preg_match( '/Bryant Cook\b[^\n*]*\*([^*\n]+)\*/iu', $desc, $m ) ) {
 			$deck = trim( $m[1], " .,!" );
+			$deck = preg_replace( '/\s*Banned\s*(&|and)\s*Restricted(\s+Announcement)?$/i', ' B&R', $deck );
+			$deck = trim( $deck );
 		}
 		if ( preg_match( '/in an?\s+([A-Za-z]+)\s+League/i', $desc, $m ) ) {
 			$format = ucfirst( strtolower( $m[1] ) );
@@ -288,6 +291,18 @@ class YouTube {
 			'format' => $format,
 			'blurb'  => self::trim_sentences( self::strip_marks( $blurb ), 320 ),
 		);
+	}
+
+	/**
+	 * Short name for a video with no deck in its description, for subject lines.
+	 * "NO LEGACY CHANGES! Broodscale & Malevolent Rumble Banned — B&R Live Reaction" → "Broodscale & Malevolent Rumble Banned".
+	 */
+	public static function short_title( $title ) {
+		$t = trim( preg_replace( '/[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}]/u', '', (string) $title ) );
+		$t = preg_replace( '/^[^a-z]*?[?!]+\s+(?=\S)/u', '', $t ); // All-caps hook ("IT PAID OFF!").
+		$t = preg_replace( '/\s+[—–|]\s+.*$/u', '', $t );         // " — MTG Vintage", " | ...".
+		$t = trim( $t );
+		return '' !== $t ? $t : trim( (string) $title );
 	}
 
 	public static function strip_marks( $text ) {

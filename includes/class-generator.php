@@ -636,7 +636,7 @@ class Generator {
 
 	/** Fill {DECKS}, {FIRST_DECK}, and {VIDEO_COUNT} from the week's videos. */
 	private static function weekly_fill( $text, $videos ) {
-		$decks = array_values( array_unique( array_map( static fn( $v ) => $v['deck'] ? $v['deck'] : $v['title'], $videos ) ) );
+		$decks = array_values( array_unique( array_map( static fn( $v ) => $v['deck'] ? $v['deck'] : YouTube::short_title( $v['title'] ), $videos ) ) );
 		$n     = count( $decks );
 		if ( $n < 2 ) {
 			$list = $decks[0] ?? 'new decks';
