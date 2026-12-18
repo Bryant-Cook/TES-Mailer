@@ -1408,7 +1408,7 @@ class Admin {
 				'mentions_youtube_skip'    => array( 'Muted YouTube channels', 'textarea', 'Channel names or channel IDs (UC...), one per line. Your own channel stays here.' ),
 				'mentions_feeds'           => array( 'Google Alerts RSS feeds (one per line)', 'textarea', 'At google.com/alerts, set "Deliver to" to "RSS feed", then copy the RSS icon link. These cover websites, Reddit, and the X and Facebook posts that Google finds.' ),
 				'mentions_goldfish_pages'  => array( 'MTGGoldfish deck pages (one per line)', 'textarea', 'Every event on the page\'s "Similar Decks" list shows once, with each place and player. Google Alerts misses some of these pages.' ),
-				'mentions_skip_domains'    => array( 'Skip these sites in Google Alerts results', 'text', 'Comma-separated. youtube.com pages name the channel in their sidebar, and YouTube is searched directly.' ),
+				'mentions_skip_domains'    => array( 'Skip these sites in Google Alerts results', 'text', 'Comma-separated. A site (youtube.com) or a site and path (reddit.com/r/theepicstorm skips only that subreddit). youtube.com pages name the channel in their sidebar, and YouTube is searched directly.' ),
 			),
 			'Weekly Business Report' => array(
 				'report_enabled'   => array( 'Send the Weekly Business Report', 'checkbox', 'One email with last week\'s store, YouTube, email, and review numbers. Each number shows the change from the week before and from the same week last year. A month line under each number shows the month so far against the same days of last month and of last year.' ),

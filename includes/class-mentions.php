@@ -517,11 +517,8 @@ class Mentions {
 				parse_str( (string) wp_parse_url( $link, PHP_URL_QUERY ), $q );
 				$real = ! empty( $q['url'] ) ? $q['url'] : $link;
 				$host = preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( $real, PHP_URL_HOST ) ) );
-				foreach ( $skip as $d ) {
-					// youtube.com pages name the channel in their sidebar, and the YouTube source covers videos.
-					if ( $host === $d || str_ends_with( $host, '.' . $d ) ) {
-						continue 2;
-					}
+				if ( self::skipped_url( $host, (string) wp_parse_url( $real, PHP_URL_PATH ), $skip ) ) {
+					continue;
 				}
 				$title   = html_entity_decode( wp_strip_all_tags( (string) $e->title ), ENT_QUOTES, 'UTF-8' );
 				$content = html_entity_decode( wp_strip_all_tags( (string) $e->content ), ENT_QUOTES, 'UTF-8' );
@@ -535,6 +532,28 @@ class Mentions {
 			}
 		}
 		return $found;
+	}
+
+	/**
+	 * True when a page is on a skipped site. An entry is a domain (youtube.com: youtube.com pages
+	 * name the channel in their sidebar, and the YouTube source covers videos) or a domain and path
+	 * (reddit.com/r/theepicstorm: the channel's own subreddit, but other subreddits still count).
+	 * Subdomains match (old.reddit.com), and paths match whole segments in any case (/r/TheEPICStorm/...).
+	 */
+	public static function skipped_url( $host, $path, $skip ) {
+		$path = strtolower( rtrim( $path, '/' ) );
+		foreach ( $skip as $entry ) {
+			$parts = explode( '/', preg_replace( '#^https?://(www\.)?#', '', strtolower( trim( $entry ) ) ), 2 );
+			$d     = $parts[0];
+			$p     = isset( $parts[1] ) ? '/' . trim( $parts[1], '/' ) : '';
+			if ( '' === $d || ( $host !== $d && ! str_ends_with( $host, '.' . $d ) ) ) {
+				continue;
+			}
+			if ( '' === $p || '/' === $p || $path === $p || str_starts_with( $path, $p . '/' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Queries and feed URLs: one per line (they can hold commas). */

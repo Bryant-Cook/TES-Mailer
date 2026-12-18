@@ -187,7 +187,7 @@ class Settings {
 			'mentions_youtube_skip'    => "UCajJn-d7ngRJwVh1YBmHzzw\nPopUpPauperMTG",
 			'mentions_feeds'           => "https://www.google.com/alerts/feeds/14894327345120598336/5000161258576420723\nhttps://www.google.com/alerts/feeds/14894327345120598336/8696134953447863891\nhttps://www.google.com/alerts/feeds/14894327345120598336/12310247214438130048\nhttps://www.google.com/alerts/feeds/14894327345120598336/16917081702939721202",
 			'mentions_goldfish_pages'  => 'https://www.mtggoldfish.com/archetype/legacy-the-epic-storm',
-			'mentions_skip_domains'    => 'youtube.com, theepicstorm.com',
+			'mentions_skip_domains'    => 'youtube.com, theepicstorm.com, reddit.com/r/theepicstorm',
 			// Weekly Business Report: one weekly email to Bryant with last week's numbers (Report class).
 			'report_enabled'           => 1,
 			'report_to'                => '',      // Blank = the test address.
