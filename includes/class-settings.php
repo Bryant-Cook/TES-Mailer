@@ -193,7 +193,7 @@ class Settings {
 			'report_to'                => '',      // Blank = the test address.
 			'report_day'               => 1,       // 0 = Sunday ... 6 = Saturday.
 			'report_send_time'         => '08:00', // Site time (24h).
-			'report_yt_config'         => '/home/theepicstorm/TES-YouTube-Plugin/config', // The YouTube dashboard's config folder (its sign-in).
+			'report_yt_config'         => '/home/theepicstorm/TES-YouTube-Manager/config', // The YouTube dashboard's config folder (its sign-in).
 
 			// Mac push notifications queue file (read by poll_yt_notifications.sh).
 			'notify_file'            => trailingslashit( dirname( ABSPATH ) ) . 'tes-mailer/notifications_queue.txt',
