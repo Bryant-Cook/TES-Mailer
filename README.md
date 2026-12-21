@@ -1,5 +1,7 @@
 # TES Mailer
 
+[![Checks](https://github.com/Bryant-Cook/TES-Mailer/actions/workflows/checks.yml/badge.svg)](https://github.com/Bryant-Cook/TES-Mailer/actions/workflows/checks.yml)
+
 TES Mailer is a WordPress plugin for theepicstorm.com. It replaces Mailchimp. It stores subscribers, builds the monthly newsletter from YouTube, and sends every store email in one design. It sends from the web server itself, so no paid email service is involved.
 
 ## What it does
