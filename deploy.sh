@@ -3,7 +3,8 @@
 # Usage: ./deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-DEST=~/theepicstorm.com/wp-content/plugins/tes-mailer
+# Relative to the server account's home folder, where ssh starts.
+DEST=theepicstorm.com/wp-content/plugins/tes-mailer
 # Lint first, on the server's PHP 8.3, and stop before upload if any file fails.
 # A parse error in a live plugin file takes the whole site down.
 FAILED=0
