@@ -55,7 +55,7 @@ class Mentions {
 		++$run['tries'];
 		update_option( self::RUN_OPTION, $run, false );
 		try {
-			$res = self::run();
+			$res = self::run( array( 'defer_errors' => $run['tries'] < self::MAX_TRIES ) );
 		} catch ( \Throwable $e ) {
 			$res = new \WP_Error( 'mentions', $e->getMessage() );
 		}
@@ -84,7 +84,8 @@ class Mentions {
 	 * Collect, email what is new, and mark it as sent.
 	 *
 	 * @param array $o days (float), all (bool: include mentions already sent),
-	 *                 dry_run (bool: no email, no state), test (bool: "[TEST]" subject, no state).
+	 *                 dry_run (bool: no email, no state), test (bool: "[TEST]" subject, no state),
+	 *                 defer_errors (bool: return WP_Error on source failure so maybe_run() retries).
 	 * @return array|\WP_Error Summary, or an error when the email did not send.
 	 */
 	public static function run( $o = array() ) {
@@ -102,6 +103,9 @@ class Mentions {
 		);
 		if ( ! empty( $o['dry_run'] ) || ( ! $new && ! $found['errors'] ) ) {
 			return $sum;
+		}
+		if ( ! empty( $o['defer_errors'] ) && $found['errors'] ) {
+			return new \WP_Error( 'mentions_source', implode( '; ', $found['errors'] ) );
 		}
 		if ( Settings::get( 'sending_paused' ) && empty( $o['test'] ) ) {
 			return new \WP_Error( 'mentions_paused', 'Sending is paused (TES Mailer > Settings), so the mention email waits.' );
@@ -325,8 +329,32 @@ class Mentions {
 		return array_values( array_unique( array_merge( array( $m['key'] ), $m['alt'] ?? array() ) ) );
 	}
 
+	/**
+	 * GET with short retries for transient network errors, rate limits (429), and 5xx blips.
+	 */
+	private static function http_get( $url, $headers = array(), $tries = 3 ) {
+		$args = array(
+			'timeout' => 25,
+			'headers' => array_merge( array( 'User-Agent' => 'TES-Mailer/' . TES_MAILER_VERSION ), $headers ),
+		);
+		$res = null;
+		for ( $attempt = 1; $attempt <= $tries; $attempt++ ) {
+			$res = wp_remote_get( $url, $args );
+			if ( ! is_wp_error( $res ) ) {
+				$code = wp_remote_retrieve_response_code( $res );
+				if ( 429 !== $code && ( $code < 500 || $code >= 600 ) ) {
+					return $res;
+				}
+			}
+			if ( $attempt < $tries ) {
+				sleep( $attempt );
+			}
+		}
+		return $res;
+	}
+
 	private static function get_json( $url ) {
-		$res = wp_remote_get( $url, array( 'timeout' => 25, 'headers' => array( 'User-Agent' => 'TES-Mailer/' . TES_MAILER_VERSION, 'Accept' => 'application/json' ) ) );
+		$res = self::http_get( $url, array( 'Accept' => 'application/json' ) );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
@@ -449,7 +477,7 @@ class Mentions {
 	public static function from_goldfish( $since ) {
 		$found = array();
 		foreach ( self::lines_nl( 'mentions_goldfish_pages' ) as $page ) {
-			$res = wp_remote_get( $page, array( 'timeout' => 25, 'headers' => array( 'User-Agent' => 'TES-Mailer/' . TES_MAILER_VERSION ) ) );
+			$res = self::http_get( $page );
 			if ( is_wp_error( $res ) ) {
 				return $res;
 			}
@@ -493,7 +521,7 @@ class Mentions {
 		$skip  = array_map( 'strtolower', self::lines( 'mentions_skip_domains' ) );
 		$found = array();
 		foreach ( self::lines_nl( 'mentions_feeds' ) as $feed ) {
-			$res = wp_remote_get( $feed, array( 'timeout' => 25, 'headers' => array( 'User-Agent' => 'TES-Mailer/' . TES_MAILER_VERSION ) ) );
+			$res = self::http_get( $feed );
 			if ( is_wp_error( $res ) ) {
 				return $res;
 			}
