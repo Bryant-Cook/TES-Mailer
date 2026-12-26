@@ -43,7 +43,7 @@ class Mailer {
 	 * @param string $subject Subject line.
 	 * @param string $html    HTML body.
 	 * @param array  $args    unsubscribe_url, one_click_url, bulk (bool), text,
-	 *                        from_name (overrides the setting), list_id (List-Id header, for Gmail "list:" filters).
+	 *                        from_name and from_email (override the settings; the address must be on our domain, or DKIM and DMARC fail), list_id (List-Id header, for Gmail "list:" filters).
 	 * @return PHPMailer_Ext
 	 */
 	public static function build( $to, $subject, $html, $args = array() ) {
@@ -74,12 +74,12 @@ class Mailer {
 		$m->CharSet  = 'UTF-8';
 		$m->Encoding = 'quoted-printable';
 		$m->XMailer  = ' ';
-		$m->setFrom( $s['from_email'], ! empty( $args['from_name'] ) ? $args['from_name'] : $s['from_name'], false );
+		$m->setFrom( ! empty( $args['from_email'] ) ? $args['from_email'] : $s['from_email'], ! empty( $args['from_name'] ) ? $args['from_name'] : $s['from_name'], false );
 		$m->Sender = $s['bounce_email'] ? $s['bounce_email'] : $s['from_email'];
 		// Amazon SES (Mail Manager relay) replaces the envelope sender and always returns bounces
 		// to the From address (info@, which forwards to Gmail). A Return-Path header does not change
 		// that (tested 2026-11-16). A Gmail filter forwards those bounces to bounce_email instead.
-		if ( $s['reply_to'] ) {
+		if ( $s['reply_to'] && empty( $args['from_email'] ) ) {
 			$m->addReplyTo( $s['reply_to'] );
 		}
 		$m->addAddress( $to );
