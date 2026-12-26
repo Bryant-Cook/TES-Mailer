@@ -9,6 +9,9 @@ defined( 'ABSPATH' ) || exit;
 
 class Products {
 
+	/** Formats that a sideboard guide can be for. */
+	const FORMATS = array( 'Legacy', 'Vintage', 'Modern', 'Pauper', 'Pioneer', 'Standard', 'Historic', 'Commander' );
+
 	private static $guides = null;
 
 	/** All published sideboard guides with a matching key. */
@@ -32,13 +35,38 @@ class Products {
 			$paren = preg_match( '/\(([^)]+)\)/', $deck, $m ) ? strtolower( $m[1] ) : '';
 			$core  = strtolower( trim( preg_replace( '/\([^)]*\)|\s+[—–-]\s+.*$/u', '', $deck ) ) );
 			self::$guides[] = array(
-				'id'    => $p->get_id(),
-				'core'  => preg_replace( '/\s+/', ' ', $core ),
-				'paren' => $paren,
-				'sales' => (int) $p->get_total_sales(),
+				'id'     => $p->get_id(),
+				'core'   => preg_replace( '/\s+/', ' ', $core ),
+				'paren'  => $paren,
+				'format' => self::guide_format( $p ),
+				'sales'  => (int) $p->get_total_sales(),
 			);
 		}
 		return self::$guides;
+	}
+
+	/**
+	 * Format of a guide product: the name first ("Doomsday — Vintage"), then the
+	 * product tags ("Cycle Storm" is tagged Pauper). '' if neither names one format.
+	 */
+	private static function guide_format( $p ) {
+		if ( preg_match( '/\s[—–-]\s+([A-Za-z]+)\s*$/u', self::short_name( $p->get_name() ), $m ) && in_array( ucfirst( strtolower( $m[1] ) ), self::FORMATS, true ) ) {
+			return ucfirst( strtolower( $m[1] ) );
+		}
+		$tags = wp_get_post_terms( $p->get_id(), 'product_tag', array( 'fields' => 'names' ) );
+		$tags = is_wp_error( $tags ) ? array() : array_values( array_intersect( self::FORMATS, $tags ) );
+		return 1 === count( $tags ) ? $tags[0] : '';
+	}
+
+	/** The one format that a text names, or '' if it names none or more than one. */
+	public static function format_in( $text ) {
+		$found = array();
+		foreach ( self::FORMATS as $f ) {
+			if ( preg_match( '/\b(mtg)?' . $f . '\b/i', $text ) || ( 'Commander' === $f && preg_match( '/\bc?edh\b/i', $text ) ) ) {
+				$found[] = $f;
+			}
+		}
+		return 1 === count( $found ) ? $found[0] : '';
 	}
 
 	/** "Cycle Storm | Sideboard Guide" -> "Cycle Storm". */
@@ -51,14 +79,26 @@ class Products {
 		return trim( preg_replace( '/\s+[—–-]\s+\S.*$/u', '', self::short_name( $name ) ) );
 	}
 
-	/** Best sideboard guide for a deck name or video title, or 0. */
-	public static function match_guide( $text ) {
+	/**
+	 * Best sideboard guide for a deck name or video title, or 0.
+	 *
+	 * The guide must be for the same format as the video. On 2026-11-21, an email
+	 * offered the Vintage Doomsday guide under a Legacy Doomsday video. If the
+	 * format of the video or the guide is unknown, there is no match: no button is
+	 * better than a button that sells the wrong guide.
+	 */
+	public static function match_guide( $text, $format = '' ) {
+		$format = $format ? ucfirst( strtolower( $format ) ) : self::format_in( $text );
+		$format = in_array( $format, array( 'Cedh', 'Edh' ), true ) ? 'Commander' : $format;
+		if ( ! $format ) {
+			return 0;
+		}
 		$hay  = ' ' . strtolower( preg_replace( '/[^a-z0-9 ]+/i', ' ', $text ) ) . ' ';
 		$hay  = preg_replace( '/\s+/', ' ', $hay );
 		$best = 0;
 		$top  = 0;
 		foreach ( self::guides() as $g ) {
-			if ( ! $g['core'] || false === strpos( $hay, ' ' . $g['core'] . ' ' ) ) {
+			if ( $g['format'] !== $format || ! $g['core'] || false === strpos( $hay, ' ' . $g['core'] . ' ' ) ) {
 				continue;
 			}
 			$score = strlen( $g['core'] ) * 1000 + $g['sales'];

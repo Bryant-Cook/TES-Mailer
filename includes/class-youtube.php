@@ -153,7 +153,7 @@ class YouTube {
 				'deck'      => $desc['deck'],
 				'format'    => $desc['format'],
 				'blurb'     => $desc['blurb'],
-				'guide_id'  => Products::match_guide( $desc['deck'] . ' ' . $title ),
+				'guide_id'  => Products::match_guide( $desc['deck'] . ' ' . $title, $desc['format'] ),
 				'published' => (string) $entry->published,
 			);
 		}
@@ -246,7 +246,7 @@ class YouTube {
 			'deck'     => $desc['deck'],
 			'format'   => $desc['format'],
 			'blurb'    => $desc['blurb'],
-			'guide_id' => Products::match_guide( $desc['deck'] . ' ' . ( $sn['title'] ?? '' ) ),
+			'guide_id' => Products::match_guide( $desc['deck'] . ' ' . ( $sn['title'] ?? '' ), $desc['format'] ),
 			'published'=> $sn['publishedAt'] ?? '',
 		);
 	}
