@@ -56,7 +56,7 @@ class Share_Watch {
 
 	public static function mail_args() {
 		return array(
-			'from_name'  => "Bryant's Terminal Notifications", // Generic on purpose: not the shop's sender.
+			'from_name'  => 'Mac Alerts', // Generic on purpose: not the shop's sender.
 			'from_email' => 'notifications@theepicstorm.com',
 			'list_id'    => 'Podcast Share Alert <share-alert.theepicstorm.com>',
 		);
