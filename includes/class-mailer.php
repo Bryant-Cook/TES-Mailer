@@ -43,7 +43,7 @@ class Mailer {
 	 * @param string $subject Subject line.
 	 * @param string $html    HTML body.
 	 * @param array  $args    unsubscribe_url, one_click_url, bulk (bool), text,
-	 *                        from_name and from_email (override the settings; the address must be on our domain, or DKIM and DMARC fail), list_id (List-Id header, for Gmail "list:" filters).
+	 *                        from_name and from_email (override the settings; the address must be on a domain verified in Amazon SES), list_id (List-Id header, for Gmail "list:" filters).
 	 * @return PHPMailer_Ext
 	 */
 	public static function build( $to, $subject, $html, $args = array() ) {
@@ -105,7 +105,10 @@ class Mailer {
 			$m->addCustomHeader( 'List-Id', $args['list_id'] );
 		}
 
-		Dkim::sign( $m );
+		// Our DKIM key covers only our own domain. Amazon SES signs the others (bryantcook.com) itself.
+		if ( str_ends_with( strtolower( $m->From ), '@' . Dkim::domain() ) ) {
+			Dkim::sign( $m );
+		}
 		return $m;
 	}
 
