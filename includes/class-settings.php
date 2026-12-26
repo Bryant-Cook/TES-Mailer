@@ -195,6 +195,11 @@ class Settings {
 			'report_send_time'         => '08:00', // Site time (24h).
 			'report_yt_config'         => '/home/theepicstorm/TES-YouTube-Manager/config', // The YouTube dashboard's config folder (its sign-in).
 
+			// Podcast Share Alert: an email to Bryant when the scheduled podcast share did not run (Share_Watch class).
+			'share_watch_enabled'      => 1,
+			'share_watch_to'           => '',      // Blank = the test address.
+			'share_watch_grace'        => 20,      // Minutes after the scheduled time.
+
 			// Mac push notifications queue file (read by poll_yt_notifications.sh).
 			'notify_file'            => trailingslashit( dirname( ABSPATH ) ) . 'tes-mailer/notifications_queue.txt',
 		);

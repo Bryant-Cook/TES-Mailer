@@ -891,6 +891,15 @@ class Admin {
 				'section'    => 'recurring',
 				'fields'     => $groups['Weekly Business Report'],
 			),
+			'share_watch'     => array(
+				'title'      => 'Podcast Share Alert',
+				'subject'    => '{episode} was not shared',
+				'when'       => 'When a scheduled Eternal Glory Podcast share has not started ' . (int) Settings::get( 'share_watch_grace' ) . ' minutes after its time, or the Mac goes quiet during it. Emails ' . Share_Watch::recipient() . ' once.',
+				'enable_key' => 'share_watch_enabled',
+				'stats_kind' => '',
+				'note'       => 'Only you get it. Preview and test use a sample episode.',
+				'fields'     => $groups['Podcast Share Alert'],
+			),
 			'prefs_link'      => array(
 				'title'      => 'Email Preferences Link',
 				'subject'    => 'Your email preferences link for The EPIC Storm',
@@ -1009,6 +1018,8 @@ class Admin {
 				return Mentions::email( $found['items'], $found['errors'] );
 			case 'report':
 				return Report::email( Report::sample() );
+			case 'share_watch':
+				return Share_Watch::email( Share_Watch::sample(), 'missed', time() - 9 * HOUR_IN_SECONDS );
 			case 'prefs_link':
 				return array(
 					'subject' => 'Your email preferences link for The EPIC Storm',
@@ -1169,7 +1180,7 @@ class Admin {
 				'[TEST] ' . $sample['subject'],
 				Tracking::wrap( $sample['html'], 'test', 0, 0, 'test-' . $key ),
 				// Mention Alerts and report tests carry the same sender name and List-Id as the real email, so Gmail filters match them.
-				'mentions' === $key ? Mentions::mail_args() : ( 'report' === $key ? Report::mail_args() : array( 'one_click_url' => Subscribers::one_click_url( $sub ) ) )
+				'mentions' === $key ? Mentions::mail_args() : ( 'report' === $key ? Report::mail_args() : ( 'share_watch' === $key ? Share_Watch::mail_args() : array( 'one_click_url' => Subscribers::one_click_url( $sub ) ) ) )
 			);
 			$msg = is_wp_error( $res ) ? 'Test failed: ' . $res->get_error_message() : 'Saved. Test sent to ' . $to . '.';
 			wp_safe_redirect( add_query_arg( array( 'tes_msg' => rawurlencode( $msg ), 'tes_err' => is_wp_error( $res ) ? 1 : 0 ), $edit ) );
@@ -1416,6 +1427,11 @@ class Admin {
 				'report_day'       => array( 'Send on day of the week', 'number', '0 = Sunday ... 6 = Saturday. Default: 1 (Monday). The report always covers the last full Monday-to-Sunday week.' ),
 				'report_send_time' => array( 'Send time (24h, site time)', 'text', 'Default: 08:00.' ),
 				'report_yt_config' => array( 'YouTube dashboard config folder', 'text', 'The report reads the YouTube sign-in of yt.theepicstorm.com from this folder (db.php and oauth.php). It never changes them.' ),
+			),
+			'Podcast Share Alert' => array(
+				'share_watch_enabled' => array( 'Email me when a scheduled podcast share did not run', 'checkbox', 'The website sends this, so it works when the Mac is off.' ),
+				'share_watch_to'      => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
+				'share_watch_grace'   => array( 'Wait this many minutes after the scheduled time', 'number', 'Default: 20. The minimum is 5.' ),
 			),
 			'Weekly video recap' => array(
 				'weekly_enabled'    => array( 'Build the weekly video recap', 'checkbox', 'Opt-in only: it goes to subscribers who checked "Weekly video recap" on the preferences page.' ),
