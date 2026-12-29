@@ -145,7 +145,10 @@ class Queue {
 			$n = 0; // Quiet customers only, never the whole subscriber list.
 			foreach ( Subscribers::quiet_customers() as $sid ) {
 				$sub = Subscribers::get( $sid );
-				$n  += $sub && self::enqueue( 'campaign', $sub->email, array( 'ref_id' => (int) $c->id, 'subscriber_id' => $sid ) ) ? 1 : 0;
+				if ( $sub && self::enqueue( 'campaign', $sub->email, array( 'ref_id' => (int) $c->id, 'subscriber_id' => $sid ) ) ) {
+					Subscribers::update( $sid, array( 'winback_at' => DB::now() ) );
+					++$n;
+				}
 			}
 			return $n;
 		}

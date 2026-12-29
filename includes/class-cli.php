@@ -320,6 +320,9 @@ class CLI {
 		} elseif ( 'review_reward' === $what ) {
 			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub );
 			$html    = Templates::personalize( Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub );
+		} elseif ( 'winback' === $what ) {
+			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'winback_subject' ), $sub );
+			$html    = Templates::personalize( Templates::winback_auto(), $sub );
 		} elseif ( 'post_purchase' === $what ) {
 			// Sample products and practice links, so a test can never post a review for a real customer.
 			$subject = '[TEST] ' . Templates::personalize_text( Reviews::request_subject( Settings::get( 'post_purchase_subject' ) ), $sub );

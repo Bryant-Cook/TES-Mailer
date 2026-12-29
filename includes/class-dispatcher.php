@@ -37,6 +37,8 @@ class Dispatcher {
 				return self::review_bonus( $row );
 			case 'guide_update':
 				return self::guide_update( $row, $payload );
+			case 'winback':
+				return self::winback( $row );
 			case 'prefs_link':
 				return self::prefs_link( $row );
 		}
@@ -81,6 +83,27 @@ class Dispatcher {
 				'bulk'          => true,
 			)
 		);
+	}
+
+	/** The 180-day rule asks before it stops campaigns. The wait starts when this email is sent. */
+	private static function winback( $row ) {
+		$sub = Subscribers::get( $row->subscriber_id );
+		if ( ! $sub || 'subscribed' !== $sub->status || $sub->inactive_at ) {
+			return self::skip( 'not subscribed' );
+		}
+		$res = Mailer::send(
+			$sub->email,
+			Templates::personalize_text( Settings::get( 'winback_subject' ), $sub ),
+			Tracking::wrap( Templates::personalize( Templates::winback_auto(), $sub ), 'winback', 0, $sub->id, 'winback' ),
+			array(
+				'one_click_url' => Subscribers::one_click_url( $sub ),
+				'bulk'          => true,
+			)
+		);
+		if ( ! is_wp_error( $res ) ) {
+			Subscribers::update( $sub->id, array( 'winback_due' => gmdate( 'Y-m-d H:i:s', time() + (int) Settings::get( 'winback_wait_days' ) * DAY_IN_SECONDS ) ) );
+		}
+		return $res;
 	}
 
 	/** Private preferences link, asked for on the public preferences page. Not tracked: it is a sign-in style email. */

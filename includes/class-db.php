@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class DB {
 
-	const VERSION = '1.6.0';
+	const VERSION = '1.6.1';
 
 	public static function table( $name ) {
 		global $wpdb;
@@ -38,6 +38,7 @@ class DB {
 		// optins = comma-separated opt-in topics the person turned on (topics with 'optin' => true start off).
 		// last_active_at = last open, click, signup, or preferences save.
 		// inactive_at = set by the sunset rule (no activity in "sunset_days"). Campaigns skip these rows.
+		// winback_at = when the "Still Want These?" email was last queued. winback_due = when to check for a click.
 		dbDelta(
 			"CREATE TABLE {$subs} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -60,6 +61,8 @@ class DB {
 			last_sent_at datetime DEFAULT NULL,
 			last_active_at datetime DEFAULT NULL,
 			inactive_at datetime DEFAULT NULL,
+			winback_at datetime DEFAULT NULL,
+			winback_due datetime DEFAULT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY email (email),
 			UNIQUE KEY token (token),

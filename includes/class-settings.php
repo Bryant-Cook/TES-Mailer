@@ -30,6 +30,9 @@ class Settings {
 			// Sunset rule: subscribers with no open, click, signup, or preferences save in this many days
 			// stop getting campaigns. 0 = off. Order emails and automations still send.
 			'sunset_days'            => 180,
+			'winback_enabled'        => 1, // Ask "Still Want These?" before the 180-day rule stops campaigns.
+			'winback_wait_days'      => 14,
+			'winback_subject'        => 'Still want our emails, {first_name}?',
 			// Campaigns go only to people who opened, clicked, signed up, or saved preferences in this many
 			// days. 0 = off. Added after Amazon SES put the account under review for spam complaints (2026-12-29).
 			'engaged_days'           => 90,

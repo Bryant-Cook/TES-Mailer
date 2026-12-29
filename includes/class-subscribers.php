@@ -405,6 +405,33 @@ class Subscribers {
 		}
 	}
 
+	/** Most "Still Want These?" emails that the 180-day rule sends in one morning. */
+	const WINBACK_PER_DAY = 50;
+
+	/**
+	 * People whose wait after the "Still Want These?" email is over. No click and no preferences save since then:
+	 * they become inactive. An open alone does not count. Each person is checked once per email.
+	 *
+	 * @return int Rows marked inactive.
+	 */
+	public static function winback_close_due() {
+		global $wpdb;
+		$t   = DB::table( 'subscribers' );
+		$e   = DB::table( 'events' );
+		$now = DB::now();
+		$n   = (int) $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$t} s SET s.inactive_at = %s WHERE s.status = 'subscribed' AND s.inactive_at IS NULL AND s.winback_due <= %s
+				AND NOT EXISTS (SELECT 1 FROM {$e} k WHERE k.subscriber_id = s.id AND k.type = 'click' AND k.created_at >= s.winback_at)
+				AND (s.last_active_at IS NULL OR s.last_active_at < s.winback_at OR EXISTS (SELECT 1 FROM {$e} o WHERE o.subscriber_id = s.id AND o.type = 'open' AND o.created_at = s.last_active_at))", // phpcs:ignore WordPress.DB.PreparedSQL
+				$now,
+				$now
+			)
+		);
+		$wpdb->query( $wpdb->prepare( "UPDATE {$t} SET winback_due = NULL WHERE winback_due <= %s", $now ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return $n;
+	}
+
 	/** Record activity (signup, preferences save). Clears the sunset flag. */
 	public static function mark_active( $id ) {
 		global $wpdb;
@@ -432,17 +459,22 @@ class Subscribers {
 		if ( strtotime( Settings::get( 'sunset_since' ) . ' UTC' ) > strtotime( $cutoff . ' UTC' ) ) {
 			return 0;
 		}
-		return (int) $wpdb->query(
-			$wpdb->prepare(
-				'UPDATE ' . DB::table( 'subscribers' ) . " SET inactive_at = %s
-				WHERE status = 'subscribed' AND inactive_at IS NULL AND created_at < %s
-				  AND last_sent_at >= %s AND ( last_active_at IS NULL OR last_active_at < %s )",
-				DB::now(),
-				$cutoff,
-				$cutoff,
-				$cutoff
-			)
-		);
+		$t     = DB::table( 'subscribers' );
+		$quiet = $wpdb->prepare( "status = 'subscribed' AND inactive_at IS NULL AND created_at < %s AND last_sent_at >= %s AND ( last_active_at IS NULL OR last_active_at < %s )", $cutoff, $cutoff, $cutoff );
+		if ( Settings::get( 'winback_enabled' ) ) {
+			$year = gmdate( 'Y-m-d H:i:s', time() - YEAR_IN_SECONDS );
+			$wait = gmdate( 'Y-m-d H:i:s', time() - (int) Settings::get( 'winback_wait_days' ) * DAY_IN_SECONDS );
+			// Ask first, a few people per morning. winback_close_due() finishes the job after the wait.
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, email FROM {$t} WHERE {$quiet} AND ( winback_at IS NULL OR winback_at < %s ) ORDER BY id LIMIT %d", $year, self::WINBACK_PER_DAY ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+			foreach ( $rows as $r ) {
+				if ( Queue::enqueue( 'winback', $r->email, array( 'ref_id' => (int) gmdate( 'Ymd' ), 'subscriber_id' => (int) $r->id ) ) ) {
+					self::update( $r->id, array( 'winback_at' => DB::now() ) );
+				}
+			}
+			// Asked within the last year and quiet for the full period again: stop without a second email.
+			$quiet .= $wpdb->prepare( ' AND winback_due IS NULL AND winback_at >= %s AND winback_at < %s', $year, $wait );
+		}
+		return (int) $wpdb->query( $wpdb->prepare( "UPDATE {$t} SET inactive_at = %s WHERE {$quiet}", DB::now() ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 	}
 
 	/** New subscribers since a UTC date. */

@@ -1499,6 +1499,18 @@ class Templates {
 	 * (the weekly recap marked NEW), choose yours or unsubscribe. Goes to everyone subscribed,
 	 * because the campaign type "invite" belongs to no topic.
 	 */
+	/** The "Still Want These?" email of the 180-day rule. Not everyone on the list is a customer, so it does not mention an order. */
+	public static function winback_auto() {
+		$days = (int) Settings::get( 'winback_wait_days' );
+		return self::winback(
+			array(
+				'intro' => "You joined The EPIC Storm email list, but we have not heard from you in a while. We want to check before we send you more.\n\nIf you still want our emails, click the button. That is all you need to do.",
+				'body'  => 'If you do not click, no problem. After ' . ( 14 === $days ? 'two weeks' : $days . ' days' ) . ', we will stop sending you these, and you will still get emails about any orders.',
+			),
+			(object) array( 'preheader' => 'One click keeps you on the list.' )
+		);
+	}
+
 	/** "Still Want These?": asks quiet customers to click once to stay on the list. */
 	public static function winback( $d, $c = null ) {
 		$intro  = self::h1( $d['headline'] ?? 'Still Want These?' );

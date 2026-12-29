@@ -122,6 +122,7 @@ class Admin {
 			'abandoned'       => 'Abandoned checkout',
 			'post_purchase'   => 'Review request',
 			'review_reward'   => 'Review thank-you code',
+			'winback'         => 'Still want these?',
 			'guide_update'    => 'Sideboard guide update',
 		) as $kind => $label ) {
 			$st = Tracking::stats( $kind );
@@ -821,6 +822,18 @@ class Admin {
 					'review_bonus_subject'  => array( 'Subject line when the code goes up', 'text', 'Tokens: {first_name}, {percent}.' ),
 				),
 			),
+			'winback'         => array(
+				'title'      => 'Still Want These? (180-Day Rule)',
+				'subject'    => (string) Settings::get( 'winback_subject' ),
+				'when'       => 'After ' . (int) Settings::get( 'sunset_days' ) . ' days with no opens or clicks, up to ' . Subscribers::WINBACK_PER_DAY . ' people each morning, at most once a year per person. No click within ' . (int) Settings::get( 'winback_wait_days' ) . ' days: campaigns stop.',
+				'enable_key' => 'winback_enabled',
+				'stats_kind' => 'winback',
+				'fields'     => array(
+					'winback_enabled'   => array( 'Ask before the rule stops campaigns', 'checkbox', 'Off: the rule stops campaigns without asking.' ),
+					'winback_wait_days' => array( 'Days to wait for a click', 'number' ),
+					'winback_subject'   => array( 'Subject line', 'text', 'Use {first_name} to add their name.' ),
+				),
+			),
 			'guide_update'    => array(
 				'title'      => 'Sideboard Guide Updated (Past Buyers)',
 				'subject'    => (string) Settings::get( 'guide_update_subject' ),
@@ -980,6 +993,11 @@ class Admin {
 				return array(
 					'subject' => Templates::personalize_text( (string) Settings::get( 'review_reward_subject' ), $sub ),
 					'html'    => Templates::personalize( Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub ),
+				);
+			case 'winback':
+				return array(
+					'subject' => Templates::personalize_text( (string) Settings::get( 'winback_subject' ), $sub ),
+					'html'    => Templates::personalize( Templates::winback_auto(), $sub ),
 				);
 			case 'guide_update':
 			case 'guide_update_multi':
@@ -1516,6 +1534,9 @@ class Admin {
 				'post_purchase_days'     => array( 'Send after (days)', 'number' ),
 				'post_purchase_subject'  => array( 'Review request subject', 'text' ),
 				'reviews_auto_approve'   => array( 'Publish reviews right away (they come from verified buyers)', 'checkbox' ),
+				'winback_enabled'        => array( 'Ask "Still Want These?" before the 180-day rule stops campaigns', 'checkbox' ),
+				'winback_wait_days'      => array( 'Still Want These: days to wait for a click', 'number' ),
+				'winback_subject'        => array( 'Still Want These: subject', 'text' ),
 				'review_reward_enabled'  => array( 'Offer a thank-you code for reviews', 'checkbox' ),
 				'review_reward_percent'  => array( 'Review reward: discount on TES merch or one sideboard guide (%)', 'number' ),
 				'review_reward_bonus'    => array( 'Review reward: extra discount for a second review from the same order (%)', 'number' ),

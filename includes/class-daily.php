@@ -25,9 +25,9 @@ class Daily {
 		$since = gmdate( 'Y-m-d H:i:s', time() - 3 * DAY_IN_SECONDS );
 		Tracking::flag_bursts( $since );
 		Subscribers::sync_activity( $since );
-		$sunset = Subscribers::sunset();
+		$sunset = Subscribers::winback_close_due() + Subscribers::sunset();
 		if ( $sunset > 0 ) {
-			Notify::push( sprintf( 'Sunset rule: %d subscribers had no opens or clicks in %d days. They no longer get campaigns.', $sunset, (int) Settings::get( 'sunset_days' ) ), admin_url( 'admin.php?page=tes-mailer-subscribers' ) );
+			Notify::push( sprintf( '180-day rule: %d subscribers were quiet for %d days and did not ask to stay. They no longer get campaigns.', $sunset, (int) Settings::get( 'sunset_days' ) ), admin_url( 'admin.php?page=tes-mailer-subscribers' ) );
 		}
 		// Keep the server cron log (written by the crontab line) under 1 MB.
 		$log = dirname( Notify::file() ) . '/cron.log';
