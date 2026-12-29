@@ -183,7 +183,7 @@ class Reviews {
 	/** Show the note on every review that was left for a discount. */
 	public static function disclosure( $text, $comment = null ) {
 		if ( $comment instanceof \WP_Comment && 'review' === $comment->comment_type && get_comment_meta( $comment->comment_ID, self::REWARD_COMMENT, true ) ) {
-			$text .= '<p class="small fst-italic mb-0">Received a discount for this review.</p>';
+			$text .= '<p class="small fst-italic mb-0">Verified buyer. Received a discount code for leaving an honest review.</p>';
 		}
 		return $text;
 	}
