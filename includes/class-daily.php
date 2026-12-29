@@ -19,6 +19,7 @@ class Daily {
 		update_option( 'tes_mailer_daily', $today, false );
 		Generator::maybe_generate();
 		self::review_reminders();
+		Waiting::run();
 		Queue::prune();
 		// Catch scanner bursts the live check missed, then copy real opens and clicks into last_active_at.
 		$since = gmdate( 'Y-m-d H:i:s', time() - 3 * DAY_IN_SECONDS );
