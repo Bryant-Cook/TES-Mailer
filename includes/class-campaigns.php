@@ -150,6 +150,10 @@ class Campaigns {
 		if ( 'invite' === $c->type ) {
 			return Templates::invite( $c->d, $c );
 		}
+		if ( 'review_catchup' === $c->type ) {
+			// A sample for the preview and tests. Each buyer's own products are filled in at send time.
+			return Reviews::sample( static fn( $order, $ids ) => Templates::review_catchup( $c->d, $c, array_map( static fn( $pid ) => array( 'order' => $order, 'product_id' => $pid ), $ids ) ) );
+		}
 		return Templates::newsletter( $c->d, $c );
 	}
 
@@ -190,6 +194,7 @@ class Campaigns {
 			'weekly'         => 'Weekly Video Recap',
 			'invite'         => 'Email Preferences Invite',
 			'announcement'   => 'Announcement',
+			'review_catchup' => 'Review Catch-Up',
 		);
 		return $labels[ $type ] ?? ucfirst( str_replace( '_', ' ', (string) $type ) );
 	}

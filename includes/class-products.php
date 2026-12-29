@@ -247,6 +247,9 @@ class Products {
 
 	/** Guide product IDs a customer already bought (by billing email). */
 	public static function owned_by( $email ) {
+		if ( ! $email ) {
+			return array(); // WooCommerce ignores an empty email and would return everyone's orders.
+		}
 		$ids    = array();
 		$orders = wc_get_orders(
 			array(

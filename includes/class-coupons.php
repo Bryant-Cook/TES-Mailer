@@ -12,9 +12,11 @@ class Coupons {
 
 	const META_FIRST = '_tes_mailer_first_order';
 	const META_START = '_tes_mailer_start_ts';
+	const META_PAIR  = '_tes_mailer_pair_id'; // The other code of a review reward. Using one turns off the other.
 
 	public static function hooks() {
 		add_filter( 'woocommerce_coupon_is_valid', array( __CLASS__, 'first_order_only' ), 10, 2 );
+		add_filter( 'woocommerce_coupon_is_valid', array( __CLASS__, 'one_of_pair' ), 10, 2 );
 	}
 
 	public static function create_welcome( $email ) {
@@ -42,6 +44,65 @@ class Coupons {
 		}
 		$c->save();
 		return $c->get_id() ? $code : '';
+	}
+
+	/**
+	 * The two thank-you codes for a review: one for TES merch, one for a single sideboard guide.
+	 * Both are locked to the buyer's email, and only one of them can be used.
+	 *
+	 * @return array{merch:string,guide:string,expires:int}|array Empty when a code could not be saved.
+	 */
+	public static function create_reward( $email, $order_id ) {
+		$expires = time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS;
+		$made    = array();
+		foreach ( array( 'merch', 'guide' ) as $kind ) {
+			do {
+				$code = 'THANKS-' . strtoupper( wp_generate_password( 6, false, false ) );
+			} while ( wc_get_coupon_id_by_code( $code ) );
+			$c = new \WC_Coupon();
+			$c->set_code( $code );
+			$c->set_description( sprintf( 'TES Mailer review reward (%s) for %s, order %d', $kind, $email, $order_id ) );
+			$c->set_discount_type( 'percent' );
+			$c->set_amount( (float) Settings::get( 'review_reward_' . $kind ) );
+			$c->set_individual_use( true );
+			$c->set_usage_limit( 1 );
+			$c->set_usage_limit_per_user( 1 );
+			$c->set_email_restrictions( array( $email ) );
+			$c->set_date_expires( $expires );
+			if ( 'guide' === $kind ) {
+				$c->set_product_categories( self::term_ids( Settings::get( 'guides_category' ) ) );
+				$c->set_limit_usage_to_x_items( 1 );
+			} else {
+				$c->set_product_categories( self::term_ids( Settings::get( 'coupon_categories' ) ) );
+				$c->set_excluded_product_categories( self::term_ids( Settings::get( 'coupon_exclude_categories' ) ) );
+			}
+			// A code with no category limit would work on the whole store.
+			if ( ! $c->get_product_categories() || ! $c->save() ) {
+				foreach ( $made as $m ) {
+					$m->delete( true );
+				}
+				return array();
+			}
+			$made[ $kind ] = $c;
+		}
+		$made['merch']->update_meta_data( self::META_PAIR, $made['guide']->get_id() );
+		$made['merch']->save();
+		$made['guide']->update_meta_data( self::META_PAIR, $made['merch']->get_id() );
+		$made['guide']->save();
+		return array(
+			'merch'   => strtoupper( $made['merch']->get_code() ),
+			'guide'   => strtoupper( $made['guide']->get_code() ),
+			'expires' => $expires,
+		);
+	}
+
+	/** Reject a review reward code when the other code of the pair was used. */
+	public static function one_of_pair( $valid, $coupon ) {
+		$pair = $valid ? (int) $coupon->get_meta( self::META_PAIR ) : 0;
+		if ( $pair && (int) get_post_meta( $pair, 'usage_count', true ) > 0 ) {
+			throw new \Exception( esc_html__( 'You already used the other code from this thank-you email.', 'tes-mailer' ) );
+		}
+		return $valid;
 	}
 
 	/** True when this email already has a paid order (the welcome code would be rejected). */

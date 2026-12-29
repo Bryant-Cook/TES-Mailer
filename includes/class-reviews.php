@@ -17,14 +17,26 @@ defined( 'ABSPATH' ) || exit;
 
 class Reviews {
 
+	const REWARD_COMMENT = 'tes_review_reward';  // Comment meta: the buyer was offered a discount for this review.
+	const REWARD_ORDER   = '_tes_review_reward'; // Order meta: the codes that this order earned.
+	const CATCHUP_MIN    = 14;                   // Days. Newer orders may still be in the mail.
+
+	/** True while a preview or test email renders: its stars open a practice page that saves nothing. */
+	public static $preview = false;
+
+	/** Set when the review that was just saved earned codes. */
+	private static $rewarded = false;
+
 	public static function hooks() {
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 5 );
+		add_action( 'comment_post', array( __CLASS__, 'product_page_review' ), 10, 2 );
+		add_filter( 'comment_text', array( __CLASS__, 'disclosure' ), 99, 2 );
 	}
 
 	public static function review_url( $order, $product_id, $rating = 0 ) {
 		$args = array(
-			'tes_review' => $order->get_id(),
-			'k'          => $order->get_order_key(),
+			'tes_review' => self::$preview ? 'preview' : $order->get_id(),
+			'k'          => self::$preview ? self::preview_token() : $order->get_order_key(),
 			'p'          => (int) $product_id,
 		);
 		if ( $rating ) {
@@ -54,11 +66,146 @@ class Reviews {
 				continue;
 			}
 			$p = wc_get_product( $pid );
-			if ( ! $p || 'publish' !== $p->get_status() || ! $p->get_reviews_allowed() ) {
+			if ( ! $p || 'publish' !== $p->get_status() || ! comments_open( $pid ) ) {
+				// Not get_reviews_allowed(): the theme opens reviews on every product, whatever the saved setting is.
 				continue;
 			}
 			if ( ! self::has_review( $email, $pid ) ) {
 				$out[] = $pid;
+			}
+		}
+		return $out;
+	}
+
+	/* ------------------------------------------------------------------
+	 * Thank-you codes. Any honest review earns them, whatever its star rating.
+	 * ------------------------------------------------------------------ */
+
+	/** True when a review of this order still earns codes. */
+	public static function offers_reward( $order ) {
+		return $order && Settings::get( 'review_reward_enabled' ) && ! $order->get_meta( self::REWARD_ORDER )
+			&& in_array( $order->get_status(), array( 'completed', 'processing' ), true );
+	}
+
+	/** Mark the review for the disclosure note, and queue the codes. The queue holds one reward row per order. */
+	private static function reward( $order, $comment_id ) {
+		if ( ! Settings::get( 'review_reward_enabled' ) ) {
+			return false;
+		}
+		update_comment_meta( $comment_id, self::REWARD_COMMENT, $order->get_id() );
+		return self::offers_reward( $order ) && Queue::enqueue(
+			'review_reward',
+			$order->get_billing_email(),
+			array(
+				'ref_id'   => $order->get_id(),
+				'priority' => 2,
+			)
+		);
+	}
+
+	/** A review from the product page. Only signed-in buyers count, so nobody can claim codes for another person. */
+	public static function product_page_review( $comment_id, $approved ) {
+		$c = get_comment( $comment_id );
+		if ( ! $c || 'review' !== $c->comment_type || ! (int) $c->user_id || 'spam' === $approved || 'trash' === $approved ) {
+			return;
+		}
+		$orders = wc_get_orders(
+			array(
+				'customer_id' => (int) $c->user_id,
+				'status'      => array( 'completed', 'processing' ),
+				'limit'       => 50,
+			)
+		);
+		foreach ( $orders as $order ) {
+			foreach ( $order->get_items() as $item ) {
+				if ( (int) $item->get_product_id() === (int) $c->comment_post_ID && self::offers_reward( $order ) ) {
+					self::reward( $order, $comment_id );
+					return;
+				}
+			}
+		}
+	}
+
+	/** Show the note on every review that was left for a discount. */
+	public static function disclosure( $text, $comment = null ) {
+		if ( $comment instanceof \WP_Comment && 'review' === $comment->comment_type && get_comment_meta( $comment->comment_ID, self::REWARD_COMMENT, true ) ) {
+			$text .= '<p class="small fst-italic mb-0">Received a discount for this review.</p>';
+		}
+		return $text;
+	}
+
+	/** Only links in preview and test emails carry this, so a stranger cannot make the site email Bryant. */
+	private static function preview_token() {
+		return substr( wp_hash( 'tes_review_preview' ), 0, 20 );
+	}
+
+	/** Render a review request for a preview or test, with best-selling products and practice links. */
+	public static function sample( callable $render ) {
+		$ids           = array_merge( Products::best_sellers( Settings::get( 'guides_category' ), 1 ), array( (int) Settings::get( 'featured_product_id' ) ) );
+		$order         = new \WC_Order(); // Never saved, so no real customer is in a test.
+		$order->set_status( 'completed' );
+		self::$preview = true;
+		try {
+			return $render( $order, array_values( array_filter( $ids ) ) );
+		} finally {
+			self::$preview = false;
+		}
+	}
+
+	/** Email sample codes to a test address. The codes do not work at checkout. */
+	public static function send_reward_test( $to, $prefix = '[TEST] ' ) {
+		$sub  = Subscribers::get_by_email( $to ) ?: (object) array( 'id' => 0, 'email' => $to, 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ) );
+		$html = Templates::review_reward( array( 'merch' => 'THANKS-TEST01', 'guide' => 'THANKS-TEST02', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) );
+		return Mailer::send(
+			$to,
+			$prefix . Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub ),
+			Tracking::wrap( Templates::personalize( $html, $sub ), 'test', 0, 0, 'test-review-reward' ),
+			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+		);
+	}
+
+	/** The offer in one sentence, for the emails and the review page. */
+	public static function offer_text() {
+		return sprintf( '%d%% off TES merch or %d%% off a sideboard guide', (int) Settings::get( 'review_reward_merch' ), (int) Settings::get( 'review_reward_guide' ) );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Catch-up email: recent buyers who never got a review request
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Unreviewed items per buyer, from paid orders between CATCHUP_MIN and $days days old.
+	 * Leaves out orders that already have a review request (sent or waiting) or a reward.
+	 *
+	 * @return array<string, array{order:\WC_Order, items:array}> Keyed by email. "order" is the newest one.
+	 */
+	public static function catchup( $days, $email = '' ) {
+		global $wpdb;
+		$args = array(
+			'type'         => 'shop_order',
+			'limit'        => -1,
+			'status'       => array( 'completed', 'processing' ),
+			'date_created' => ( time() - max( self::CATCHUP_MIN + 1, (int) $days ) * DAY_IN_SECONDS ) . '...' . ( time() - self::CATCHUP_MIN * DAY_IN_SECONDS ),
+			'orderby'      => 'date',
+			'order'        => 'DESC',
+		);
+		if ( $email ) {
+			$args['billing_email'] = $email;
+		}
+		$asked = array_flip( $wpdb->get_col( 'SELECT ref_id FROM ' . DB::table( 'queue' ) . " WHERE kind = 'post_purchase' AND status IN ('sent','queued','sending')" ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$out   = array();
+		foreach ( wc_get_orders( $args ) as $order ) {
+			$to = Subscribers::normalize( $order->get_billing_email() );
+			if ( ! $to || isset( $asked[ $order->get_id() ] ) || $order->get_meta( self::REWARD_ORDER ) ) {
+				continue;
+			}
+			foreach ( self::unreviewed_items( $order ) as $pid ) {
+				if ( ! isset( $out[ $to ] ) ) {
+					$out[ $to ] = array( 'order' => $order, 'items' => array() );
+				}
+				if ( ! isset( $out[ $to ]['items'][ $pid ] ) && count( $out[ $to ]['items'] ) < 6 ) {
+					$out[ $to ]['items'][ $pid ] = array( 'order' => $order, 'product_id' => $pid );
+				}
 			}
 		}
 		return $out;
@@ -75,6 +222,7 @@ class Reviews {
 				"SELECT c.comment_ID FROM {$wpdb->comments} c
 				INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value = '5'
 				WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND CHAR_LENGTH(c.comment_content) BETWEEN 40 AND 1500
+				AND NOT EXISTS (SELECT 1 FROM {$wpdb->commentmeta} x WHERE x.comment_id = c.comment_ID AND x.meta_key = 'tes_review_reward')
 				ORDER BY c.comment_date_gmt DESC LIMIT %d",
 				(int) $limit
 			)
@@ -96,6 +244,7 @@ class Reviews {
 			"SELECT c.comment_ID FROM {$wpdb->comments} c
 			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value >= 4
 			WHERE c.comment_type = 'review' AND c.comment_approved = '1' AND c.comment_post_ID IN ({$in}) AND CHAR_LENGTH(c.comment_content) BETWEEN " . max( 1, (int) $min_length ) . " AND 1500
+			AND NOT EXISTS (SELECT 1 FROM {$wpdb->commentmeta} x WHERE x.comment_id = c.comment_ID AND x.meta_key = 'tes_review_reward')
 			ORDER BY m.meta_value DESC, c.comment_date_gmt DESC LIMIT 1" // phpcs:ignore WordPress.DB.PreparedSQL -- IDs and the length are cast to int.
 		);
 	}
@@ -245,6 +394,21 @@ class Reviews {
 		$rating   = min( 5, absint( $_GET['r'] ?? 0 ) );                   // phpcs:ignore WordPress.Security.NonceVerification
 		$order    = wc_get_order( $order_id );
 
+		if ( 'preview' === ( $_GET['tes_review'] ?? '' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			// Stars in test emails open this practice page. It never saves a review. Submitting it
+			// sends the codes email to the test address, so a test walks through the whole customer flow.
+			$p     = wc_get_product( $pid );
+			$ok    = $p && 'publish' === $p->get_status() && hash_equals( self::preview_token(), $key );
+			$state = ! $ok ? 'invalid' : ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ? 'thanks' : 'form' );
+			if ( 'thanks' === $state && ! get_transient( 'tes_review_preview_sent' ) ) {
+				set_transient( 'tes_review_preview_sent', 1, MINUTE_IN_SECONDS );
+				self::send_reward_test( (string) Settings::get( 'test_email' ) );
+			}
+			$html  = self::page_html( $state, null, $pid, $rating, '' );
+			Frontend::render_page( 'Review Your Order', '<p class="tes-mailer-error color-primary-1" role="note">Test page from a preview email. Nothing you submit here is saved.</p>' . $html );
+			return;
+		}
+
 		$state = 'form';
 		$error = '';
 		if ( ! $order || ! $key || ! hash_equals( $order->get_order_key(), $key ) ) {
@@ -310,6 +474,7 @@ class Reviews {
 		}
 		update_comment_meta( $comment_id, 'rating', $rating );
 		update_comment_meta( $comment_id, 'verified', 1 );
+		self::$rewarded = self::reward( $order, $comment_id );
 
 		if ( class_exists( '\WC_Comments' ) ) {
 			\WC_Comments::clear_transients( $pid );
@@ -370,7 +535,10 @@ class Reviews {
 			$out  = '<h1 class="tes-mailer-title font-header-stack color-primary-1">' . ( 'thanks' === $state ? 'Thank you!' : 'Already reviewed' ) . '</h1>';
 			$out .= $head;
 			$out .= '<p role="status">' . ( 'thanks' === $state ? 'Your review is saved. It helps other players more than you know. Keep storming!' : 'You already reviewed this product. Thank you!' ) . '</p>';
-			$left = self::unreviewed_items( $order );
+			if ( 'thanks' === $state && ( self::$rewarded || ! $order ) ) {
+				$out .= '<p>Your thank-you codes (' . esc_html( self::offer_text() ) . ') are on the way to the email address on your order. They arrive within about 10 minutes.</p>';
+			}
+			$left = $order ? self::unreviewed_items( $order ) : array();
 			if ( $left ) {
 				$out .= '<h2 class="tes-mailer-subtitle font-header-stack mt-4">Review your other items</h2><ul class="tes-mailer-list">';
 				foreach ( $left as $other ) {
@@ -381,12 +549,15 @@ class Reviews {
 			return $out;
 		}
 
-		$default_name = trim( $order->get_billing_first_name() . ' ' . mb_substr( $order->get_billing_last_name(), 0, 1 ) );
+		$default_name = $order ? trim( $order->get_billing_first_name() . ' ' . mb_substr( $order->get_billing_last_name(), 0, 1 ) ) : '';
 		$review_text  = isset( $_POST['review'] ) ? sanitize_textarea_field( wp_unslash( $_POST['review'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 
 		$out  = '<h1 class="tes-mailer-title font-header-stack color-primary-1">How did we do?</h1>' . $head;
 		if ( $error ) {
 			$out .= '<p class="tes-mailer-error color-primary-1" role="alert">' . esc_html( $error ) . '</p>';
+		}
+		if ( ! $order || self::offers_reward( $order ) ) {
+			$out .= '<p>Leave an honest review, good or bad, and we will email you ' . esc_html( self::offer_text() ) . '. Your review will show a short note that you received a discount.</p>';
 		}
 		$out .= '<form method="post" class="tes-mailer-review-form" novalidate>';
 		$out .= '<fieldset class="tes-mailer-stars"><legend>Your rating</legend><div class="tes-mailer-stars-row">';
@@ -399,7 +570,7 @@ class Reviews {
 		$out .= '<textarea id="tes-review-text" name="review" rows="6" maxlength="3000" required class="tes-mailer-input" placeholder="What did you like? How did it help your games?">' . esc_textarea( $review_text ) . '</textarea>';
 		$out .= '<label for="tes-review-author" class="tes-mailer-label">Name shown with your review</label>';
 		$out .= '<input type="text" id="tes-review-author" name="author" maxlength="60" class="tes-mailer-input" value="' . esc_attr( $default_name ) . '" autocomplete="name">';
-		$out .= wp_nonce_field( 'tes_review_' . $order->get_id() . '_' . $pid, '_tes_review', false, false );
+		$out .= wp_nonce_field( 'tes_review_' . ( $order ? $order->get_id() : 0 ) . '_' . $pid, '_tes_review', false, false );
 		$out .= '<button type="submit" class="btn tes-mailer-btn bg-color-primary-1 color-white font-header-stack text-uppercase mt-3">Submit Review</button>';
 		$out .= '</form>';
 		return $out;

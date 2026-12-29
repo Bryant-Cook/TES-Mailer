@@ -1653,16 +1653,11 @@ class Templates {
 		return $out;
 	}
 
-	/** Day-7 email: review request for each unreviewed item, plus guides they do not own yet. */
-	public static function post_purchase( $order, $product_ids ) {
-		$rows   = '';
-		$intro  = self::h1( 'How did we do?' );
-		$intro .= self::p( 'Thanks again for your order, {{first_name}}! Reviews help other players pick the right guides and gear, and they mean a lot to a small channel. Tap a star to rate each item. It takes about a minute.' );
-		$rows  .= self::row( $intro, null, '32px 32px 8px' );
-
+	/** One card with stars per item. $items: array( 'order' => WC_Order, 'product_id' => int ). */
+	private static function review_cards( array $items ) {
 		$list = '';
-		foreach ( $product_ids as $pid ) {
-			$c = Products::card( $pid, 200, true );
+		foreach ( $items as $it ) {
+			$c = Products::card( $it['product_id'], 200, true );
 			if ( ! $c ) {
 				continue;
 			}
@@ -1670,10 +1665,29 @@ class Templates {
 			$list .= '<td width="100" valign="middle" style="padding:16px 0 16px 16px;">' . ( $c['image'] ? self::img( $c['image'], $c['name'], 84, $c['url'] ) : '' ) . '</td>';
 			$list .= '<td valign="middle" style="padding:16px;">';
 			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:' . self::HEAD . ';">' . self::e( $c['name'] ) . '</p>';
-			$list .= '<p style="margin:0;">' . self::star_links( $order, $pid ) . '</p>';
+			$list .= '<p style="margin:0;">' . self::star_links( $it['order'], $it['product_id'] ) . '</p>';
 			$list .= '</td></tr></table>';
 		}
-		$rows .= self::row( $list, null, '8px 32px 20px' );
+		return self::row( $list, null, '8px 32px 20px' );
+	}
+
+	/** How to leave a review, and the thank-you codes it earns. */
+	private static function review_offer() {
+		$in  = self::label( 'A thank-you for your time' );
+		$in .= self::p( 'Leave an honest review, good or bad, and we will email you ' . Reviews::offer_text() . '. You pick which one to use.' );
+		$in .= self::p( 'Tap a star above, write a sentence or two, and submit. You do not need to log in. You get one thank-you per order, the codes work with this email address, and your review will show a short note that you received a discount.', true, 14 );
+		return self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:20px 24px 8px;">' . $in . '</td></tr></table>', null, '0 32px 28px' );
+	}
+
+	/** Day-7 email: review request for each unreviewed item, plus guides they do not own yet. */
+	public static function post_purchase( $order, $product_ids ) {
+		$rows   = '';
+		$offer  = Reviews::offers_reward( $order );
+		$intro  = self::h1( 'How did we do?' );
+		$intro .= self::p( 'Thanks again for your order, {{first_name}}! Reviews help other players pick the right guides and gear, and they mean a lot to a small channel. Tap a star to rate each item. It takes about a minute.' );
+		$rows  .= self::row( $intro, null, '32px 32px 8px' );
+		$rows  .= self::review_cards( array_map( static fn( $pid ) => array( 'order' => $order, 'product_id' => $pid ), $product_ids ) );
+		$rows  .= $offer ? self::review_offer() : '';
 
 		$owned = Products::owned_by( $order->get_billing_email() );
 		$recs  = Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, $owned );
@@ -1685,8 +1699,61 @@ class Templates {
 			$rows,
 			array(
 				'title'     => 'How did we do?',
-				'preheader' => 'Tap a star to rate your order. It takes about a minute.',
+				'preheader' => $offer ? 'Tap a star to rate your order. Honest reviews get a thank-you discount.' : 'Tap a star to rate your order. It takes about a minute.',
 				'reason'    => 'You are getting this email because you ordered from The EPIC Storm.',
+			)
+		);
+	}
+
+	/** One-time catch-up review request for recent buyers. $items as in review_cards(). */
+	public static function review_catchup( $d, $c, array $items ) {
+		$intro = self::h1( $d['headline'] ?? 'How did we do?' ) . self::p( 'Hey {{first_name}},' );
+		foreach ( array_filter( array_map( 'trim', explode( "\n\n", (string) ( $d['intro'] ?? '' ) ) ) ) as $para ) {
+			$intro .= self::p( $para );
+		}
+		$rows  = self::row( $intro, null, '32px 32px 8px' );
+		$rows .= self::review_cards( $items );
+		$rows .= Settings::get( 'review_reward_enabled' ) ? self::review_offer() : '';
+		return self::layout(
+			$rows,
+			array(
+				'title'     => 'How did we do?',
+				'preheader' => $c->preheader ?? '',
+				'eyebrow'   => $d['eyebrow'] ?? '',
+				'reason'    => 'You are getting this email because you ordered from The EPIC Storm.',
+			)
+		);
+	}
+
+	/** The thank-you codes for a review. $codes from Coupons::create_reward(). */
+	public static function review_reward( array $codes ) {
+		$expires = wp_date( 'F j, Y', (int) $codes['expires'] );
+		$intro   = self::h1( 'Thanks for Your Review' );
+		$intro  .= self::p( 'Hey {{first_name}},' );
+		$intro  .= self::p( 'Your review helps other players pick the right guides and gear. Here are two codes. Pick the one you like: once you use one, the other turns off.' );
+		$rows    = self::row( $intro, null, '32px 32px 8px' );
+		$guides  = get_term_link( (string) Settings::get( 'guides_category' ), 'product_cat' );
+		$boxes   = array(
+			array( $codes['merch'], (int) Settings::get( 'review_reward_merch' ) . '% off TES merch', 'Good on the Mini-Token Combo Pack, shirts, stickers, and more.', Coupons::shop_url(), 'Shop TES Merch', 'red' ),
+			array( $codes['guide'], (int) Settings::get( 'review_reward_guide' ) . '% off a sideboard guide', 'Good on any one sideboard guide.', is_wp_error( $guides ) ? home_url( '/shop/' ) : $guides, 'Shop Sideboard Guides', 'blue' ),
+		);
+		foreach ( $boxes as $b ) {
+			$box   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
+			$box  .= self::label( $b[1] );
+			$box  .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:30px;letter-spacing:3px;color:' . self::HEAD . ';">' . self::e( $b[0] ) . '</p>';
+			$box  .= self::p( $b[2], true, 14 );
+			$box  .= self::button( $b[3], $b[4], $b[5], true );
+			$box  .= '</td></tr></table>';
+			$rows .= self::row( $box, null, '8px 32px 12px' );
+		}
+		$rows .= self::row( self::p( 'Enter your code at checkout by ' . $expires . ', and use this email address for your order. One use.', true, 14 ), null, '4px 32px 28px' );
+		return self::layout(
+			$rows,
+			array(
+				'title'     => 'Thanks for your review',
+				'preheader' => Reviews::offer_text() . '. Good through ' . $expires . '.',
+				'eyebrow'   => 'YOUR THANK-YOU CODES',
+				'reason'    => 'You are getting this email because you reviewed an order from The EPIC Storm.',
 			)
 		);
 	}

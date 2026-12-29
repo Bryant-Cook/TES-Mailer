@@ -121,6 +121,7 @@ class Admin {
 			'coupon_reminder' => 'Welcome code reminder (Day 25)',
 			'abandoned'       => 'Abandoned checkout',
 			'post_purchase'   => 'Review request',
+			'review_reward'   => 'Review thank-you codes',
 			'guide_update'    => 'Sideboard guide update',
 		) as $kind => $label ) {
 			$st = Tracking::stats( $kind );
@@ -360,7 +361,8 @@ class Admin {
 		$rows = $wpdb->get_results(
 			"SELECT c.comment_ID, c.comment_author, c.comment_content FROM {$wpdb->comments} c
 			INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = 'rating' AND m.meta_value >= 4
-			WHERE c.comment_type = 'review' AND c.comment_approved = '1' ORDER BY c.comment_date_gmt DESC LIMIT 40"
+			WHERE c.comment_type = 'review' AND c.comment_approved = '1'
+			AND NOT EXISTS (SELECT 1 FROM {$wpdb->commentmeta} x WHERE x.comment_id = c.comment_ID AND x.meta_key = 'tes_review_reward') ORDER BY c.comment_date_gmt DESC LIMIT 40"
 		);
 		echo '<p class="tes-field"><label for="f-review"><strong>Review quote</strong></label><select id="f-review" name="d[review_id]"><option value="0">None</option>';
 		foreach ( $rows as $r ) {
@@ -457,6 +459,10 @@ class Admin {
 			self::field( 'Button label', 'd[button]', $d['button'] ?? 'Shop TES Merch — 25% Off' );
 			self::field( 'Button URL', 'd[button_url]', $d['button_url'] ?? Coupons::shop_url(), 'url' );
 			self::field( 'Extra body text (optional)', 'd[body]', $d['body'] ?? '', 'textarea' );
+		} elseif ( 'review_catchup' === $c->type ) {
+			$n = count( Reviews::catchup( (int) ( $d['days'] ?? 90 ) ) );
+			echo '<p class="description">This goes only to recent buyers with something left to review, never to the subscriber list. Right now that is about ' . (int) $n . ' people. Each buyer sees the products from their own orders. The preview shows sample products, and its stars open a practice page.</p>';
+			self::field( 'Orders from the last (days)', 'd[days]', $d['days'] ?? 90, 'number', 'Orders newer than ' . Reviews::CATCHUP_MIN . ' days are left out, because they may still be in the mail.' );
 		} else {
 			if ( 'invite' === $c->type ) {
 				echo '<p class="description">Separate the intro paragraphs with a blank line. The list of email types comes from the preferences page topics.</p>';
@@ -469,7 +475,7 @@ class Admin {
 			}
 		}
 
-		$no_guides = in_array( $c->type, array( 'sleeves', 'recording', 'invite' ), true );
+		$no_guides = in_array( $c->type, array( 'sleeves', 'recording', 'invite', 'review_catchup' ), true );
 		if ( ! $no_guides ) {
 			echo '<h2>Sideboard guides row</h2>';
 		}
@@ -480,7 +486,7 @@ class Admin {
 		for ( $i = 0; ! $no_guides && $i < 3; $i++ ) {
 			self::product_select( 'Guide ' . ( $i + 1 ), 'd[guides][' . $i . ']', $d['guides'][ $i ] ?? 0, Settings::get( 'guides_category' ) );
 		}
-		if ( ! in_array( $c->type, array( 'recording', 'invite' ), true ) ) {
+		if ( ! in_array( $c->type, array( 'recording', 'invite', 'review_catchup' ), true ) ) {
 			self::review_select( $d['review_id'] ?? 0 );
 		}
 		if ( $is_video_digest || 'sale' === $c->type ) {
@@ -500,7 +506,7 @@ class Admin {
 			} else {
 				echo '<button class="button button-primary" name="do" value="approve">Approve and schedule</button> ';
 			}
-			echo '<button class="button" name="do" value="send_now" data-confirm="Send this to every subscriber now?">Send now</button> ';
+			echo '<button class="button" name="do" value="send_now" data-confirm="' . ( 'review_catchup' === $c->type ? 'Send this to the recent buyers now?' : 'Send this to every subscriber now?' ) . '">Send now</button> ';
 			if ( $is_video_digest ) {
 				echo '<button class="button" name="do" value="regenerate" data-confirm="Replace this draft with fresh YouTube data?">Rebuild from YouTube</button> ';
 			} elseif ( 'sleeves' === $c->type ) {
@@ -530,6 +536,9 @@ class Admin {
 			'review_id' => absint( $in['review_id'] ?? 0 ),
 			'product_id'=> absint( $in['product_id'] ?? 0 ),
 		);
+		if ( 'review_catchup' === $type ) {
+			$out['days'] = max( Reviews::CATCHUP_MIN + 1, min( 365, absint( $in['days'] ?? 90 ) ) );
+		}
 		if ( in_array( $type, array( 'newsletter', 'year_in_review', 'weekly' ), true ) ) {
 			$out['subheadline']     = sanitize_text_field( $in['subheadline'] ?? '' );
 			$out['guides_title']    = sanitize_text_field( $in['guides_title'] ?? '' );
@@ -788,6 +797,20 @@ class Admin {
 					'reviews_auto_approve'  => array( 'Auto-approve verified buyer reviews', 'checkbox' ),
 				),
 			),
+			'review_reward'   => array(
+				'title'      => 'Review Thank-You Codes',
+				'subject'    => (string) Settings::get( 'review_reward_subject' ),
+				'when'       => 'Within minutes after a buyer leaves a review, whatever the star rating (one per order)',
+				'enable_key' => 'review_reward_enabled',
+				'stats_kind' => 'review_reward',
+				'fields'     => array(
+					'review_reward_enabled' => array( 'Offer thank-you codes for reviews', 'checkbox' ),
+					'review_reward_merch'   => array( 'Discount on TES merch (%)', 'number' ),
+					'review_reward_guide'   => array( 'Discount on one sideboard guide (%)', 'number' ),
+					'review_reward_days'    => array( 'Codes expire after (days)', 'number' ),
+					'review_reward_subject' => array( 'Subject line', 'text', 'Use {first_name} to add their name.' ),
+				),
+			),
 			'guide_update'    => array(
 				'title'      => 'Sideboard Guide Updated (Past Buyers)',
 				'subject'    => (string) Settings::get( 'guide_update_subject' ),
@@ -939,15 +962,14 @@ class Admin {
 					'html'    => Templates::personalize( Templates::abandoned( $cart, $step ), $sub ),
 				);
 			case 'post_purchase':
-				$ids   = function_exists( 'wc_get_orders' ) ? wc_get_orders( array( 'limit' => 1, 'status' => array( 'completed', 'processing' ), 'return' => 'ids' ) ) : array();
-				$order = $ids ? wc_get_order( $ids[0] ) : null;
-				if ( ! $order ) {
-					return array( 'subject' => 'No sample order found', 'html' => '<p style="color:#fff;font-family:sans-serif;padding:24px;">No completed order found for preview.</p>' );
-				}
-				$items = array_unique( array_map( static fn( $i ) => (int) $i->get_product_id(), array_values( $order->get_items() ) ) );
 				return array(
 					'subject' => Templates::personalize_text( (string) Settings::get( 'post_purchase_subject' ), $sub ),
-					'html'    => Templates::personalize( Templates::post_purchase( $order, $items ), $sub ),
+					'html'    => Templates::personalize( Reviews::sample( array( Templates::class, 'post_purchase' ) ), $sub ),
+				);
+			case 'review_reward':
+				return array(
+					'subject' => Templates::personalize_text( (string) Settings::get( 'review_reward_subject' ), $sub ),
+					'html'    => Templates::personalize( Templates::review_reward( array( 'merch' => 'THANKS-TEST01', 'guide' => 'THANKS-TEST02', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub ),
 				);
 			case 'guide_update':
 			case 'guide_update_multi':
@@ -1484,6 +1506,11 @@ class Admin {
 				'post_purchase_days'     => array( 'Send after (days)', 'number' ),
 				'post_purchase_subject'  => array( 'Review request subject', 'text' ),
 				'reviews_auto_approve'   => array( 'Publish reviews right away (they come from verified buyers)', 'checkbox' ),
+				'review_reward_enabled'  => array( 'Offer thank-you codes for reviews', 'checkbox' ),
+				'review_reward_merch'    => array( 'Review reward: discount on TES merch (%)', 'number' ),
+				'review_reward_guide'    => array( 'Review reward: discount on one sideboard guide (%)', 'number' ),
+				'review_reward_days'     => array( 'Review reward: codes expire after (days)', 'number' ),
+				'review_reward_subject'  => array( 'Review reward subject', 'text' ),
 				'guide_announce_enabled'     => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),
 				'guide_update_enabled'       => array( 'Email past buyers when an existing sideboard guide is updated', 'checkbox' ),
 				'guide_update_delay'         => array( 'Sideboard guide update batching window (minutes)', 'number', 'Combines multiple updated guides into 1 email per buyer. Default: 120.' ),

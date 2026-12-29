@@ -265,7 +265,7 @@ class CLI {
 	 * ## OPTIONS
 	 *
 	 * <what>
-	 * : A campaign ID, or welcome, abandoned, post_purchase, wc.
+	 * : A campaign ID, or welcome, abandoned, post_purchase, review_reward, wc.
 	 *
 	 * [--to=<email>]
 	 * : Recipient. Default: the test address in settings.
@@ -277,7 +277,7 @@ class CLI {
 	 * : Note text for the customer_note test. Default: a sample "Your order has shipped" note.
 	 *
 	 * [--order=<id>]
-	 * : Order to use for post_purchase and wc tests.
+	 * : Order to use for the wc test.
 	 *
 	 * [--save=<file>]
 	 * : Write the HTML to a file instead of sending.
@@ -317,7 +317,14 @@ class CLI {
 			$cart    = (object) array( 'items' => wp_json_encode( $items ), 'token' => str_repeat( '0', 32 ) );
 			$subject = '[TEST] ' . Settings::get( 'abandoned_subject1' );
 			$html    = Templates::personalize( Templates::abandoned( $cart, 1 ), $sub );
-		} elseif ( 'post_purchase' === $what || 'wc' === $what ) {
+		} elseif ( 'review_reward' === $what ) {
+			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub );
+			$html    = Templates::personalize( Templates::review_reward( array( 'merch' => 'THANKS-TEST01', 'guide' => 'THANKS-TEST02', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub );
+		} elseif ( 'post_purchase' === $what ) {
+			// Sample products and practice links, so a test can never post a review for a real customer.
+			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub );
+			$html    = Templates::personalize( Reviews::sample( array( Templates::class, 'post_purchase' ) ), $sub );
+		} elseif ( 'wc' === $what ) {
 			$order = wc_get_order( (int) ( $assoc['order'] ?? 0 ) );
 			if ( ! $order ) {
 				$ids   = wc_get_orders( array( 'limit' => 1, 'status' => array( 'completed' ), 'return' => 'ids' ) );
@@ -354,10 +361,6 @@ class CLI {
 				// Same steps as a real send: WooCommerce inlines the CSS, then the woocommerce_mail_content
 				// filter adds the dark-mode locks and Gmail fixes (Templates::color_modes).
 				$html                   = apply_filters( 'woocommerce_mail_content', $email->style_inline( $email->get_content_html() ) );
-			} else {
-				$items   = array_map( static fn( $i ) => (int) $i->get_product_id(), array_values( $order->get_items() ) );
-				$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub );
-				$html    = Templates::personalize( Templates::post_purchase( $order, array_unique( $items ) ), $sub );
 			}
 		} else {
 			\WP_CLI::error( 'Unknown test type.' );

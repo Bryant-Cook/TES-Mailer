@@ -31,12 +31,21 @@ class Dispatcher {
 				return self::abandoned( $row, $payload );
 			case 'post_purchase':
 				return self::post_purchase( $row );
+			case 'review_reward':
+				return self::review_reward( $row );
 			case 'guide_update':
 				return self::guide_update( $row, $payload );
 			case 'prefs_link':
 				return self::prefs_link( $row );
 		}
 		return self::skip( 'unknown kind' );
+	}
+
+	/** Greet by the name on the order when the contact has no name. For this email only; nothing is saved. */
+	private static function name_from_order( $sub, $order ) {
+		if ( '' === trim( (string) $sub->first_name ) ) {
+			$sub->first_name = $order->get_billing_first_name();
+		}
 	}
 
 	private static function campaign( $row ) {
@@ -51,10 +60,20 @@ class Dispatcher {
 		if ( ! Subscribers::wants( $sub, Subscribers::topic_for( $c->type ) ) ) {
 			return self::skip( 'not subscribed' );
 		}
+		$html = $c->html;
+		if ( 'review_catchup' === $c->type ) {
+			// Each buyer gets the products from their own orders. Checked again now: they may have reviewed since.
+			$mine = Reviews::catchup( (int) ( $c->d['days'] ?? 90 ), $sub->email )[ Subscribers::normalize( $sub->email ) ] ?? null;
+			if ( ! $mine ) {
+				return self::skip( 'nothing left to review' );
+			}
+			self::name_from_order( $sub, $mine['order'] );
+			$html = Templates::review_catchup( $c->d, $c, $mine['items'] );
+		}
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( Campaigns::subject( $c ), $sub ),
-			Tracking::wrap( Templates::personalize( $c->html, $sub ), 'campaign', $c->id, $sub->id, Campaigns::utm_campaign( $c ) ),
+			Tracking::wrap( Templates::personalize( $html, $sub ), 'campaign', $c->id, $sub->id, Campaigns::utm_campaign( $c ) ),
 			array(
 				'one_click_url' => Subscribers::one_click_url( $sub ),
 				'bulk'          => true,
@@ -119,6 +138,34 @@ class Dispatcher {
 		);
 	}
 
+	/** The codes that a review earned. Saved on the order first, so a retry sends the same codes. */
+	private static function review_reward( $row ) {
+		$order = function_exists( 'wc_get_order' ) ? wc_get_order( $row->ref_id ) : null;
+		if ( ! $order || ! in_array( $order->get_status(), array( 'completed', 'processing' ), true ) ) {
+			return self::skip( 'order not complete' );
+		}
+		$sub = Subscribers::ensure_contact( $order->get_billing_email(), $order->get_billing_first_name(), $order->get_billing_last_name(), $order->get_customer_id() );
+		if ( ! $sub || 'cleaned' === $sub->status ) {
+			return self::skip( 'address bounces' );
+		}
+		self::name_from_order( $sub, $order );
+		$codes = $order->get_meta( Reviews::REWARD_ORDER );
+		if ( ! is_array( $codes ) || empty( $codes['merch'] ) ) {
+			$codes = Coupons::create_reward( $order->get_billing_email(), $order->get_id() );
+			if ( ! $codes ) {
+				return new \WP_Error( 'coupon', 'Could not create the review codes.' );
+			}
+			$order->update_meta_data( Reviews::REWARD_ORDER, $codes );
+			$order->save();
+		}
+		return Mailer::send(
+			$sub->email,
+			Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub ),
+			Tracking::wrap( Templates::personalize( Templates::review_reward( $codes ), $sub ), 'review_reward', $order->get_id(), $sub->id, 'review-reward' ),
+			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+		);
+	}
+
 	private static function post_purchase( $row ) {
 		$order = function_exists( 'wc_get_order' ) ? wc_get_order( $row->ref_id ) : null;
 		if ( ! $order || ! in_array( $order->get_status(), array( 'completed', 'processing' ), true ) ) {
@@ -128,6 +175,7 @@ class Dispatcher {
 		if ( ! Subscribers::wants( $sub, 'reviews' ) ) {
 			return self::skip( 'opted out' );
 		}
+		self::name_from_order( $sub, $order );
 		$items = Reviews::unreviewed_items( $order );
 		if ( ! $items ) {
 			return self::skip( 'everything already reviewed' );

@@ -69,7 +69,7 @@ class Subscribers {
 			'group'     => 'orders',
 			'label'     => 'Review requests',
 			'desc'      => 'One email a week after an order that asks you to rate what you bought.',
-			'campaigns' => array(),
+			'campaigns' => array( 'review_catchup' ),
 			'kinds'     => array( 'post_purchase' ),
 		),
 		'carts'         => array(

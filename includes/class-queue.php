@@ -138,6 +138,9 @@ class Queue {
 		global $wpdb;
 		$now   = DB::now();
 		$c     = Campaigns::get( $campaign_id );
+		if ( $c && 'review_catchup' === $c->type ) {
+			return self::enqueue_catchup( $c ); // Recent buyers only, never the subscriber list.
+		}
 		$topic = $c ? Subscribers::topic_for( $c->type ) : '';
 		// Opt-in topics (the weekly recap) go only to people who turned them on.
 		$match = Subscribers::is_optin( $topic ) ? 'FIND_IN_SET(%s, optins) > 0' : 'FIND_IN_SET(%s, optouts) = 0';
@@ -156,6 +159,19 @@ class Queue {
 		);
 		$wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL
 		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . DB::table( 'queue' ) . " WHERE kind = 'campaign' AND ref_id = %d", $campaign_id ) );
+	}
+
+	/** Queue the catch-up review request, one row per recent buyer who still gets review requests. */
+	private static function enqueue_catchup( $c ) {
+		$n = 0;
+		foreach ( Reviews::catchup( (int) ( $c->d['days'] ?? 90 ) ) as $email => $who ) {
+			$o   = $who['order'];
+			$sub = Subscribers::ensure_contact( $email, $o->get_billing_first_name(), $o->get_billing_last_name(), $o->get_customer_id() );
+			if ( Subscribers::wants( $sub, 'reviews' ) && self::enqueue( 'campaign', $email, array( 'ref_id' => (int) $c->id, 'subscriber_id' => (int) $sub->id ) ) ) {
+				++$n;
+			}
+		}
+		return $n;
 	}
 
 	public static function cancel_for_email( $email, $kinds ) {
