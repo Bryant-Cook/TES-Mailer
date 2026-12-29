@@ -64,6 +64,7 @@ class Queue {
 			Share_Watch::maybe_run();
 			Generator::maybe_generate_weekly();
 			Campaigns::send_proofs();
+			Campaigns::approval_alerts();
 			Campaigns::start_due();
 			if ( class_exists( 'WooCommerce' ) ) {
 				Carts::scan();

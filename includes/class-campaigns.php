@@ -412,6 +412,53 @@ class Campaigns {
 		}
 	}
 
+	/** Campaigns with a send time that still wait for approval. */
+	public static function unapproved() {
+		global $wpdb;
+		$out = array();
+		foreach ( $wpdb->get_col( 'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE status = 'review' AND scheduled_at IS NOT NULL" ) as $id ) {
+			$c = self::get( (int) $id );
+			// Skip a newsletter that sends by itself, and drafts that a setting paused.
+			if ( $c && ! ( 'newsletter' === $c->type && Settings::get( 'newsletter_auto_send' ) ) && empty( $c->d['paused_by_settings'] ) ) {
+				$out[] = $c;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Mac pushes for a campaign that nobody approved: one an hour before its send time, and one
+	 * as soon as the time passes. Runs on every 5-minute tick. The words "once you approve" and
+	 * "did not send" make the Mac show a red card that stays until it is clicked (~/bin/notify).
+	 */
+	public static function approval_alerts() {
+		$log = (array) get_option( 'tes_mailer_approval_alerts', array() );
+		$new = $log;
+		foreach ( self::unapproved() as $c ) {
+			$left = strtotime( $c->scheduled_at . ' UTC' ) - time();
+			if ( $left > HOUR_IN_SECONDS || $left < -DAY_IN_SECONDS ) {
+				continue; // The daily reminder covers the days before and after.
+			}
+			$key = $c->id . '|' . $c->scheduled_at . '|' . ( $left > 0 ? 'soon' : 'missed' );
+			if ( in_array( $key, $log, true ) ) {
+				continue;
+			}
+			Notify::push( self::approval_message( $c, $left ), Notify::edit_url( $c->id ) );
+			$new[] = $key;
+		}
+		if ( $new !== $log ) {
+			update_option( 'tes_mailer_approval_alerts', array_slice( $new, -100 ), false );
+		}
+	}
+
+	/** @param int $left Seconds until the send time. Negative when it passed. */
+	public static function approval_message( $c, $left ) {
+		$when = self::utc_to_local( $c->scheduled_at, 'M j g:ia' );
+		return $left > 0
+			? sprintf( '%s is not approved. It sends %s once you approve it.', self::type_label( $c->type ), $when )
+			: sprintf( '%s did not send at %s, because it is not approved. Open it to send it now or pick a new time.', self::type_label( $c->type ), $when );
+	}
+
 	/**
 	 * Proof copies: each campaign with a send time gets one copy at the test
 	 * address "proof_hours" before it goes out, so Bryant reads the real email

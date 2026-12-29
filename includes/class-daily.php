@@ -40,18 +40,12 @@ class Daily {
 		}
 	}
 
+	/** Each morning: red card for every unapproved campaign that sends within 72 hours, or whose time passed. */
 	public static function review_reminders() {
-		global $wpdb;
-		$rows = $wpdb->get_results( 'SELECT id, subject, scheduled_at FROM ' . DB::table( 'campaigns' ) . " WHERE status = 'review' AND type IN ('newsletter','year_in_review','sale','sleeves','recording')" );
-		foreach ( $rows as $r ) {
-			if ( ! $r->scheduled_at ) {
-				continue;
-			}
-			$hours = ( strtotime( $r->scheduled_at . ' UTC' ) - time() ) / HOUR_IN_SECONDS;
-			if ( $hours <= 0 && ! Settings::get( 'newsletter_auto_send' ) ) {
-				Notify::push( 'Newsletter send time passed and the draft is still not approved. Open TES Mailer to send it.', Notify::edit_url( $r->id ) );
-			} elseif ( $hours > 0 && $hours <= 72 ) {
-				Notify::push( sprintf( 'Reminder: the newsletter draft sends %s once you approve it. Review it in WP Admin > TES Mailer.', Campaigns::utc_to_local( $r->scheduled_at ) ), Notify::edit_url( $r->id ) );
+		foreach ( Campaigns::unapproved() as $c ) {
+			$left = strtotime( $c->scheduled_at . ' UTC' ) - time();
+			if ( $left <= 72 * HOUR_IN_SECONDS ) {
+				Notify::push( Campaigns::approval_message( $c, $left ), Notify::edit_url( $c->id ) );
 			}
 		}
 	}
