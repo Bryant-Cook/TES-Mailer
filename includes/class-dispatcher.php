@@ -158,7 +158,7 @@ class Dispatcher {
 		}
 		return Mailer::send(
 			$sub->email,
-			Templates::personalize_text( Settings::get( 'coupon_reminder_subject' ), $sub ),
+			Templates::personalize_text( Coupons::reminder_subject( $expires_ts ), $sub ),
 			Tracking::wrap( Templates::personalize( Templates::coupon_reminder( $sub, $code, $expires_ts ), $sub ), 'coupon_reminder', $sub->id, $sub->id, 'welcome-coupon-reminder' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);

@@ -103,6 +103,18 @@ class Coupons {
 		return ( $ts > time() ) ? $ts : 0;
 	}
 
+	/** The reminder subject, with "5 days left" changed to the time that is really left on this code. */
+	public static function reminder_subject( $expires_ts ) {
+		$subject = (string) Settings::get( 'coupon_reminder_subject' );
+		if ( wp_date( 'Y-m-d', (int) $expires_ts ) === wp_date( 'Y-m-d' ) ) {
+			$left = 'Last day';
+		} else {
+			$days = max( 1, (int) ceil( ( (int) $expires_ts - time() ) / DAY_IN_SECONDS ) );
+			$left = 1 === $days ? '1 day left' : $days . ' days left';
+		}
+		return (string) preg_replace( '/\b\d+ days? left\b/i', $left, $subject );
+	}
+
 	/**
 	 * Queue a Day-25 reminder (5 days before expiry) for subscribers whose welcome
 	 * code has not been used yet and who still have not placed a first order.
@@ -117,11 +129,13 @@ class Coupons {
 		$days_left = max( 1, (int) Settings::get( 'coupon_reminder_days_left' ) );
 		$window    = $now + $days_left * DAY_IN_SECONDS;
 
+		// The subscribers table and the WordPress tables can use different collations, and MySQL
+		// refuses to compare such columns, so the join names one.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT s.id, s.email, s.coupon_code, CAST(e.meta_value AS UNSIGNED) AS expires_ts
 				FROM {$subs} s
-				INNER JOIN {$wpdb->posts} p ON p.post_type = 'shop_coupon' AND p.post_status = 'publish' AND p.post_title = s.coupon_code
+				INNER JOIN {$wpdb->posts} p ON p.post_type = 'shop_coupon' AND p.post_status = 'publish' AND p.post_title = s.coupon_code COLLATE utf8mb4_unicode_ci
 				INNER JOIN {$wpdb->postmeta} e ON e.post_id = p.ID AND e.meta_key = 'date_expires'
 				LEFT JOIN {$wpdb->postmeta} u ON u.post_id = p.ID AND u.meta_key = 'usage_count'
 				WHERE s.status = 'subscribed'
@@ -134,6 +148,11 @@ class Coupons {
 				$window
 			)
 		);
+
+		if ( $wpdb->last_error ) {
+			Notify::push( 'The coupon reminder check failed, so no reminders go out. ' . mb_substr( $wpdb->last_error, 0, 120 ), admin_url( 'admin.php?page=tes-mailer-campaigns&action=trigger&trigger=coupon_reminder' ) );
+			return 0;
+		}
 
 		$queued = 0;
 		foreach ( $rows as $r ) {
