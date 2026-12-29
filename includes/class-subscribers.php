@@ -352,6 +352,59 @@ class Subscribers {
 		);
 	}
 
+	/**
+	 * Subscribers who bought from the store but show no opens or clicks. The "Still Want These?" email goes only to them.
+	 *
+	 * @return int[] Subscriber IDs.
+	 */
+	public static function quiet_customers() {
+		global $wpdb;
+		return array_map(
+			'intval',
+			$wpdb->get_col(
+				$wpdb->prepare(
+					'SELECT s.id FROM ' . DB::table( 'subscribers' ) . " s WHERE s.status = 'subscribed' AND s.inactive_at IS NULL AND s.last_active_at IS NULL AND s.created_at < %s
+					AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} m WHERE m.meta_key = '_billing_email' AND m.meta_value = s.email COLLATE utf8mb4_unicode_ci)",
+					gmdate( 'Y-m-d H:i:s', time() - 90 * DAY_IN_SECONDS )
+				)
+			)
+		);
+	}
+
+	/**
+	 * The "Still Want These?" email says that campaigns stop without a click. Two weeks after it went out,
+	 * keep that promise: people who got it and did not click anything or save their preferences since then
+	 * become inactive. An open alone does not count.
+	 */
+	public static function winback_close() {
+		global $wpdb;
+		$done = array_map( 'intval', (array) get_option( 'tes_mailer_winback_closed', array() ) );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, started_at FROM ' . DB::table( 'campaigns' ) . " WHERE type = 'winback' AND status = 'sent' AND started_at <= %s", gmdate( 'Y-m-d H:i:s', time() - 14 * DAY_IN_SECONDS ) ) );
+		foreach ( $rows as $c ) {
+			if ( in_array( (int) $c->id, $done, true ) ) {
+				continue;
+			}
+			$e     = DB::table( 'events' );
+			$sent  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . DB::table( 'queue' ) . " WHERE kind = 'campaign' AND ref_id = %d AND status = 'sent'", $c->id ) );
+			$ended = (int) $wpdb->query(
+				$wpdb->prepare(
+					'UPDATE ' . DB::table( 'subscribers' ) . ' s INNER JOIN ' . DB::table( 'queue' ) . " q ON q.subscriber_id = s.id AND q.kind = 'campaign' AND q.ref_id = %d AND q.status = 'sent'
+					SET s.inactive_at = %s
+					WHERE s.status = 'subscribed' AND s.inactive_at IS NULL
+					AND NOT EXISTS (SELECT 1 FROM {$e} k WHERE k.subscriber_id = s.id AND k.type = 'click' AND k.created_at >= %s)
+					AND (s.last_active_at IS NULL OR s.last_active_at < %s OR EXISTS (SELECT 1 FROM {$e} o WHERE o.subscriber_id = s.id AND o.type = 'open' AND o.created_at = s.last_active_at))", // phpcs:ignore WordPress.DB.PreparedSQL
+					$c->id,
+					DB::now(),
+					$c->started_at,
+					$c->started_at
+				)
+			);
+			$done[] = (int) $c->id;
+			update_option( 'tes_mailer_winback_closed', $done, false );
+			Notify::push( sprintf( 'Still Want These results: %d of %d people got the email and did not click, so they no longer get campaigns.', $ended, $sent ), Notify::edit_url( $c->id ) );
+		}
+	}
+
 	/** Record activity (signup, preferences save). Clears the sunset flag. */
 	public static function mark_active( $id ) {
 		global $wpdb;

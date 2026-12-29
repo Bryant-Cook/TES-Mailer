@@ -264,6 +264,12 @@ class Frontend {
 	 * first: it turns off caching, saves a posted preferences form, and redirects old links.
 	 */
 	public static function maybe_prefs() {
+		if ( 'keep' === ( $_GET['tes_email'] ?? '' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			// The button in the "Still Want These?" email. The tracked click is what keeps the person on the list.
+			self::no_cache();
+			self::render_page( 'You Are on the List', '<h1 class="tes-mailer-title font-header-stack color-primary-1">You Are on the List</h1><p role="status">Thanks! We will keep sending you the best videos of the month, new sideboard guides, and store sales.</p><p>To choose which emails you get, use the "Email preferences" link at the bottom of any email from us.</p><p><a href="' . esc_url( home_url( '/' ) ) . '">Go to The EPIC Storm</a></p>' );
+			exit;
+		}
 		$page   = Subscribers::prefs_page_id();
 		$legacy = ( $_GET['tes_email'] ?? '' ) === 'prefs'; // phpcs:ignore WordPress.Security.NonceVerification
 		if ( ! $legacy && ! ( $page && is_page( $page ) ) ) {

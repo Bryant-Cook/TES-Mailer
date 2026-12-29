@@ -141,6 +141,14 @@ class Queue {
 		if ( $c && 'review_catchup' === $c->type ) {
 			return self::enqueue_catchup( $c ); // Recent buyers only, never the subscriber list.
 		}
+		if ( $c && 'winback' === $c->type ) {
+			$n = 0; // Quiet customers only, never the whole subscriber list.
+			foreach ( Subscribers::quiet_customers() as $sid ) {
+				$sub = Subscribers::get( $sid );
+				$n  += $sub && self::enqueue( 'campaign', $sub->email, array( 'ref_id' => (int) $c->id, 'subscriber_id' => $sid ) ) ? 1 : 0;
+			}
+			return $n;
+		}
 		$topic = $c ? Subscribers::topic_for( $c->type ) : '';
 		// Opt-in topics (the weekly recap) go only to people who turned them on.
 		$match = Subscribers::is_optin( $topic ) ? 'FIND_IN_SET(%s, optins) > 0' : 'FIND_IN_SET(%s, optouts) = 0';

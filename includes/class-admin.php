@@ -465,7 +465,11 @@ class Admin {
 			echo '<p class="description">While the review offer is on, the discount box replaces the headline. Subject tokens: {first_name}, {percent}.</p>';
 			self::field( 'Orders from the last (days)', 'd[days]', $d['days'] ?? 90, 'number', 'Orders that still wait for their regular 7-day review email are left out.' );
 		} else {
-			if ( 'invite' === $c->type ) {
+			if ( 'winback' === $c->type ) {
+				echo '<p class="description">This goes only to customers with no opens or clicks, never to the whole list. Right now that is ' . count( Subscribers::quiet_customers() ) . ' people. Two weeks after it sends, everyone who did not click stops getting campaigns.</p>';
+				self::field( 'Note below the list', 'd[body]', $d['body'] ?? '', 'textarea' );
+				self::field( 'Button label', 'd[button]', $d['button'] ?? 'Keep Me on the List' );
+			} elseif ( 'invite' === $c->type ) {
 				echo '<p class="description">Separate the intro paragraphs with a blank line. The list of email types comes from the preferences page topics.</p>';
 				self::field( 'Note below the list', 'd[body]', $d['body'] ?? '', 'textarea' );
 				self::field( 'Button label', 'd[button]', $d['button'] ?? 'Choose My Emails' );
@@ -476,7 +480,7 @@ class Admin {
 			}
 		}
 
-		$no_guides = in_array( $c->type, array( 'sleeves', 'recording', 'invite', 'review_catchup' ), true );
+		$no_guides = in_array( $c->type, array( 'sleeves', 'recording', 'invite', 'review_catchup', 'winback' ), true );
 		if ( ! $no_guides ) {
 			echo '<h2>Sideboard guides row</h2>';
 		}
@@ -487,7 +491,7 @@ class Admin {
 		for ( $i = 0; ! $no_guides && $i < 3; $i++ ) {
 			self::product_select( 'Guide ' . ( $i + 1 ), 'd[guides][' . $i . ']', $d['guides'][ $i ] ?? 0, Settings::get( 'guides_category' ) );
 		}
-		if ( ! in_array( $c->type, array( 'recording', 'invite', 'review_catchup' ), true ) ) {
+		if ( ! in_array( $c->type, array( 'recording', 'invite', 'review_catchup', 'winback' ), true ) ) {
 			self::review_select( $d['review_id'] ?? 0 );
 		}
 		if ( $is_video_digest || 'sale' === $c->type ) {
@@ -511,7 +515,7 @@ class Admin {
 			} else {
 				echo '<button class="button button-primary" name="do" value="approve">Approve and schedule</button> ';
 			}
-			echo '<button class="button" name="do" value="send_now" data-confirm="' . ( 'review_catchup' === $c->type ? 'Send this to the recent buyers now?' : 'Send this to every subscriber now?' ) . '">Send now</button> ';
+			echo '<button class="button" name="do" value="send_now" data-confirm="' . ( 'review_catchup' === $c->type ? 'Send this to the recent buyers now?' : ( 'winback' === $c->type ? 'Send this to the quiet customers now?' : 'Send this to every subscriber now?' ) ) . '">Send now</button> ';
 			if ( $is_video_digest ) {
 				echo '<button class="button" name="do" value="regenerate" data-confirm="Replace this draft with fresh YouTube data?">Rebuild from YouTube</button> ';
 			} elseif ( 'sleeves' === $c->type ) {

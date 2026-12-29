@@ -1499,6 +1499,35 @@ class Templates {
 	 * (the weekly recap marked NEW), choose yours or unsubscribe. Goes to everyone subscribed,
 	 * because the campaign type "invite" belongs to no topic.
 	 */
+	/** "Still Want These?": asks quiet customers to click once to stay on the list. */
+	public static function winback( $d, $c = null ) {
+		$intro  = self::h1( $d['headline'] ?? 'Still Want These?' );
+		$intro .= self::p( 'Hey {{first_name}},' );
+		foreach ( array_filter( array_map( 'trim', explode( "\n\n", (string) ( $d['intro'] ?? '' ) ) ) ) as $para ) {
+			$intro .= self::p( $para );
+		}
+		$intro .= '<div style="padding:8px 0 0;">' . self::button( add_query_arg( 'tes_email', 'keep', home_url( '/' ) ), $d['button'] ?? 'Keep Me on the List', 'red', true ) . '</div>';
+		$rows   = self::row( $intro, null, '32px 32px 24px' );
+		$list   = self::label( 'What you get' );
+		foreach ( array( 'newsletter', 'guides', 'deals' ) as $key ) {
+			$t     = Subscribers::TOPICS[ $key ];
+			$list .= '<div style="padding:14px 0;border-top:1px solid ' . self::LINE . ';"><p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:' . self::HEAD . ';">' . self::e( $t['label'] ) . '</p>';
+			$list .= self::p( $t['desc'], true, 15 ) . '</div>';
+		}
+		$rows  .= self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:22px 24px 8px;">' . $list . '</td></tr></table>', null, '0 32px 24px' );
+		$outro  = ! empty( $d['body'] ) ? self::p( $d['body'], true, 15 ) : '';
+		$outro .= '<p style="margin:0;font-family:' . self::F_BODY . ';font-size:15px;line-height:24px;color:' . self::MUTED . ';">Want only some of them? <a href="{{prefs_url}}" style="color:' . self::RED_TXT . ';text-decoration:underline;">Choose your emails</a>.</p>';
+		$rows  .= self::row( $outro, null, '0 32px 32px' );
+		return self::layout(
+			$rows,
+			array(
+				'title'     => 'Still want our emails?',
+				'preheader' => $c->preheader ?? '',
+				'eyebrow'   => $d['eyebrow'] ?? '',
+			)
+		);
+	}
+
 	public static function invite( $d, $c = null ) {
 		$tmp    = 'https://prefs.placeholder.invalid/';
 		$intro  = self::h1( $d['headline'] ?? 'Choose Your Emails' );

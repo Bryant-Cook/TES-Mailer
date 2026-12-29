@@ -34,6 +34,7 @@ class Daily {
 		if ( file_exists( $log ) && filesize( $log ) > 1048576 ) {
 			file_put_contents( $log, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		}
+		Subscribers::winback_close();
 		if ( class_exists( 'WooCommerce' ) ) {
 			Carts::expire_old();
 			Coupons::cleanup_expired();
