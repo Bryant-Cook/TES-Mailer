@@ -30,6 +30,9 @@ class Settings {
 			// Sunset rule: subscribers with no open, click, signup, or preferences save in this many days
 			// stop getting campaigns. 0 = off. Order emails and automations still send.
 			'sunset_days'            => 180,
+			// Campaigns go only to people who opened, clicked, signed up, or saved preferences in this many
+			// days. 0 = off. Added after Amazon SES put the account under review for spam complaints (2026-12-29).
+			'engaged_days'           => 90,
 			// Open and click tracking started on this date, so nobody counts as inactive before it plus sunset_days.
 			'sunset_since'           => '2026-11-16',
 			'style_wc_emails'        => 1,  // Use the TES design for WooCommerce order emails.

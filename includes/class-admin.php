@@ -1363,6 +1363,7 @@ class Admin {
 				'per_hour'         => array( 'Emails per hour, all kinds', 'number', 'DreamHost allows about 100 per hour.' ),
 				'reserve_per_hour' => array( 'Kept free each hour for order emails', 'number', 'The newsletter never uses these.' ),
 				'sunset_days'      => array( 'Stop campaigns after this many days with no opens or clicks', 'number', 'Inactive subscribers stay subscribed and still get order emails. A signup or preferences save brings them back. 0 = off.' ),
+				'engaged_days'     => array( 'Send campaigns only to people active in this many days', 'number', 'Active means an open, a click, a signup, or a preferences save. Everyone else stays subscribed and still gets order emails. The weekly recap always goes to everyone who chose it. 0 = off.' ),
 				'transport'        => array( 'Send through', 'select', '', array( 'mail' => 'This server (PHP mail)', 'smtp' => 'An SMTP mailbox' ) ),
 				'smtp_host'        => array( 'SMTP host', 'text' ),
 				'smtp_port'        => array( 'SMTP port', 'number' ),

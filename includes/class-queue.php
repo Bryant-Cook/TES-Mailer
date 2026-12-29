@@ -130,6 +130,8 @@ class Queue {
 	 * Queue a campaign for every subscribed contact in one query. Returns the row count.
 	 * Contacts who turned off the campaign's topic on the preferences page are left out,
 	 * and so are contacts the sunset rule marked inactive (see Subscribers::sunset()).
+	 * With "engaged_days" set, only people active in that many days get it. Mail to people who
+	 * never open it brings spam complaints. Opt-in topics skip this rule: those people asked for them.
 	 */
 	public static function enqueue_campaign( $campaign_id ) {
 		global $wpdb;
@@ -138,9 +140,14 @@ class Queue {
 		$topic = $c ? Subscribers::topic_for( $c->type ) : '';
 		// Opt-in topics (the weekly recap) go only to people who turned them on.
 		$match = Subscribers::is_optin( $topic ) ? 'FIND_IN_SET(%s, optins) > 0' : 'FIND_IN_SET(%s, optouts) = 0';
+		$days  = Subscribers::is_optin( $topic ) ? 0 : (int) Settings::get( 'engaged_days' );
+		if ( $days > 0 ) {
+			$cutoff = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+			$match .= $wpdb->prepare( ' AND ( last_active_at >= %s OR created_at >= %s )', $cutoff, $cutoff );
+		}
 		$sql   = $wpdb->prepare(
 			'INSERT IGNORE INTO ' . DB::table( 'queue' ) . " (kind, ref_id, subscriber_id, email, priority, payload, status, send_after, created_at)
-			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND inactive_at IS NULL AND {$match}", // phpcs:ignore WordPress.DB.PreparedSQL -- $match is one of two fixed strings.
+			SELECT 'campaign', %d, id, email, 5, '', 'queued', %s, %s FROM " . DB::table( 'subscribers' ) . " WHERE status = 'subscribed' AND inactive_at IS NULL AND {$match}", // phpcs:ignore WordPress.DB.PreparedSQL -- $match is a fixed string plus a prepared date check.
 			$campaign_id,
 			$now,
 			$now,
