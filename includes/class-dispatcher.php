@@ -138,7 +138,7 @@ class Dispatcher {
 		);
 	}
 
-	/** The codes that a review earned. Saved on the order first, so a retry sends the same codes. */
+	/** The code that a review earned. Saved on the order first, so a retry sends the same code. */
 	private static function review_reward( $row ) {
 		$order = function_exists( 'wc_get_order' ) ? wc_get_order( $row->ref_id ) : null;
 		if ( ! $order || ! in_array( $order->get_status(), array( 'completed', 'processing' ), true ) ) {
@@ -149,19 +149,19 @@ class Dispatcher {
 			return self::skip( 'address bounces' );
 		}
 		self::name_from_order( $sub, $order );
-		$codes = $order->get_meta( Reviews::REWARD_ORDER );
-		if ( ! is_array( $codes ) || empty( $codes['merch'] ) ) {
-			$codes = Coupons::create_reward( $order->get_billing_email(), $order->get_id() );
-			if ( ! $codes ) {
-				return new \WP_Error( 'coupon', 'Could not create the review codes.' );
+		$reward = $order->get_meta( Reviews::REWARD_ORDER );
+		if ( ! is_array( $reward ) || empty( $reward['code'] ) ) {
+			$reward = Coupons::create_reward( $order->get_billing_email(), $order->get_id() );
+			if ( ! $reward ) {
+				return new \WP_Error( 'coupon', 'Could not create the review code.' );
 			}
-			$order->update_meta_data( Reviews::REWARD_ORDER, $codes );
+			$order->update_meta_data( Reviews::REWARD_ORDER, $reward );
 			$order->save();
 		}
 		return Mailer::send(
 			$sub->email,
 			Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub ),
-			Tracking::wrap( Templates::personalize( Templates::review_reward( $codes ), $sub ), 'review_reward', $order->get_id(), $sub->id, 'review-reward' ),
+			Tracking::wrap( Templates::personalize( Templates::review_reward( $reward ), $sub ), 'review_reward', $order->get_id(), $sub->id, 'review-reward' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}

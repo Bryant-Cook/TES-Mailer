@@ -121,7 +121,7 @@ class Admin {
 			'coupon_reminder' => 'Welcome code reminder (Day 25)',
 			'abandoned'       => 'Abandoned checkout',
 			'post_purchase'   => 'Review request',
-			'review_reward'   => 'Review thank-you codes',
+			'review_reward'   => 'Review thank-you code',
 			'guide_update'    => 'Sideboard guide update',
 		) as $kind => $label ) {
 			$st = Tracking::stats( $kind );
@@ -798,16 +798,15 @@ class Admin {
 				),
 			),
 			'review_reward'   => array(
-				'title'      => 'Review Thank-You Codes',
+				'title'      => 'Review Thank-You Code',
 				'subject'    => (string) Settings::get( 'review_reward_subject' ),
 				'when'       => 'Within minutes after a buyer leaves a review, whatever the star rating (one per order)',
 				'enable_key' => 'review_reward_enabled',
 				'stats_kind' => 'review_reward',
 				'fields'     => array(
-					'review_reward_enabled' => array( 'Offer thank-you codes for reviews', 'checkbox' ),
-					'review_reward_merch'   => array( 'Discount on TES merch (%)', 'number' ),
-					'review_reward_guide'   => array( 'Discount on one sideboard guide (%)', 'number' ),
-					'review_reward_days'    => array( 'Codes expire after (days)', 'number' ),
+					'review_reward_enabled' => array( 'Offer a thank-you code for reviews', 'checkbox' ),
+					'review_reward_percent' => array( 'Discount (%)', 'number', 'Works on TES merch or on one sideboard guide, whichever saves the buyer more.' ),
+					'review_reward_days'    => array( 'Code expires after (days)', 'number' ),
 					'review_reward_subject' => array( 'Subject line', 'text', 'Use {first_name} to add their name.' ),
 				),
 			),
@@ -969,7 +968,7 @@ class Admin {
 			case 'review_reward':
 				return array(
 					'subject' => Templates::personalize_text( (string) Settings::get( 'review_reward_subject' ), $sub ),
-					'html'    => Templates::personalize( Templates::review_reward( array( 'merch' => 'THANKS-TEST01', 'guide' => 'THANKS-TEST02', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub ),
+					'html'    => Templates::personalize( Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub ),
 				);
 			case 'guide_update':
 			case 'guide_update_multi':
@@ -1506,10 +1505,9 @@ class Admin {
 				'post_purchase_days'     => array( 'Send after (days)', 'number' ),
 				'post_purchase_subject'  => array( 'Review request subject', 'text' ),
 				'reviews_auto_approve'   => array( 'Publish reviews right away (they come from verified buyers)', 'checkbox' ),
-				'review_reward_enabled'  => array( 'Offer thank-you codes for reviews', 'checkbox' ),
-				'review_reward_merch'    => array( 'Review reward: discount on TES merch (%)', 'number' ),
-				'review_reward_guide'    => array( 'Review reward: discount on one sideboard guide (%)', 'number' ),
-				'review_reward_days'     => array( 'Review reward: codes expire after (days)', 'number' ),
+				'review_reward_enabled'  => array( 'Offer a thank-you code for reviews', 'checkbox' ),
+				'review_reward_percent'  => array( 'Review reward: discount on TES merch or one sideboard guide (%)', 'number' ),
+				'review_reward_days'     => array( 'Review reward: code expires after (days)', 'number' ),
 				'review_reward_subject'  => array( 'Review reward subject', 'text' ),
 				'guide_announce_enabled'     => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),
 				'guide_update_enabled'       => array( 'Email past buyers when an existing sideboard guide is updated', 'checkbox' ),

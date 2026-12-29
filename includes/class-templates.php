@@ -1671,11 +1671,11 @@ class Templates {
 		return self::row( $list, null, '8px 32px 20px' );
 	}
 
-	/** How to leave a review, and the thank-you codes it earns. */
+	/** How to leave a review, and the thank-you code it earns. */
 	private static function review_offer() {
 		$in  = self::label( 'A thank-you for your time' );
-		$in .= self::p( 'Leave an honest review, good or bad, and we will email you ' . Reviews::offer_text() . '. You pick which one to use.' );
-		$in .= self::p( 'Tap a star above, write a sentence or two, and submit. You do not need to log in. You get one thank-you per order, the codes work with this email address, and your review will show a short note that you received a discount.', true, 14 );
+		$in .= self::p( 'Leave an honest review, good or bad, and we will email you a code for ' . Reviews::offer_text() . '.' );
+		$in .= self::p( 'Tap a star above, write a sentence or two, and submit. You do not need to log in. You get one code per order, it works with this email address, and your review will show a short note that you received a discount.', true, 14 );
 		return self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:20px 24px 8px;">' . $in . '</td></tr></table>', null, '0 32px 28px' );
 	}
 
@@ -1725,34 +1725,29 @@ class Templates {
 		);
 	}
 
-	/** The thank-you codes for a review. $codes from Coupons::create_reward(). */
-	public static function review_reward( array $codes ) {
-		$expires = wp_date( 'F j, Y', (int) $codes['expires'] );
+	/** The thank-you code for a review. $reward from Coupons::create_reward(). */
+	public static function review_reward( array $reward ) {
+		$expires = wp_date( 'F j, Y', (int) $reward['expires'] );
+		$guides  = get_term_link( (string) Settings::get( 'guides_category' ), 'product_cat' );
+		$guides  = is_wp_error( $guides ) ? home_url( '/shop/' ) : $guides;
 		$intro   = self::h1( 'Thanks for Your Review' );
 		$intro  .= self::p( 'Hey {{first_name}},' );
-		$intro  .= self::p( 'Your review helps other players pick the right guides and gear. Here are two codes. Pick the one you like: once you use one, the other turns off.' );
+		$intro  .= self::p( 'Your review helps other players pick the right guides and gear. Here is ' . Reviews::offer_text() . ' to say thanks.' );
 		$rows    = self::row( $intro, null, '32px 32px 8px' );
-		$guides  = get_term_link( (string) Settings::get( 'guides_category' ), 'product_cat' );
-		$boxes   = array(
-			array( $codes['merch'], (int) Settings::get( 'review_reward_merch' ) . '% off TES merch', 'Good on the Mini-Token Combo Pack, shirts, stickers, and more.', Coupons::shop_url(), 'Shop TES Merch', 'red' ),
-			array( $codes['guide'], (int) Settings::get( 'review_reward_guide' ) . '% off a sideboard guide', 'Good on any one sideboard guide.', is_wp_error( $guides ) ? home_url( '/shop/' ) : $guides, 'Shop Sideboard Guides', 'blue' ),
-		);
-		foreach ( $boxes as $b ) {
-			$box   = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
-			$box  .= self::label( $b[1] );
-			$box  .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:30px;letter-spacing:3px;color:' . self::HEAD . ';">' . self::e( $b[0] ) . '</p>';
-			$box  .= self::p( $b[2], true, 14 );
-			$box  .= self::button( $b[3], $b[4], $b[5], true );
-			$box  .= '</td></tr></table>';
-			$rows .= self::row( $box, null, '8px 32px 12px' );
-		}
-		$rows .= self::row( self::p( 'Enter your code at checkout by ' . $expires . ', and use this email address for your order. One use.', true, 14 ), null, '4px 32px 28px' );
+		$box     = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
+		$box    .= self::label( 'Your ' . (int) Settings::get( 'review_reward_percent' ) . '% off code' );
+		$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:' . self::HEAD . ';">' . self::e( $reward['code'] ) . '</p>';
+		$box    .= self::p( 'Good on TES merch (the Mini-Token Combo Pack, shirts, stickers, and more) or on any one sideboard guide. If your order has both, it takes off whichever saves you more.', true, 14 );
+		$box    .= self::button( Coupons::shop_url(), 'Shop TES Merch', 'red', true ) . self::button( $guides, 'Shop Sideboard Guides', 'blue', true );
+		$box    .= '</td></tr></table>';
+		$rows   .= self::row( $box, null, '8px 32px 12px' );
+		$rows   .= self::row( self::p( 'Enter it at checkout by ' . $expires . ', and use this email address for your order. One use.', true, 14 ), null, '4px 32px 28px' );
 		return self::layout(
 			$rows,
 			array(
 				'title'     => 'Thanks for your review',
 				'preheader' => Reviews::offer_text() . '. Good through ' . $expires . '.',
-				'eyebrow'   => 'YOUR THANK-YOU CODES',
+				'eyebrow'   => 'YOUR THANK-YOU CODE',
 				'reason'    => 'You are getting this email because you reviewed an order from The EPIC Storm.',
 			)
 		);

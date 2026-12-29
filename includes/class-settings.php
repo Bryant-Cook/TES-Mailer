@@ -153,12 +153,11 @@ class Settings {
 			'post_purchase_days'     => 7,
 			'post_purchase_subject'  => 'How are you liking your order, {first_name}?',
 			'reviews_auto_approve'   => 1,
-			// Thank-you codes for an honest review (any star rating), one reward per order.
+			// A thank-you code for an honest review (any star rating), one reward per order.
 			'review_reward_enabled'  => 1,
-			'review_reward_merch'    => 10,
-			'review_reward_guide'    => 20,
+			'review_reward_percent'  => 20,
 			'review_reward_days'     => 30,
-			'review_reward_subject'  => 'Thanks for your review, {first_name}! Here are your codes',
+			'review_reward_subject'  => 'Thanks for your review, {first_name}! Here is your code',
 
 			// Checkout opt-in.
 			'checkout_optin_enabled' => 1,

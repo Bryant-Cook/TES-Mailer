@@ -24,7 +24,7 @@ class Reviews {
 	/** True while a preview or test email renders: its stars open a practice page that saves nothing. */
 	public static $preview = false;
 
-	/** Set when the review that was just saved earned codes. */
+	/** Set when the review that was just saved earned a code. */
 	private static $rewarded = false;
 
 	public static function hooks() {
@@ -78,16 +78,16 @@ class Reviews {
 	}
 
 	/* ------------------------------------------------------------------
-	 * Thank-you codes. Any honest review earns them, whatever its star rating.
+	 * Thank-you code. Any honest review earns it, whatever its star rating.
 	 * ------------------------------------------------------------------ */
 
-	/** True when a review of this order still earns codes. */
+	/** True when a review of this order still earns a code. */
 	public static function offers_reward( $order ) {
 		return $order && Settings::get( 'review_reward_enabled' ) && ! $order->get_meta( self::REWARD_ORDER )
 			&& in_array( $order->get_status(), array( 'completed', 'processing' ), true );
 	}
 
-	/** Mark the review for the disclosure note, and queue the codes. The queue holds one reward row per order. */
+	/** Mark the review for the disclosure note, and queue the code. The queue holds one reward row per order. */
 	private static function reward( $order, $comment_id ) {
 		if ( ! Settings::get( 'review_reward_enabled' ) ) {
 			return false;
@@ -103,7 +103,7 @@ class Reviews {
 		);
 	}
 
-	/** A review from the product page. Only signed-in buyers count, so nobody can claim codes for another person. */
+	/** A review from the product page. Only signed-in buyers count, so nobody can claim a code for another person. */
 	public static function product_page_review( $comment_id, $approved ) {
 		$c = get_comment( $comment_id );
 		if ( ! $c || 'review' !== $c->comment_type || ! (int) $c->user_id || 'spam' === $approved || 'trash' === $approved ) {
@@ -152,10 +152,10 @@ class Reviews {
 		}
 	}
 
-	/** Email sample codes to a test address. The codes do not work at checkout. */
+	/** Email a sample code to a test address. The code does not work at checkout. */
 	public static function send_reward_test( $to, $prefix = '[TEST] ' ) {
 		$sub  = Subscribers::get_by_email( $to ) ?: (object) array( 'id' => 0, 'email' => $to, 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ) );
-		$html = Templates::review_reward( array( 'merch' => 'THANKS-TEST01', 'guide' => 'THANKS-TEST02', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) );
+		$html = Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) );
 		return Mailer::send(
 			$to,
 			$prefix . Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub ),
@@ -166,7 +166,7 @@ class Reviews {
 
 	/** The offer in one sentence, for the emails and the review page. */
 	public static function offer_text() {
-		return sprintf( '%d%% off TES merch or %d%% off a sideboard guide', (int) Settings::get( 'review_reward_merch' ), (int) Settings::get( 'review_reward_guide' ) );
+		return sprintf( '%d%% off TES merch or a sideboard guide', (int) Settings::get( 'review_reward_percent' ) );
 	}
 
 	/* ------------------------------------------------------------------
@@ -396,7 +396,7 @@ class Reviews {
 
 		if ( 'preview' === ( $_GET['tes_review'] ?? '' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			// Stars in test emails open this practice page. It never saves a review. Submitting it
-			// sends the codes email to the test address, so a test walks through the whole customer flow.
+			// sends the code email to the test address, so a test walks through the whole customer flow.
 			$p     = wc_get_product( $pid );
 			$ok    = $p && 'publish' === $p->get_status() && hash_equals( self::preview_token(), $key );
 			$state = ! $ok ? 'invalid' : ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ? 'thanks' : 'form' );
@@ -536,7 +536,7 @@ class Reviews {
 			$out .= $head;
 			$out .= '<p role="status">' . ( 'thanks' === $state ? 'Your review is saved. It helps other players more than you know. Keep storming!' : 'You already reviewed this product. Thank you!' ) . '</p>';
 			if ( 'thanks' === $state && ( self::$rewarded || ! $order ) ) {
-				$out .= '<p>Your thank-you codes (' . esc_html( self::offer_text() ) . ') are on the way to the email address on your order. They arrive within about 10 minutes.</p>';
+				$out .= '<p>Your code (' . esc_html( self::offer_text() ) . ') is on the way to the email address on your order. It arrives within about 10 minutes.</p>';
 			}
 			$left = $order ? self::unreviewed_items( $order ) : array();
 			if ( $left ) {
@@ -557,7 +557,7 @@ class Reviews {
 			$out .= '<p class="tes-mailer-error color-primary-1" role="alert">' . esc_html( $error ) . '</p>';
 		}
 		if ( ! $order || self::offers_reward( $order ) ) {
-			$out .= '<p>Leave an honest review, good or bad, and we will email you ' . esc_html( self::offer_text() ) . '. Your review will show a short note that you received a discount.</p>';
+			$out .= '<p>Leave an honest review, good or bad, and we will email you a code for ' . esc_html( self::offer_text() ) . '. Your review will show a short note that you received a discount.</p>';
 		}
 		$out .= '<form method="post" class="tes-mailer-review-form" novalidate>';
 		$out .= '<fieldset class="tes-mailer-stars"><legend>Your rating</legend><div class="tes-mailer-stars-row">';

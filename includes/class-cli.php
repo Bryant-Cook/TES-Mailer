@@ -319,7 +319,7 @@ class CLI {
 			$html    = Templates::personalize( Templates::abandoned( $cart, 1 ), $sub );
 		} elseif ( 'review_reward' === $what ) {
 			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub );
-			$html    = Templates::personalize( Templates::review_reward( array( 'merch' => 'THANKS-TEST01', 'guide' => 'THANKS-TEST02', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub );
+			$html    = Templates::personalize( Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub );
 		} elseif ( 'post_purchase' === $what ) {
 			// Sample products and practice links, so a test can never post a review for a real customer.
 			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub );
