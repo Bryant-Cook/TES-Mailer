@@ -26,6 +26,9 @@ class Reviews {
 	/** Set when the review that was just saved earned a code. */
 	private static $rewarded = false;
 
+	/** Set when the review that was just saved raised the code. */
+	private static $raised = false;
+
 	public static function hooks() {
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 5 );
 		add_action( 'comment_post', array( __CLASS__, 'product_page_review' ), 10, 2 );
@@ -55,6 +58,12 @@ class Reviews {
 		);
 	}
 
+	/** Sort product IDs so the one with the fewest reviews comes first. The main button opens that one. */
+	private static function fewest_reviews( $a, $b ) {
+		$n = static fn( $id ) => ( $p = wc_get_product( $id ) ) ? (int) $p->get_review_count() : 0;
+		return $n( $a ) <=> $n( $b );
+	}
+
 	/** Parent product IDs in an order that this buyer has not reviewed yet. */
 	public static function unreviewed_items( $order ) {
 		$email = $order->get_billing_email();
@@ -73,6 +82,7 @@ class Reviews {
 				$out[] = $pid;
 			}
 		}
+		usort( $out, array( __CLASS__, 'fewest_reviews' ) );
 		return $out;
 	}
 
@@ -86,12 +96,57 @@ class Reviews {
 			&& in_array( $order->get_status(), array( 'completed', 'processing' ), true );
 	}
 
+	/** Products from this order that were reviewed for the offer. */
+	public static function reviewed_count( $order ) {
+		global $wpdb;
+		return ! $order->get_id() ? 0 : (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(DISTINCT c.comment_post_ID) FROM {$wpdb->comments} c INNER JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID AND m.meta_key = %s AND m.meta_value = %s WHERE c.comment_type = 'review' AND c.comment_approved IN ('0','1')",
+				self::REWARD_COMMENT,
+				(string) $order->get_id()
+			)
+		);
+	}
+
+	/** The discount this order has earned so far, in percent. */
+	public static function earned_percent( $order ) {
+		return (int) Settings::get( 'review_reward_percent' ) + ( self::reviewed_count( $order ) >= 2 ? (int) Settings::get( 'review_reward_bonus' ) : 0 );
+	}
+
+	/** The higher discount, or 0 when this order cannot reach it (one product, bonus off, or the code was used). */
+	public static function bonus_percent( $order ) {
+		$bonus = (int) Settings::get( 'review_reward_bonus' );
+		if ( ! $order || $bonus <= 0 || ! Settings::get( 'review_reward_enabled' ) || ! in_array( $order->get_status(), array( 'completed', 'processing' ), true ) ) {
+			return 0;
+		}
+		if ( ! self::$preview ) {
+			$done = self::reviewed_count( $order );
+			$code = $order->get_meta( self::REWARD_ORDER );
+			if ( $done >= 2 || $done + count( self::unreviewed_items( $order ) ) < 2 || ( is_array( $code ) && ! Coupons::active_welcome_expires( $code['code'] ?? '' ) ) ) {
+				return 0;
+			}
+		}
+		return (int) Settings::get( 'review_reward_percent' ) + $bonus;
+	}
+
 	/** Mark the review for the disclosure note, and queue the code. The queue holds one reward row per order. */
 	private static function reward( $order, $comment_id ) {
 		if ( ! Settings::get( 'review_reward_enabled' ) ) {
 			return false;
 		}
 		update_comment_meta( $comment_id, self::REWARD_COMMENT, $order->get_id() );
+		if ( self::reviewed_count( $order ) >= 2 && (int) Settings::get( 'review_reward_bonus' ) > 0 ) {
+			// The first review's row is always ahead of this one. If its code was not sent yet, it goes out at the
+			// higher discount, and this row is skipped.
+			self::$raised = Queue::enqueue(
+				'review_bonus',
+				$order->get_billing_email(),
+				array(
+					'ref_id'   => $order->get_id(),
+					'priority' => 2,
+				)
+			);
+		}
 		return self::offers_reward( $order ) && Queue::enqueue(
 			'review_reward',
 			$order->get_billing_email(),
@@ -117,7 +172,7 @@ class Reviews {
 		);
 		foreach ( $orders as $order ) {
 			foreach ( $order->get_items() as $item ) {
-				if ( (int) $item->get_product_id() === (int) $c->comment_post_ID && self::offers_reward( $order ) ) {
+				if ( (int) $item->get_product_id() === (int) $c->comment_post_ID && ( self::offers_reward( $order ) || 1 === self::reviewed_count( $order ) ) ) {
 					self::reward( $order, $comment_id );
 					return;
 				}
@@ -138,26 +193,31 @@ class Reviews {
 		return substr( wp_hash( 'tes_review_preview' ), 0, 20 );
 	}
 
+	/** The two products in previews and tests: the best-selling guide and the featured product. */
+	private static function sample_ids() {
+		return array_values( array_filter( array_merge( Products::best_sellers( Settings::get( 'guides_category' ), 1 ), array( (int) Settings::get( 'featured_product_id' ) ) ) ) );
+	}
+
 	/** Render a review request for a preview or test, with best-selling products and practice links. */
 	public static function sample( callable $render ) {
-		$ids           = array_merge( Products::best_sellers( Settings::get( 'guides_category' ), 1 ), array( (int) Settings::get( 'featured_product_id' ) ) );
 		$order         = new \WC_Order(); // Never saved, so no real customer is in a test.
 		$order->set_status( 'completed' );
 		self::$preview = true;
 		try {
-			return $render( $order, array_values( array_filter( $ids ) ) );
+			return $render( $order, self::sample_ids() );
 		} finally {
 			self::$preview = false;
 		}
 	}
 
 	/** Email a sample code to a test address. The code does not work at checkout. */
-	public static function send_reward_test( $to, $prefix = '[TEST] ' ) {
+	public static function send_reward_test( $to, $prefix = '[TEST] ', $raised = false ) {
+		$pct  = (int) Settings::get( 'review_reward_percent' ) + ( $raised ? (int) Settings::get( 'review_reward_bonus' ) : 0 );
 		$sub  = Subscribers::get_by_email( $to ) ?: (object) array( 'id' => 0, 'email' => $to, 'first_name' => 'Bryant', 'token' => str_repeat( '0', 32 ) );
-		$html = Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) );
+		$html = Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS, 'percent' => $pct ), $raised );
 		return Mailer::send(
 			$to,
-			$prefix . Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub ),
+			$prefix . Templates::personalize_text( str_replace( '{percent}', (string) $pct, Settings::get( $raised ? 'review_bonus_subject' : 'review_reward_subject' ) ), $sub ),
 			Tracking::wrap( Templates::personalize( $html, $sub ), 'test', 0, 0, 'test-review-reward' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
@@ -172,8 +232,8 @@ class Reviews {
 	}
 
 	/** The offer in one sentence, for the emails and the review page. */
-	public static function offer_text() {
-		return sprintf( '%d%% off TES merch or a sideboard guide', (int) Settings::get( 'review_reward_percent' ) );
+	public static function offer_text( $percent = 0 ) {
+		return sprintf( '%d%% off TES merch or a sideboard guide', $percent ? (int) $percent : (int) Settings::get( 'review_reward_percent' ) );
 	}
 
 	/* ------------------------------------------------------------------
@@ -214,6 +274,9 @@ class Reviews {
 					$out[ $to ]['items'][ $pid ] = array( 'order' => $order, 'product_id' => $pid );
 				}
 			}
+		}
+		foreach ( $out as $to => $who ) {
+			uksort( $out[ $to ]['items'], array( __CLASS__, 'fewest_reviews' ) );
 		}
 		return $out;
 	}
@@ -407,10 +470,13 @@ class Reviews {
 			$p     = wc_get_product( $pid );
 			$ok    = $p && 'publish' === $p->get_status() && hash_equals( self::preview_token(), $key );
 			$state = ! $ok ? 'invalid' : ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ? 'thanks' : 'form' );
-			if ( 'thanks' === $state && ! get_transient( 'tes_review_preview_sent' ) ) {
-				set_transient( 'tes_review_preview_sent', 1, MINUTE_IN_SECONDS );
-				self::send_reward_test( (string) Settings::get( 'test_email' ) );
+			$second = ! empty( $_GET['s'] ); // phpcs:ignore WordPress.Security.NonceVerification -- Practice page: the second product.
+			$lock   = 'tes_review_preview_sent' . ( $second ? '_2' : '' );
+			if ( 'thanks' === $state && ! get_transient( $lock ) ) {
+				set_transient( $lock, 1, MINUTE_IN_SECONDS );
+				self::send_reward_test( (string) Settings::get( 'test_email' ), '[TEST] ', $second );
 			}
+			self::$raised = $second;
 			$html  = self::page_html( $state, null, $pid, $rating, '' );
 			Frontend::render_page( 'Review Your Order', '<p class="tes-mailer-error color-primary-1" role="note">Test page from a preview email. Nothing you submit here is saved.</p>' . $html );
 			return;
@@ -542,14 +608,21 @@ class Reviews {
 			$out  = '<h1 class="tes-mailer-title font-header-stack color-primary-1">' . ( 'thanks' === $state ? 'Thank you!' : 'Already reviewed' ) . '</h1>';
 			$out .= $head;
 			$out .= '<p role="status">' . ( 'thanks' === $state ? 'Your review is saved. It helps other players more than you know. Keep storming!' : 'You already reviewed this product. Thank you!' ) . '</p>';
-			if ( 'thanks' === $state && ( self::$rewarded || ! $order ) ) {
+			if ( 'thanks' === $state && self::$raised ) {
+				$out .= '<p>Your code is going up to ' . (int) ( (int) Settings::get( 'review_reward_percent' ) + (int) Settings::get( 'review_reward_bonus' ) ) . '% off, because you reviewed two products. We will email you when it is ready, within about 10 minutes.</p>';
+			} elseif ( 'thanks' === $state && ( self::$rewarded || ! $order ) ) {
 				$out .= '<p>Your code (' . esc_html( self::offer_text() ) . ') is on the way to the email address on your order. It arrives within about 10 minutes.</p>';
 			}
-			$left = $order ? self::unreviewed_items( $order ) : array();
+			$left  = $order ? self::unreviewed_items( $order ) : array();
+			$bonus = $order ? self::bonus_percent( $order ) : 0;
+			if ( ! $order && 'thanks' === $state && ! self::$raised && (int) Settings::get( 'review_reward_bonus' ) > 0 ) {
+				$left  = array_values( array_diff( self::sample_ids(), array( (int) $pid ) ) ); // Practice page.
+				$bonus = (int) Settings::get( 'review_reward_percent' ) + (int) Settings::get( 'review_reward_bonus' );
+			}
 			if ( $left ) {
-				$out .= '<h2 class="tes-mailer-subtitle font-header-stack mt-4">Review your other items</h2><ul class="tes-mailer-list">';
+				$out .= '<h2 class="tes-mailer-subtitle font-header-stack mt-4">' . ( $bonus ? 'Review one more, get ' . (int) $bonus . '% off' : 'Review your other items' ) . '</h2>' . ( $bonus ? '<p>Review a second product from this order, and your code goes up to ' . (int) $bonus . '% off.</p>' : '' ) . '<ul class="tes-mailer-list">';
 				foreach ( $left as $other ) {
-					$out .= '<li><a class="color-tertiary-1" href="' . esc_url( self::review_url( $order, $other ) ) . '">' . esc_html( Products::short_name( get_the_title( $other ) ) ) . '</a></li>';
+					$out .= '<li><a class="color-tertiary-1" href="' . esc_url( $order ? self::review_url( $order, $other ) : add_query_arg( array( 'tes_review' => 'preview', 'k' => self::preview_token(), 'p' => $other, 's' => 1 ), home_url( '/' ) ) ) . '">' . esc_html( Products::short_name( get_the_title( $other ) ) ) . '</a></li>';
 				}
 				$out .= '</ul>';
 			}

@@ -1673,12 +1673,15 @@ class Templates {
 	}
 
 	/** Top of a review request: the discount and one big button. $first = the item the button opens. */
-	private static function review_hero( array $first ) {
+	private static function review_hero( array $first, $bonus = 0, $same_order = true ) {
 		$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:28px 20px 20px;">';
 		$box .= self::label( 'Review your order' );
 		$box .= '<h1 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:60px;line-height:66px;color:' . self::RED_TXT . ';text-transform:uppercase;">Get ' . (int) Settings::get( 'review_reward_percent' ) . '% Off</h1>';
 		$box .= self::h2( 'TES merch or a sideboard guide', 20 );
 		$box .= self::p( 'Leave an honest review, good or bad, and we will email you the code in minutes. No login needed.' );
+		if ( $bonus ) {
+			$box .= '<div style="padding:14px 0 0;">' . self::h2( 'Review two, get ' . (int) $bonus . '% off', 20 ) . self::p( 'Review a second product' . ( $same_order ? '' : ' from the same order' ) . ', and your code goes up to ' . (int) $bonus . '%.', true, 15 ) . '</div>';
+		}
 		$box .= self::button( Reviews::review_url( $first['order'], $first['product_id'] ), 'Write My Review', 'red', true );
 		$box .= '</td></tr></table>';
 		return self::row( $box, null, '32px 32px 20px' );
@@ -1693,7 +1696,7 @@ class Templates {
 	public static function post_purchase( $order, $product_ids ) {
 		$items = array_map( static fn( $pid ) => array( 'order' => $order, 'product_id' => $pid ), array_values( $product_ids ) );
 		$offer = Reviews::offers_reward( $order );
-		$rows  = $offer ? self::review_hero( $items[0] ) : self::row( self::h1( 'How did we do?' ), null, '32px 32px 0' );
+		$rows  = $offer ? self::review_hero( $items[0], Reviews::bonus_percent( $order ) ) : self::row( self::h1( 'How did we do?' ), null, '32px 32px 0' );
 		$rows .= self::row( self::p( 'Thanks for your order, {{first_name}}! Your review helps other players pick the right guides and gear.' ), null, '0 32px 4px' );
 		$rows .= self::review_cards( $items );
 		$rows .= $offer ? self::review_terms() : '';
@@ -1718,7 +1721,13 @@ class Templates {
 	public static function review_catchup( $d, $c, array $items ) {
 		$items = array_values( $items );
 		$offer = (bool) Settings::get( 'review_reward_enabled' );
-		$rows  = $offer ? self::review_hero( $items[0] ) : self::row( self::h1( $d['headline'] ?? 'How did we do?' ), null, '32px 32px 0' );
+		$bonus = 0;
+		$ids   = array();
+		foreach ( $items as $it ) {
+			$bonus = max( $bonus, Reviews::bonus_percent( $it['order'] ) );
+			$ids[] = $it['order']->get_id();
+		}
+		$rows  = $offer ? self::review_hero( $items[0], $bonus, 1 === count( array_unique( $ids ) ) ) : self::row( self::h1( $d['headline'] ?? 'How did we do?' ), null, '32px 32px 0' );
 		$intro = '';
 		foreach ( array_filter( array_map( 'trim', explode( "\n\n", (string) ( $d['intro'] ?? '' ) ) ) ) as $para ) {
 			$intro .= self::p( str_replace( '{first_name}', '{{first_name}}', $para ) );
@@ -1738,16 +1747,17 @@ class Templates {
 	}
 
 	/** The thank-you code for a review. $reward from Coupons::create_reward(). */
-	public static function review_reward( array $reward ) {
+	public static function review_reward( array $reward, $raised = false ) {
+		$percent = (int) ( $reward['percent'] ?? Settings::get( 'review_reward_percent' ) );
 		$expires = wp_date( 'F j, Y', (int) $reward['expires'] );
 		$guides  = get_term_link( (string) Settings::get( 'guides_category' ), 'product_cat' );
 		$guides  = is_wp_error( $guides ) ? home_url( '/shop/' ) : $guides;
-		$intro   = self::h1( 'Thanks for Your Review' );
+		$intro   = self::h1( $raised ? 'Your Code Is Now ' . $percent . '% Off' : 'Thanks for Your Review' );
 		$intro  .= self::p( 'Hey {{first_name}},' );
-		$intro  .= self::p( 'Your review helps other players pick the right guides and gear. Here is ' . Reviews::offer_text() . ' to say thanks.' );
+		$intro  .= self::p( $raised ? 'Thanks for the second review! The code you already have now takes ' . Reviews::offer_text( $percent ) . '.' : 'Your review helps other players pick the right guides and gear. Here is ' . Reviews::offer_text( $percent ) . ' to say thanks.' );
 		$rows    = self::row( $intro, null, '32px 32px 8px' );
 		$box     = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:24px 18px;">';
-		$box    .= self::label( 'Your ' . (int) Settings::get( 'review_reward_percent' ) . '% off code' );
+		$box    .= self::label( 'Your ' . $percent . '% off code' );
 		$box    .= '<p style="margin:6px 0 10px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:34px;letter-spacing:3px;color:' . self::HEAD . ';">' . self::e( $reward['code'] ) . '</p>';
 		$box    .= self::p( 'Good on TES merch (the Mini-Token Combo Pack, shirts, stickers, and more) or on any one sideboard guide. If your order has both, it takes off whichever saves you more.', true, 14 );
 		$box    .= self::button( Coupons::shop_url(), 'Shop TES Merch', 'red', true ) . self::button( $guides, 'Shop Sideboard Guides', 'blue', true );
@@ -1757,8 +1767,8 @@ class Templates {
 		return self::layout(
 			$rows,
 			array(
-				'title'     => 'Thanks for your review',
-				'preheader' => Reviews::offer_text() . '. Good through ' . $expires . '.',
+				'title'     => $raised ? 'Your code is now ' . $percent . '% off' : 'Thanks for your review',
+				'preheader' => Reviews::offer_text( $percent ) . '. Good through ' . $expires . '.',
 				'eyebrow'   => 'YOUR THANK-YOU CODE',
 				'reason'    => 'You are getting this email because you reviewed an order from The EPIC Storm.',
 			)

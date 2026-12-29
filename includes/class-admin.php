@@ -807,8 +807,10 @@ class Admin {
 				'fields'     => array(
 					'review_reward_enabled' => array( 'Offer a thank-you code for reviews', 'checkbox' ),
 					'review_reward_percent' => array( 'Discount (%)', 'number', 'Works on TES merch or on one sideboard guide, whichever saves the buyer more.' ),
+					'review_reward_bonus'   => array( 'Extra discount for a second review from the same order (%)', 'number', 'Raises the same code. 0 turns it off.' ),
 					'review_reward_days'    => array( 'Code expires after (days)', 'number' ),
 					'review_reward_subject' => array( 'Subject line', 'text', 'Use {first_name} to add their name.' ),
+					'review_bonus_subject'  => array( 'Subject line when the code goes up', 'text', 'Tokens: {first_name}, {percent}.' ),
 				),
 			),
 			'guide_update'    => array(
@@ -1508,6 +1510,8 @@ class Admin {
 				'reviews_auto_approve'   => array( 'Publish reviews right away (they come from verified buyers)', 'checkbox' ),
 				'review_reward_enabled'  => array( 'Offer a thank-you code for reviews', 'checkbox' ),
 				'review_reward_percent'  => array( 'Review reward: discount on TES merch or one sideboard guide (%)', 'number' ),
+				'review_reward_bonus'    => array( 'Review reward: extra discount for a second review from the same order (%)', 'number' ),
+				'review_bonus_subject'   => array( 'Review reward: subject when the code goes up', 'text' ),
 				'review_reward_days'     => array( 'Review reward: code expires after (days)', 'number' ),
 				'review_reward_subject'  => array( 'Review reward subject', 'text' ),
 				'guide_announce_enabled'     => array( 'Draft an email when a new sideboard guide is published', 'checkbox' ),

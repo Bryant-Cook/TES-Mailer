@@ -33,6 +33,8 @@ class Dispatcher {
 				return self::post_purchase( $row );
 			case 'review_reward':
 				return self::review_reward( $row );
+			case 'review_bonus':
+				return self::review_bonus( $row );
 			case 'guide_update':
 				return self::guide_update( $row, $payload );
 			case 'prefs_link':
@@ -151,7 +153,7 @@ class Dispatcher {
 		self::name_from_order( $sub, $order );
 		$reward = $order->get_meta( Reviews::REWARD_ORDER );
 		if ( ! is_array( $reward ) || empty( $reward['code'] ) ) {
-			$reward = Coupons::create_reward( $order->get_billing_email(), $order->get_id() );
+			$reward = Coupons::create_reward( $order->get_billing_email(), $order->get_id(), Reviews::earned_percent( $order ) );
 			if ( ! $reward ) {
 				return new \WP_Error( 'coupon', 'Could not create the review code.' );
 			}
@@ -162,6 +164,38 @@ class Dispatcher {
 			$sub->email,
 			Templates::personalize_text( Settings::get( 'review_reward_subject' ), $sub ),
 			Tracking::wrap( Templates::personalize( Templates::review_reward( $reward ), $sub ), 'review_reward', $order->get_id(), $sub->id, 'review-reward' ),
+			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
+		);
+	}
+
+	/** A second review from the same order: raise the discount on the code they already have. */
+	private static function review_bonus( $row ) {
+		$order  = function_exists( 'wc_get_order' ) ? wc_get_order( $row->ref_id ) : null;
+		$reward = $order ? $order->get_meta( Reviews::REWARD_ORDER ) : null;
+		if ( ! is_array( $reward ) || empty( $reward['code'] ) ) {
+			return $row->attempts < 3 ? new \WP_Error( 'wait', 'The first code is not ready yet.' ) : self::skip( 'no code to raise' );
+		}
+		$percent = Reviews::earned_percent( $order );
+		$sub     = Subscribers::ensure_contact( $order->get_billing_email(), $order->get_billing_first_name(), $order->get_billing_last_name(), $order->get_customer_id() );
+		if ( ! $sub || 'cleaned' === $sub->status ) {
+			return self::skip( 'address bounces' );
+		}
+		// "raised" marks a raise whose email still has to go out, so a failed send tries the email again.
+		if ( (int) ( $reward['percent'] ?? 0 ) >= $percent && empty( $reward['raised'] ) ) {
+			return self::skip( 'already at the higher discount' );
+		}
+		if ( ! Coupons::raise_reward( $reward['code'], $percent ) ) {
+			return self::skip( 'code used or expired' );
+		}
+		$reward['percent'] = $percent;
+		$reward['raised']  = 1;
+		$order->update_meta_data( Reviews::REWARD_ORDER, $reward );
+		$order->save();
+		self::name_from_order( $sub, $order );
+		return Mailer::send(
+			$sub->email,
+			Templates::personalize_text( str_replace( '{percent}', (string) $percent, Settings::get( 'review_bonus_subject' ) ), $sub ),
+			Tracking::wrap( Templates::personalize( Templates::review_reward( $reward, true ), $sub ), 'review_reward', $order->get_id(), $sub->id, 'review-bonus' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
 	}

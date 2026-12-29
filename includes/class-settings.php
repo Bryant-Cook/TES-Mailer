@@ -156,6 +156,8 @@ class Settings {
 			// A thank-you code for an honest review (any star rating), one reward per order.
 			'review_reward_enabled'  => 1,
 			'review_reward_percent'  => 20,
+			'review_reward_bonus'    => 5, // Added to the same code for a second review from the same order. 0 = off.
+			'review_bonus_subject'   => 'Your code is now {percent}% off, {first_name}',
 			'review_reward_days'     => 30,
 			'review_reward_subject'  => 'Thanks for your review, {first_name}! Here is your code',
 

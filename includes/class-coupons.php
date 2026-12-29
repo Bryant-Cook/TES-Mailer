@@ -51,9 +51,9 @@ class Coupons {
 	 * The thank-you code for a review. It works on TES merch or on one sideboard guide
 	 * (see reward_items()), and only for the buyer's email.
 	 *
-	 * @return array{code:string,expires:int}|array Empty when the code could not be saved.
+	 * @return array{code:string,expires:int,percent:int}|array Empty when the code could not be saved.
 	 */
-	public static function create_reward( $email, $order_id ) {
+	public static function create_reward( $email, $order_id, $percent ) {
 		$merch  = self::term_ids( Settings::get( 'coupon_categories' ) );
 		$guides = self::term_ids( Settings::get( 'guides_category' ) );
 		if ( ! $merch || ! $guides ) {
@@ -67,7 +67,7 @@ class Coupons {
 		$c->set_code( $code );
 		$c->set_description( sprintf( 'TES Mailer review reward for %s, order %d', $email, $order_id ) );
 		$c->set_discount_type( 'percent' );
-		$c->set_amount( (float) Settings::get( 'review_reward_percent' ) );
+		$c->set_amount( (float) $percent );
 		$c->set_individual_use( true );
 		$c->set_usage_limit( 1 );
 		$c->set_usage_limit_per_user( 1 );
@@ -75,7 +75,20 @@ class Coupons {
 		$c->set_date_expires( $expires );
 		$c->set_product_categories( array_merge( $merch, $guides ) );
 		$c->update_meta_data( self::META_REWARD, 1 );
-		return $c->save() ? array( 'code' => $code, 'expires' => $expires ) : array();
+		return $c->save() ? array( 'code' => $code, 'expires' => $expires, 'percent' => (int) $percent ) : array();
+	}
+
+	/** Raise a review code to a higher discount. False when it was used, expired, or deleted. */
+	public static function raise_reward( $code, $percent ) {
+		if ( ! self::active_welcome_expires( $code ) ) {
+			return false;
+		}
+		$c = new \WC_Coupon( $code );
+		if ( ! $c->get_meta( self::META_REWARD ) ) {
+			return false;
+		}
+		$c->set_amount( (float) $percent );
+		return (bool) $c->save();
 	}
 
 	/**
