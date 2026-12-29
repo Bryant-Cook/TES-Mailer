@@ -1665,29 +1665,38 @@ class Templates {
 			$list .= '<td width="100" valign="middle" style="padding:16px 0 16px 16px;">' . ( $c['image'] ? self::img( $c['image'], $c['name'], 84, $c['url'] ) : '' ) . '</td>';
 			$list .= '<td valign="middle" style="padding:16px;">';
 			$list .= '<p style="margin:0 0 4px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:16px;line-height:21px;color:' . self::HEAD . ';">' . self::e( $c['name'] ) . '</p>';
-			$list .= '<p style="margin:0;">' . self::star_links( $it['order'], $it['product_id'] ) . '</p>';
+			$list .= '<p style="margin:0 0 6px;">' . self::star_links( $it['order'], $it['product_id'] ) . '</p>';
+			$list .= self::button( Reviews::review_url( $it['order'], $it['product_id'] ), 'Write a Review', 'blue', false, true );
 			$list .= '</td></tr></table>';
 		}
 		return self::row( $list, null, '8px 32px 20px' );
 	}
 
-	/** How to leave a review, and the thank-you code it earns. */
-	private static function review_offer() {
-		$in  = self::label( 'A thank-you for your time' );
-		$in .= self::p( 'Leave an honest review, good or bad, and we will email you a code for ' . Reviews::offer_text() . '.' );
-		$in .= self::p( 'Tap a star above, write a sentence or two, and submit. You do not need to log in. You get one code per order, it works with this email address, and your review will show a short note that you received a discount.', true, 14 );
-		return self::row( '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CARD . ';border-radius:10px;"><tr><td style="padding:20px 24px 8px;">' . $in . '</td></tr></table>', null, '0 32px 28px' );
+	/** Top of a review request: the discount and one big button. $first = the item the button opens. */
+	private static function review_hero( array $first ) {
+		$box  = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed ' . self::RED . ';border-radius:10px;background:' . self::CARD . ';"><tr><td align="center" style="padding:28px 20px 20px;">';
+		$box .= self::label( 'Review your order' );
+		$box .= '<h1 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:60px;line-height:66px;color:' . self::RED_TXT . ';text-transform:uppercase;">Get ' . (int) Settings::get( 'review_reward_percent' ) . '% Off</h1>';
+		$box .= self::h2( 'TES merch or a sideboard guide', 20 );
+		$box .= self::p( 'Leave an honest review, good or bad, and we will email you the code in minutes. No login needed.' );
+		$box .= self::button( Reviews::review_url( $first['order'], $first['product_id'] ), 'Write My Review', 'red', true );
+		$box .= '</td></tr></table>';
+		return self::row( $box, null, '32px 32px 20px' );
+	}
+
+	/** Rules of the offer, in small print. */
+	private static function review_terms() {
+		return self::row( self::p( 'One code per order. It works with this email address, and your review will show a short note that you received a discount.', true, 14 ), null, '0 32px 20px' );
 	}
 
 	/** Day-7 email: review request for each unreviewed item, plus guides they do not own yet. */
 	public static function post_purchase( $order, $product_ids ) {
-		$rows   = '';
-		$offer  = Reviews::offers_reward( $order );
-		$intro  = self::h1( 'How did we do?' );
-		$intro .= self::p( 'Thanks again for your order, {{first_name}}! Reviews help other players pick the right guides and gear, and they mean a lot to a small channel. Tap a star to rate each item. It takes about a minute.' );
-		$rows  .= self::row( $intro, null, '32px 32px 8px' );
-		$rows  .= self::review_cards( array_map( static fn( $pid ) => array( 'order' => $order, 'product_id' => $pid ), $product_ids ) );
-		$rows  .= $offer ? self::review_offer() : '';
+		$items = array_map( static fn( $pid ) => array( 'order' => $order, 'product_id' => $pid ), array_values( $product_ids ) );
+		$offer = Reviews::offers_reward( $order );
+		$rows  = $offer ? self::review_hero( $items[0] ) : self::row( self::h1( 'How did we do?' ), null, '32px 32px 0' );
+		$rows .= self::row( self::p( 'Thanks for your order, {{first_name}}! Your review helps other players pick the right guides and gear.' ), null, '0 32px 4px' );
+		$rows .= self::review_cards( $items );
+		$rows .= $offer ? self::review_terms() : '';
 
 		$owned = Products::owned_by( $order->get_billing_email() );
 		$recs  = Products::best_sellers( Settings::get( 'guides_category' ), 3, 90, $owned );
@@ -1698,8 +1707,8 @@ class Templates {
 		return self::layout(
 			$rows,
 			array(
-				'title'     => 'How did we do?',
-				'preheader' => $offer ? 'Tap a star to rate your order. Honest reviews get a thank-you discount.' : 'Tap a star to rate your order. It takes about a minute.',
+				'title'     => 'Review your order',
+				'preheader' => $offer ? 'Good on TES merch or a sideboard guide. It takes about a minute.' : 'Tell us what you think of your order. It takes about a minute.',
 				'reason'    => 'You are getting this email because you ordered from The EPIC Storm.',
 			)
 		);
@@ -1707,17 +1716,20 @@ class Templates {
 
 	/** One-time catch-up review request for recent buyers. $items as in review_cards(). */
 	public static function review_catchup( $d, $c, array $items ) {
-		$intro = self::h1( $d['headline'] ?? 'How did we do?' ) . self::p( 'Hey {{first_name}},' );
+		$items = array_values( $items );
+		$offer = (bool) Settings::get( 'review_reward_enabled' );
+		$rows  = $offer ? self::review_hero( $items[0] ) : self::row( self::h1( $d['headline'] ?? 'How did we do?' ), null, '32px 32px 0' );
+		$intro = '';
 		foreach ( array_filter( array_map( 'trim', explode( "\n\n", (string) ( $d['intro'] ?? '' ) ) ) ) as $para ) {
-			$intro .= self::p( $para );
+			$intro .= self::p( str_replace( '{first_name}', '{{first_name}}', $para ) );
 		}
-		$rows  = self::row( $intro, null, '32px 32px 8px' );
+		$rows .= self::row( $intro, null, '0 32px 4px' );
 		$rows .= self::review_cards( $items );
-		$rows .= Settings::get( 'review_reward_enabled' ) ? self::review_offer() : '';
+		$rows .= $offer ? self::review_terms() : '';
 		return self::layout(
 			$rows,
 			array(
-				'title'     => 'How did we do?',
+				'title'     => 'Review your order',
 				'preheader' => $c->preheader ?? '',
 				'eyebrow'   => $d['eyebrow'] ?? '',
 				'reason'    => 'You are getting this email because you ordered from The EPIC Storm.',

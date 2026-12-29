@@ -164,6 +164,14 @@ class Reviews {
 		);
 	}
 
+	/** Subject line of a review request. A subject about the discount is replaced when there is no discount. */
+	public static function request_subject( $subject, $offer = true ) {
+		if ( ( ! $offer || ! Settings::get( 'review_reward_enabled' ) ) && false !== strpos( (string) $subject, '{percent}' ) ) {
+			return 'How did we do, {first_name}?';
+		}
+		return str_replace( '{percent}', (string) (int) Settings::get( 'review_reward_percent' ), (string) $subject );
+	}
+
 	/** The offer in one sentence, for the emails and the review page. */
 	public static function offer_text() {
 		return sprintf( '%d%% off TES merch or a sideboard guide', (int) Settings::get( 'review_reward_percent' ) );

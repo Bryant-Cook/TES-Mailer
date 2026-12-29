@@ -151,7 +151,7 @@ class Settings {
 			// Post-purchase + reviews.
 			'post_purchase_enabled'  => 1,
 			'post_purchase_days'     => 7,
-			'post_purchase_subject'  => 'How are you liking your order, {first_name}?',
+			'post_purchase_subject'  => 'Get {percent}% off for a quick review, {first_name}',
 			'reviews_auto_approve'   => 1,
 			// A thank-you code for an honest review (any star rating), one reward per order.
 			'review_reward_enabled'  => 1,

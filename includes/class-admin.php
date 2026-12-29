@@ -462,6 +462,7 @@ class Admin {
 		} elseif ( 'review_catchup' === $c->type ) {
 			$n = count( Reviews::catchup( (int) ( $d['days'] ?? 90 ) ) );
 			echo '<p class="description">This goes only to recent buyers with something left to review, never to the subscriber list. Right now that is about ' . (int) $n . ' people. Each buyer sees the products from their own orders. The preview shows sample products, and its stars open a practice page.</p>';
+			echo '<p class="description">While the review offer is on, the discount box replaces the headline. Subject tokens: {first_name}, {percent}.</p>';
 			self::field( 'Orders from the last (days)', 'd[days]', $d['days'] ?? 90, 'number', 'Orders newer than ' . Reviews::CATCHUP_MIN . ' days are left out, because they may still be in the mail.' );
 		} else {
 			if ( 'invite' === $c->type ) {
@@ -786,14 +787,14 @@ class Admin {
 			),
 			'post_purchase'   => array(
 				'title'      => "Post-Purchase Review Request (Day {$pp_days})",
-				'subject'    => (string) Settings::get( 'post_purchase_subject' ),
+				'subject'    => Reviews::request_subject( Settings::get( 'post_purchase_subject' ) ),
 				'when'       => "{$pp_days} days after order is processing/completed (for unreviewed items)",
 				'enable_key' => 'post_purchase_enabled',
 				'stats_kind' => 'post_purchase',
 				'fields'     => array(
 					'post_purchase_enabled' => array( 'Enable post-purchase review request', 'checkbox' ),
 					'post_purchase_days'    => array( 'Send after (days)', 'number' ),
-					'post_purchase_subject' => array( 'Subject line', 'text', 'Use {first_name} to add their name.' ),
+					'post_purchase_subject' => array( 'Subject line', 'text', 'Use {first_name} to add their name and {percent} for the review discount.' ),
 					'reviews_auto_approve'  => array( 'Auto-approve verified buyer reviews', 'checkbox' ),
 				),
 			),
@@ -962,7 +963,7 @@ class Admin {
 				);
 			case 'post_purchase':
 				return array(
-					'subject' => Templates::personalize_text( (string) Settings::get( 'post_purchase_subject' ), $sub ),
+					'subject' => Templates::personalize_text( Reviews::request_subject( Settings::get( 'post_purchase_subject' ) ), $sub ),
 					'html'    => Templates::personalize( Reviews::sample( array( Templates::class, 'post_purchase' ) ), $sub ),
 				);
 			case 'review_reward':

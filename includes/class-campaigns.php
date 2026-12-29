@@ -101,6 +101,9 @@ class Campaigns {
 				)
 			);
 		}
+		if ( 'review_catchup' === $c->type ) {
+			return Reviews::request_subject( $text );
+		}
 		if ( 'sleeves' !== $c->type ) {
 			return (string) $text;
 		}

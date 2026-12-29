@@ -322,7 +322,7 @@ class CLI {
 			$html    = Templates::personalize( Templates::review_reward( array( 'code' => 'THANKS-TEST01', 'expires' => time() + (int) Settings::get( 'review_reward_days' ) * DAY_IN_SECONDS ) ), $sub );
 		} elseif ( 'post_purchase' === $what ) {
 			// Sample products and practice links, so a test can never post a review for a real customer.
-			$subject = '[TEST] ' . Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub );
+			$subject = '[TEST] ' . Templates::personalize_text( Reviews::request_subject( Settings::get( 'post_purchase_subject' ) ), $sub );
 			$html    = Templates::personalize( Reviews::sample( array( Templates::class, 'post_purchase' ) ), $sub );
 		} elseif ( 'wc' === $what ) {
 			$order = wc_get_order( (int) ( $assoc['order'] ?? 0 ) );

@@ -182,7 +182,7 @@ class Dispatcher {
 		}
 		return Mailer::send(
 			$sub->email,
-			Templates::personalize_text( Settings::get( 'post_purchase_subject' ), $sub ),
+			Templates::personalize_text( Reviews::request_subject( Settings::get( 'post_purchase_subject' ), Reviews::offers_reward( $order ) ), $sub ),
 			Tracking::wrap( Templates::personalize( Templates::post_purchase( $order, $items ), $sub ), 'post_purchase', $order->get_id(), $sub->id, 'review-request' ),
 			array( 'one_click_url' => Subscribers::one_click_url( $sub ) )
 		);
