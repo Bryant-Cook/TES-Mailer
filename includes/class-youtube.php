@@ -258,7 +258,7 @@ class YouTube {
 	}
 
 	/**
-	 * Pull the deck, format, and first DECK DESCRIPTION paragraph from a description.
+	 * Pull the deck, format, and first DECK DESCRIPTION (or VIDEO DESCRIPTION) paragraph from a description.
 	 * Strips YouTube's _italic_ and *bold* markers.
 	 */
 	public static function parse_description( $desc ) {
@@ -275,7 +275,7 @@ class YouTube {
 		}
 
 		$blurb = '';
-		if ( preg_match( '#/{3,}\s*DECK DESCRIPTION\s*/{3,}\*?\s*\R(.+?)(\R\s*\R|\*?/{3,})#si', $desc, $m ) ) {
+		if ( preg_match( '#/{3,}\s*(?:DECK|VIDEO) DESCRIPTION\s*/{3,}\*?\s*\R(.+?)(\R\s*\R|\*?/{3,})#si', $desc, $m ) ) {
 			$blurb = $m[1];
 		} else {
 			// Fallback: first paragraph that is not the "Bryant Cook plays" line or a link line.
@@ -289,7 +289,7 @@ class YouTube {
 		return array(
 			'deck'   => self::strip_marks( $deck ),
 			'format' => $format,
-			'blurb'  => self::trim_sentences( self::strip_marks( $blurb ), 320 ),
+			'blurb'  => self::trim_sentences( self::strip_marks( self::strip_headers( $blurb ) ), 320 ),
 		);
 	}
 
@@ -303,6 +303,11 @@ class YouTube {
 		$t = preg_replace( '/\s+[—–|]\s+.*$/u', '', $t );         // " — MTG Vintage", " | ...".
 		$t = trim( $t );
 		return '' !== $t ? $t : trim( (string) $title );
+	}
+
+	/** Remove section headers such as "///// VIDEO DESCRIPTION /////". They never belong in an email. */
+	public static function strip_headers( $text ) {
+		return trim( preg_replace( '#[*_]*/{3,}[^/\r\n]{0,80}/{3,}[*_]*\s*#u', '', (string) $text ) );
 	}
 
 	public static function strip_marks( $text ) {

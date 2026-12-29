@@ -694,7 +694,7 @@ class Templates {
 		$out .= self::h2( $v['title'], 24 );
 		$out .= self::video_meta( $v );
 		if ( ! empty( $v['blurb'] ) ) {
-			$out .= self::p( $v['blurb'] );
+			$out .= self::p( YouTube::strip_headers( $v['blurb'] ) );
 		}
 		$out .= self::button( $v['url'], 'Watch Now', 'red', false, false, true ) . self::guide_button( $v );
 		if ( $pill ) {
@@ -714,7 +714,7 @@ class Templates {
 			$inner .= '<h2 style="margin:0 0 6px;font-family:' . self::F_HEAD . ';font-weight:900;font-size:17px;line-height:23px;color:' . self::HEAD . ';">' . self::e( $v['title'] ) . '</h2>';
 			$inner .= self::video_meta( $v );
 			if ( ! empty( $v['blurb'] ) ) {
-				$inner .= self::p( YouTube::trim_sentences( $v['blurb'], 150 ), true, 14 );
+				$inner .= self::p( YouTube::trim_sentences( YouTube::strip_headers( $v['blurb'] ), 150 ), true, 14 );
 			}
 			$inner .= self::button( $v['url'], 'Watch', 'red', false, false, true );
 			$cells .= '<td class="col" width="50%" valign="top" style="' . $pad . '">' . $inner . '</td>';
