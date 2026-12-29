@@ -256,7 +256,7 @@ class Reviews {
 	public static function catchup_summary( $c ) {
 		$r = self::catchup_results( $c );
 		return sprintf(
-			'%d of %d people wrote a review (%s%%), %d %s in total. %d %s used a code, worth $%s.',
+			'%d of %d people wrote a review (%s%%), %d %s in total. %d %s used a code, for %s dollars in sales.',
 			$r['people'],
 			$r['sent'],
 			number_format( $r['sent'] ? 100 * $r['people'] / $r['sent'] : 0, 1 ),
