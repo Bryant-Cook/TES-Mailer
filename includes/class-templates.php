@@ -1752,7 +1752,7 @@ class Templates {
 		$expires = wp_date( 'F j, Y', (int) $reward['expires'] );
 		$guides  = get_term_link( (string) Settings::get( 'guides_category' ), 'product_cat' );
 		$guides  = is_wp_error( $guides ) ? home_url( '/shop/' ) : $guides;
-		$intro   = self::h1( $raised ? 'Your Code Is Now ' . $percent . '% Off' : 'Thanks for Your Review' );
+		$intro   = self::h1( $raised ? 'Now ' . $percent . '% Off!' : 'Here Is Your Code' );
 		$intro  .= self::p( 'Hey {{first_name}},' );
 		$intro  .= self::p( $raised ? 'Thanks for the second review! The code you already have now takes ' . Reviews::offer_text( $percent ) . '.' : 'Your review helps other players pick the right guides and gear. Here is ' . Reviews::offer_text( $percent ) . ' to say thanks.' );
 		$rows    = self::row( $intro, null, '32px 32px 8px' );
