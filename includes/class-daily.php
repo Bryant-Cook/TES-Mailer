@@ -38,6 +38,7 @@ class Daily {
 			Carts::expire_old();
 			Coupons::cleanup_expired();
 			Coupons::scan_reminders();
+			Reviews::catchup_report();
 		}
 	}
 

@@ -223,6 +223,63 @@ class Reviews {
 		);
 	}
 
+	/**
+	 * Results of a catch-up review request: how many people who got it wrote a review, and what their codes sold.
+	 *
+	 * @return array{sent:int,people:int,reviews:int,orders:int,sales:float}
+	 */
+	public static function catchup_results( $c ) {
+		global $wpdb;
+		$out    = array( 'sent' => 0, 'people' => 0, 'reviews' => 0, 'orders' => 0, 'sales' => 0.0 );
+		$emails = $wpdb->get_col( $wpdb->prepare( 'SELECT LOWER(email) FROM ' . DB::table( 'queue' ) . " WHERE kind = 'campaign' AND ref_id = %d AND status = 'sent'", $c->id ) );
+		if ( ! $emails || ! $c->started_at ) {
+			return $out;
+		}
+		$got     = array_flip( $emails );
+		$authors = $wpdb->get_col( $wpdb->prepare( "SELECT LOWER(comment_author_email) FROM {$wpdb->comments} WHERE comment_type = 'review' AND comment_approved IN ('0','1') AND comment_date_gmt >= %s", $c->started_at ) );
+		$authors = array_filter( $authors, static fn( $e ) => isset( $got[ $e ] ) );
+		$orders  = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT i.order_id FROM {$wpdb->prefix}woocommerce_order_items i INNER JOIN {$wpdb->posts} p ON p.ID = i.order_id WHERE i.order_item_type = 'coupon' AND i.order_item_name LIKE %s AND p.post_date_gmt >= %s", 'thanks-%', $c->started_at ) );
+		foreach ( $orders as $id ) {
+			$o = wc_get_order( $id );
+			if ( $o && $o->is_paid() && isset( $got[ strtolower( $o->get_billing_email() ) ] ) ) {
+				++$out['orders'];
+				$out['sales'] += (float) $o->get_total() - (float) $o->get_total_refunded();
+			}
+		}
+		$out['sent']    = count( $emails );
+		$out['reviews'] = count( $authors );
+		$out['people']  = count( array_unique( $authors ) );
+		return $out;
+	}
+
+	/** The results in one line, for the Mac card and the campaign page. */
+	public static function catchup_summary( $c ) {
+		$r = self::catchup_results( $c );
+		return sprintf(
+			'%d of %d people wrote a review (%s%%), %d %s in total. %d %s used a code, worth $%s.',
+			$r['people'],
+			$r['sent'],
+			number_format( $r['sent'] ? 100 * $r['people'] / $r['sent'] : 0, 1 ),
+			$r['reviews'],
+			1 === $r['reviews'] ? 'review' : 'reviews',
+			$r['orders'],
+			1 === $r['orders'] ? 'order' : 'orders',
+			number_format( $r['sales'], 2 )
+		);
+	}
+
+	/** Five mornings after a catch-up request went out: one Mac card with the results. */
+	public static function catchup_report() {
+		global $wpdb;
+		$ids  = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . DB::table( 'campaigns' ) . " WHERE type = 'review_catchup' AND status = 'sent' AND started_at <= %s", gmdate( 'Y-m-d H:i:s', time() - (int) ( 4.5 * DAY_IN_SECONDS ) ) ) );
+		$done = array_map( 'intval', (array) get_option( 'tes_mailer_catchup_reported', array() ) );
+		foreach ( array_diff( array_map( 'intval', $ids ), $done ) as $id ) {
+			$done[] = $id;
+			update_option( 'tes_mailer_catchup_reported', $done, false );
+			Notify::push( 'Review email results: ' . self::catchup_summary( Campaigns::get( $id ) ), Notify::edit_url( $id ) );
+		}
+	}
+
 	/** Subject line of a review request. A subject about the discount is replaced when there is no discount. */
 	public static function request_subject( $subject, $offer = true ) {
 		if ( ( ! $offer || ! Settings::get( 'review_reward_enabled' ) ) && false !== strpos( (string) $subject, '{percent}' ) ) {

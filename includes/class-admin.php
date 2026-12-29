@@ -498,6 +498,10 @@ class Admin {
 		}
 		echo '</fieldset>';
 
+		if ( 'review_catchup' === $c->type && 'sent' === $c->status ) {
+			echo '<h2>Results so far</h2><p>' . esc_html( Reviews::catchup_summary( $c ) ) . '</p>';
+		}
+
 		echo '<div class="tes-actions">';
 		if ( ! $locked ) {
 			echo '<button class="button" name="do" value="save">Save</button> ';
