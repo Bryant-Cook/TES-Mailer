@@ -19,7 +19,6 @@ class Reviews {
 
 	const REWARD_COMMENT = 'tes_review_reward';  // Comment meta: the buyer was offered a discount for this review.
 	const REWARD_ORDER   = '_tes_review_reward'; // Order meta: the codes that this order earned.
-	const CATCHUP_MIN    = 14;                   // Days. Newer orders may still be in the mail.
 
 	/** True while a preview or test email renders: its stars open a practice page that saves nothing. */
 	public static $preview = false;
@@ -182,7 +181,7 @@ class Reviews {
 	 * ------------------------------------------------------------------ */
 
 	/**
-	 * Unreviewed items per buyer, from paid orders between CATCHUP_MIN and $days days old.
+	 * Unreviewed items per buyer, from paid orders in the last $days days.
 	 * Leaves out orders that already have a review request (sent or waiting) or a reward.
 	 *
 	 * @return array<string, array{order:\WC_Order, items:array}> Keyed by email. "order" is the newest one.
@@ -193,7 +192,7 @@ class Reviews {
 			'type'         => 'shop_order',
 			'limit'        => -1,
 			'status'       => array( 'completed', 'processing' ),
-			'date_created' => ( time() - max( self::CATCHUP_MIN + 1, (int) $days ) * DAY_IN_SECONDS ) . '...' . ( time() - self::CATCHUP_MIN * DAY_IN_SECONDS ),
+			'date_created' => '>' . ( time() - max( 1, (int) $days ) * DAY_IN_SECONDS ),
 			'orderby'      => 'date',
 			'order'        => 'DESC',
 		);

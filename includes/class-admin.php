@@ -463,7 +463,7 @@ class Admin {
 			$n = count( Reviews::catchup( (int) ( $d['days'] ?? 90 ) ) );
 			echo '<p class="description">This goes only to recent buyers with something left to review, never to the subscriber list. Right now that is about ' . (int) $n . ' people. Each buyer sees the products from their own orders. The preview shows sample products, and its stars open a practice page.</p>';
 			echo '<p class="description">While the review offer is on, the discount box replaces the headline. Subject tokens: {first_name}, {percent}.</p>';
-			self::field( 'Orders from the last (days)', 'd[days]', $d['days'] ?? 90, 'number', 'Orders newer than ' . Reviews::CATCHUP_MIN . ' days are left out, because they may still be in the mail.' );
+			self::field( 'Orders from the last (days)', 'd[days]', $d['days'] ?? 90, 'number', 'Orders that still wait for their regular 7-day review email are left out.' );
 		} else {
 			if ( 'invite' === $c->type ) {
 				echo '<p class="description">Separate the intro paragraphs with a blank line. The list of email types comes from the preferences page topics.</p>';
@@ -538,7 +538,7 @@ class Admin {
 			'product_id'=> absint( $in['product_id'] ?? 0 ),
 		);
 		if ( 'review_catchup' === $type ) {
-			$out['days'] = max( Reviews::CATCHUP_MIN + 1, min( 365, absint( $in['days'] ?? 90 ) ) );
+			$out['days'] = max( 1, min( 365, absint( $in['days'] ?? 90 ) ) );
 		}
 		if ( in_array( $type, array( 'newsletter', 'year_in_review', 'weekly' ), true ) ) {
 			$out['subheadline']     = sanitize_text_field( $in['subheadline'] ?? '' );
