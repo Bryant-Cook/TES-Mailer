@@ -48,7 +48,7 @@ class Daily {
 		foreach ( Campaigns::unapproved() as $c ) {
 			$left = strtotime( $c->scheduled_at . ' UTC' ) - time();
 			if ( $left <= 72 * HOUR_IN_SECONDS ) {
-				Notify::push( Campaigns::approval_message( $c, $left ), Notify::edit_url( $c->id ) );
+				Notify::push( Campaigns::approval_message( $c, $left ), Notify::edit_url( $c->id ), Notify::campaign_action( $c->id ) );
 			}
 		}
 	}

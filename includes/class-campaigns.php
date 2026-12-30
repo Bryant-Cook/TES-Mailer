@@ -455,7 +455,7 @@ class Campaigns {
 			if ( in_array( $key, $log, true ) ) {
 				continue;
 			}
-			Notify::push( self::approval_message( $c, $left ), Notify::edit_url( $c->id ) );
+			Notify::push( self::approval_message( $c, $left ), Notify::edit_url( $c->id ), Notify::campaign_action( $c->id ) );
 			$new[] = $key;
 		}
 		if ( $new !== $log ) {

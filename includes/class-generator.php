@@ -79,7 +79,8 @@ class Generator {
 				self::month( $period ),
 				$videos[0]['title']
 			),
-			Notify::edit_url( $id )
+			Notify::edit_url( $id ),
+			Notify::campaign_action( $id )
 		);
 		return $id;
 	}
@@ -248,7 +249,8 @@ class Generator {
 				$year,
 				$videos[0]['title']
 			),
-			Notify::edit_url( $id )
+			Notify::edit_url( $id ),
+			Notify::campaign_action( $id )
 		);
 		return $id;
 	}
@@ -554,7 +556,7 @@ class Generator {
 					Campaigns::schedule( $id, self::recording_send_utc( $date ) );
 					Notify::push( sprintf( 'Coming Up on the Channel is scheduled for %s.', Campaigns::utc_to_local( self::recording_send_utc( $date ) ) ), Notify::edit_url( $id ) );
 				} else {
-					Notify::push( sprintf( 'Coming Up on the Channel for %s is ready to review in WP Admin > TES Mailer.', wp_date( 'M j', $send ) ), Notify::edit_url( $id ) );
+					Notify::push( sprintf( 'Coming Up on the Channel for %s is ready to review in WP Admin > TES Mailer.', wp_date( 'M j', $send ) ), Notify::edit_url( $id ), Notify::campaign_action( $id ) );
 				}
 			}
 		}
@@ -776,7 +778,7 @@ class Generator {
 			Campaigns::schedule( $id, $c->scheduled_at );
 			Notify::push( sprintf( 'Weekly recap is scheduled for %s: %s', Campaigns::utc_to_local( $c->scheduled_at ), Campaigns::subject( $c ) ), Notify::edit_url( $id ) );
 		} else {
-			Notify::push( sprintf( 'Weekly recap for %s is ready to review in WP Admin > TES Mailer: %s', $label, Campaigns::subject( $c ) ), Notify::edit_url( $id ) );
+			Notify::push( sprintf( 'Weekly recap for %s is ready to review in WP Admin > TES Mailer: %s', $label, Campaigns::subject( $c ) ), Notify::edit_url( $id ), Notify::campaign_action( $id ) );
 		}
 	}
 
@@ -850,7 +852,7 @@ class Generator {
 			Campaigns::schedule( $id, $send );
 			Notify::push( sprintf( 'Black Friday sale email is scheduled for %s, and %s is set for Black Friday through Dec 31. Edit it in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ), Settings::get( 'sale_coupon_code' ) ), Notify::edit_url( $id ) );
 		} else {
-			Notify::push( sprintf( 'Black Friday sale email for %s is ready to review in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ) ), Notify::edit_url( $id ) );
+			Notify::push( sprintf( 'Black Friday sale email for %s is ready to review in TES Mailer > Campaigns.', Campaigns::utc_to_local( $send ) ), Notify::edit_url( $id ), Notify::campaign_action( $id ) );
 		}
 	}
 

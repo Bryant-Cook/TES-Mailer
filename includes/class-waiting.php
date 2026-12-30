@@ -101,7 +101,8 @@ class Waiting {
 			$n = count( $ids );
 			Notify::push(
 				sprintf( 'The review list needs you. %s for your approval for %d days or more.', 1 === $n ? '1 product review waits' : $n . ' product reviews wait', self::REVIEW_DAYS ),
-				admin_url( 'edit.php?post_type=product&page=product-reviews&comment_status=moderated' )
+				admin_url( 'edit.php?post_type=product&page=product-reviews&comment_status=moderated' ),
+				1 === $n ? 'review:' . (int) $ids[0] : ''
 			);
 		}
 	}

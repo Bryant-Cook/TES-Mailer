@@ -435,6 +435,76 @@ class CLI {
 		\WP_CLI::success( wp_json_encode( $res ) );
 	}
 
+	/**
+	 * Approve or deny one item. The Mac's red card buttons run this (~/bin/alert_action).
+	 *
+	 * A denied campaign loses its send time and keeps its draft. A denied review goes to the trash.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <type>
+	 * : campaign or review.
+	 *
+	 * <id>
+	 * : Campaign ID or comment ID.
+	 *
+	 * <choice>
+	 * : approve or deny.
+	 *
+	 * ## EXAMPLES
+	 *     wp tes-mailer decide campaign 25 approve
+	 *     wp tes-mailer decide review 812 deny
+	 */
+	public function decide( $args ) {
+		list( $type, $id, $choice ) = $args;
+		$id = (int) $id;
+		if ( ! in_array( $choice, array( 'approve', 'deny' ), true ) || ! in_array( $type, array( 'campaign', 'review' ), true ) ) {
+			\WP_CLI::error( 'Use: decide campaign|review <id> approve|deny' );
+		}
+		if ( 'campaign' === $type ) {
+			$c = Campaigns::get( $id );
+			if ( ! $c ) {
+				\WP_CLI::error( 'That campaign no longer exists.' );
+			}
+			if ( 'review' !== $c->status ) {
+				$already = 'approve' === $choice && in_array( $c->status, array( 'scheduled', 'sending', 'sent' ), true );
+				$already ? \WP_CLI::success( 'It was already approved.' ) : \WP_CLI::error( 'Its status is "' . $c->status . '" now. Open it to change it.' );
+				return;
+			}
+			if ( 'deny' === $choice ) {
+				if ( ! Campaigns::update( $id, array( 'scheduled_at' => null ) ) ) {
+					\WP_CLI::error( 'The website did not save it. Try again.' );
+				}
+				\WP_CLI::success( 'Denied. It will not send. The draft is still in TES Mailer.' );
+				return;
+			}
+			if ( ! $c->scheduled_at || strtotime( $c->scheduled_at . ' UTC' ) <= time() ) {
+				\WP_CLI::error( 'Its send time passed. Open it to pick a new time.' );
+			}
+			Campaigns::schedule( $id, $c->scheduled_at );
+			$c = Campaigns::get( $id );
+			'scheduled' === $c->status ? \WP_CLI::success( 'Approved. It sends ' . Campaigns::utc_to_local( $c->scheduled_at ) . '.' ) : \WP_CLI::error( 'The website did not save it. Try again.' );
+			return;
+		}
+		$r = get_comment( $id );
+		if ( ! $r || 'review' !== $r->comment_type ) {
+			\WP_CLI::error( 'That review no longer exists.' );
+		}
+		if ( '0' !== (string) $r->comment_approved ) {
+			$same = ( 'approve' === $choice ) === ( '1' === (string) $r->comment_approved );
+			$same ? \WP_CLI::success( 'It was already done.' ) : \WP_CLI::error( 'Someone already handled this review. Open it to change it.' );
+			return;
+		}
+		$ok = 'approve' === $choice ? wp_set_comment_status( $id, 'approve' ) : wp_trash_comment( $id );
+		if ( ! $ok ) {
+			\WP_CLI::error( 'The website did not save it. Try again.' );
+		}
+		if ( 'approve' === $choice ) {
+			Reviews::purge_product( (int) $r->comment_post_ID );
+		}
+		\WP_CLI::success( 'approve' === $choice ? 'The review is published.' : 'The review is in the trash.' );
+	}
+
 	/** Print the DNS records to add in Cloudflare. */
 	public function dns() {
 		foreach ( Dkim::report() as $k => $r ) {

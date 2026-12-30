@@ -621,7 +621,8 @@ class Reviews {
 				$approved ? '' : ' (waiting for approval)'
 			),
 			// Approved: the review on the product page. Waiting: the moderation list.
-			$approved ? get_permalink( $pid ) . '#reviews' : admin_url( 'edit.php?post_type=product&page=product-reviews&comment_status=moderated' )
+			$approved ? get_permalink( $pid ) . '#reviews' : admin_url( 'edit.php?post_type=product&page=product-reviews&comment_status=moderated' ),
+			$approved ? '' : 'review:' . (int) $comment_id
 		);
 		return $comment_id;
 	}

@@ -82,7 +82,7 @@ The script copies the plugin to the server and checks every PHP file with PHP 8.
 - Website styles for the form, popup, review page, and preferences page: `The-EPIC-Storm/assets/scss/partials/_mailer.scss`.
 - Footer form: `The-EPIC-Storm/inc/section-templates/section_footer-mailing-list.php`.
 - Google Calendar token: `~/tes-mailer/google-calendar.json` on the server (mode 600, never in git). It holds a copy of `token_calendar.json` from `~/TES-Video-Calendar/` on the bots server, plus the `calendar_id` of "The EPIC Storm". If Google sign-in fails, you get a Mac push. Copy a fresh token there and run `wp tes-mailer calendar`.
-- Mac pushes: `~/tes-mailer/notifications_queue.txt` on the server, read by `~/bin/YouTube/poll_yt_notifications.sh`.
+- Mac pushes: `~/tes-mailer/notifications_queue.txt` on the server, read by `~/bin/YouTube/poll_yt_notifications.sh`. A push that asks for approval ends with `campaign:<id>` or `review:<id>`, which puts Approve and Deny buttons on the Mac card. The buttons run `wp tes-mailer decide`.
 
 ## Where settings live
 
