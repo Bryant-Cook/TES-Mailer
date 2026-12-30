@@ -62,6 +62,7 @@ class Queue {
 			Mentions::maybe_run();
 			Report::maybe_run();
 			Share_Watch::maybe_run();
+			Failure_Alert::maybe_run();
 			Generator::maybe_generate_weekly();
 			Campaigns::send_proofs();
 			Campaigns::approval_alerts();

@@ -212,6 +212,12 @@ class Settings {
 			'share_watch_enabled'      => 1,
 			'share_watch_to'           => '',      // Blank = the test address.
 			'share_watch_grace'        => 20,      // Minutes after the scheduled time.
+			// Failure Alert: an email to Bryant when a problem waits and the Mac does not show it.
+			'failure_alert_enabled'    => 1,
+			'failure_alert_to'         => '',      // Blank = the test address.
+			'failure_alert_wait'       => 30,      // Minutes that a problem waits for the Mac.
+			// A link on the server to the bots account's notifications_queue.txt.
+			'failure_alert_queue'      => trailingslashit( dirname( ABSPATH ) ) . 'tes-mailer/bots_queue.txt',
 
 			// Mac push notifications queue file (read by poll_yt_notifications.sh).
 			'notify_file'            => trailingslashit( dirname( ABSPATH ) ) . 'tes-mailer/notifications_queue.txt',

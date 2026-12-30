@@ -946,6 +946,15 @@ class Admin {
 				'note'       => 'Only you get it. Preview and test use a sample episode.',
 				'fields'     => $groups['Podcast Share Alert'],
 			),
+			'failure_alert'   => array(
+				'title'      => 'Failure Alert',
+				'subject'    => 'The problem, or "{number} problems need you"',
+				'when'       => 'When a failure on the website or the bots waits ' . (int) Settings::get( 'failure_alert_wait' ) . ' minutes for the Mac to show its red card, usually because the Mac is off. Emails ' . Failure_Alert::recipient() . ' once a day for each problem.',
+				'enable_key' => 'failure_alert_enabled',
+				'stats_kind' => '',
+				'note'       => 'Only you get it. Preview and test use a sample problem.',
+				'fields'     => $groups['Failure Alert'],
+			),
 			'prefs_link'      => array(
 				'title'      => 'Email Preferences Link',
 				'subject'    => 'Your email preferences link for The EPIC Storm',
@@ -1070,6 +1079,8 @@ class Admin {
 				return Report::email( Report::sample() );
 			case 'share_watch':
 				return Share_Watch::email( Share_Watch::sample(), 'missed', time() - 9 * HOUR_IN_SECONDS );
+			case 'failure_alert':
+				return Failure_Alert::email( Failure_Alert::sample(), time() - 9 * HOUR_IN_SECONDS );
 			case 'prefs_link':
 				return array(
 					'subject' => 'Your email preferences link for The EPIC Storm',
@@ -1230,7 +1241,7 @@ class Admin {
 				'[TEST] ' . $sample['subject'],
 				Tracking::wrap( $sample['html'], 'test', 0, 0, 'test-' . $key ),
 				// Mention Alerts and report tests carry the same sender name and List-Id as the real email, so Gmail filters match them.
-				'mentions' === $key ? Mentions::mail_args() : ( 'report' === $key ? Report::mail_args() : ( 'share_watch' === $key ? Share_Watch::mail_args() : array( 'one_click_url' => Subscribers::one_click_url( $sub ) ) ) )
+				'mentions' === $key ? Mentions::mail_args() : ( 'report' === $key ? Report::mail_args() : ( 'share_watch' === $key ? Share_Watch::mail_args() : ( 'failure_alert' === $key ? Failure_Alert::mail_args() : array( 'one_click_url' => Subscribers::one_click_url( $sub ) ) ) ) )
 			);
 			$msg = is_wp_error( $res ) ? 'Test failed: ' . $res->get_error_message() : 'Saved. Test sent to ' . $to . '.';
 			wp_safe_redirect( add_query_arg( array( 'tes_msg' => rawurlencode( $msg ), 'tes_err' => is_wp_error( $res ) ? 1 : 0 ), $edit ) );
@@ -1483,6 +1494,12 @@ class Admin {
 				'share_watch_enabled' => array( 'Email me when a scheduled podcast share did not run', 'checkbox', 'The website sends this, so it works when the Mac is off.' ),
 				'share_watch_to'      => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
 				'share_watch_grace'   => array( 'Wait this many minutes after the scheduled time', 'number', 'Default: 20. The minimum is 5.' ),
+			),
+			'Failure Alert' => array(
+				'failure_alert_enabled' => array( 'Email me when a failure waits for the Mac', 'checkbox', 'The website sends this, so it works when the Mac is off.' ),
+				'failure_alert_to'      => array( 'Send to', 'email', 'Blank = the test address in Settings.' ),
+				'failure_alert_wait'    => array( 'Wait this many minutes for the Mac', 'number', 'Default: 30. The minimum is 10.' ),
+				'failure_alert_queue'   => array( 'Alert file of the bots', 'text', 'Full path. Default: tes-mailer/bots_queue.txt, a link to the notifications_queue.txt of the bots account.' ),
 			),
 			'Weekly video recap' => array(
 				'weekly_enabled'    => array( 'Build the weekly video recap', 'checkbox', 'Opt-in only: it goes to subscribers who checked "Weekly video recap" on the preferences page.' ),
