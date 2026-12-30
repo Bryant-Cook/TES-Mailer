@@ -37,6 +37,35 @@ class Mailer {
 	}
 
 	/**
+	 * Sign in to the SMTP server without sending anything.
+	 *
+	 * @param array $s transport, smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass.
+	 * @return string Empty when the login works or SMTP is off, otherwise the reason.
+	 */
+	public static function login_error( array $s ) {
+		if ( 'smtp' !== $s['transport'] || ! $s['smtp_host'] ) {
+			return '';
+		}
+		self::load_phpmailer();
+		$m             = new \PHPMailer\PHPMailer\PHPMailer( true );
+		$m->Timeout    = 15;
+		$m->Host       = $s['smtp_host'];
+		$m->Port       = (int) $s['smtp_port'];
+		$m->SMTPSecure = $s['smtp_secure'];
+		$m->SMTPAuth   = (bool) $s['smtp_user'];
+		$m->Username   = $s['smtp_user'];
+		$m->Password   = $s['smtp_pass'];
+		$m->isSMTP();
+		try {
+			$ok = $m->smtpConnect();
+			$m->smtpClose();
+			return $ok ? '' : 'SMTP Error: Could not connect.';
+		} catch ( \Throwable $e ) {
+			return $e->getMessage();
+		}
+	}
+
+	/**
 	 * Build a configured message without sending it.
 	 *
 	 * @param string $to      Recipient address.

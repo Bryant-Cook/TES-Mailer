@@ -1615,7 +1615,7 @@ class Admin {
 				} elseif ( 'password' === $type ) {
 					echo '<input type="password" id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']" value="" class="regular-text" autocomplete="new-password" placeholder="' . ( $val ? 'Saved. Leave blank to keep.' : '' ) . '">';
 				} else {
-					echo '<input type="' . esc_attr( $type ) . '" id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']" value="' . esc_attr( (string) $val ) . '" class="regular-text">';
+					echo '<input type="' . esc_attr( $type ) . '" id="' . esc_attr( $id ) . '" name="s[' . esc_attr( $key ) . ']" value="' . esc_attr( (string) $val ) . '" class="regular-text" autocomplete="off">';
 				}
 				if ( ! empty( $f[2] ) ) {
 					echo '<p class="description">' . esc_html( $f[2] ) . '</p>';
@@ -1685,9 +1685,20 @@ class Admin {
 				}
 			}
 		}
+		// A browser can autofill its own saved login into the SMTP fields. Keep the old login unless the new one works.
+		$smtp_keys = array_flip( array( 'transport', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass' ) );
+		$old       = array_intersect_key( Settings::all(), $smtp_keys );
+		$new       = array_merge( $old, array_intersect_key( $out, $smtp_keys ) );
+		$smtp_err  = array_map( 'strval', $new ) !== array_map( 'strval', $old ) ? Mailer::login_error( $new ) : '';
+		if ( $smtp_err ) {
+			$out = array_diff_key( $out, $smtp_keys );
+		}
 		Settings::update( $out );
 		delete_transient( 'tes_mailer_dkim_ok' );
 		$changes = Generator::sync_sleeves();
+		if ( $smtp_err ) {
+			self::back( 'tes-mailer-settings', array( 'tes_msg' => 'The new SMTP login did not work, so the old one was kept. Your other settings were saved. ' . $smtp_err, 'tes_err' => 1 ) );
+		}
 		self::back( 'tes-mailer-settings', array( 'tes_msg' => 'Settings saved.' . ( $changes ? ' Sleeve Report: ' . implode( '; ', $changes ) . '.' : '' ) ) );
 	}
 }
