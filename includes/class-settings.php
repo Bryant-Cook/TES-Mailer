@@ -192,12 +192,12 @@ class Settings {
 			'mentions_lookback_days'   => 3,       // Each run looks this far back; already-sent mentions are skipped.
 			'mentions_terms'           => "bryant cook\nthe epic storm\ntheepicstorm\nlegacy tes\nUCajJn-d7ngRJwVh1YBmHzzw", // Last line: the channel ID in youtube.com/channel/ links.
 			'mentions_exact'           => "Bryant Cook\nBryant_Cook\nBryantCook\nThe EPIC Storm\ntheepicstorm\nUCajJn-d7ngRJwVh1YBmHzzw",
-			'mentions_block'           => 'water park, waterpark, surge slide',
+			'mentions_block'           => 'water park, waterpark, surge slide, fusion arena, fusionarenagame, epic storm set',
 			'mentions_context'         => 'mtg, magic, gathering, legacy, vintage, pauper, modern, premodern, commander, cedh, mtgo, storm count, tendrils, combo, decklist, deck, sideboard, league, hogaak, storm deck',
 			'mentions_bluesky_queries' => "\"the epic storm\"\n\"bryant cook\"\ntheepicstorm\ndomain:theepicstorm.com\nmentions:bryant-cook.theepicstorm.com\n\"legacy tes\"\nbryant_cook",
 			'mentions_bluesky_skip'    => 'bryant-cook.theepicstorm.com',
 			'mentions_youtube_queries' => "\"the epic storm\"\n\"bryant cook\"\ntheepicstorm\n\"legacy tes\"",
-			'mentions_youtube_skip'    => "UCajJn-d7ngRJwVh1YBmHzzw\nPopUpPauperMTG",
+			'mentions_youtube_skip'    => "UCajJn-d7ngRJwVh1YBmHzzw\nPopUpPauperMTG\nUCx4gUqQQxZ57bdm3tYaUAbA\nFusion Arena",
 			'mentions_feeds'           => "https://www.google.com/alerts/feeds/14894327345120598336/5000161258576420723\nhttps://www.google.com/alerts/feeds/14894327345120598336/8696134953447863891\nhttps://www.google.com/alerts/feeds/14894327345120598336/12310247214438130048\nhttps://www.google.com/alerts/feeds/14894327345120598336/16917081702939721202",
 			'mentions_goldfish_pages'  => 'https://www.mtggoldfish.com/archetype/legacy-the-epic-storm',
 			'mentions_skip_domains'    => 'youtube.com, theepicstorm.com, reddit.com/r/theepicstorm, tcgcontender.com',
